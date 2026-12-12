@@ -1,0 +1,32 @@
+product:
+  name: zhou-enterprise-agent
+  upstream_name: Hermes Agent
+  default_locale: zh-CN
+
+assets:
+  source_logo: branding/assets/source-logo.png
+  generated_dir: branding/assets/generated
+
+branding:
+  remove_nous_portal_login: true
+  use_own_oauth_clients: true
+  disable_nous_update_endpoints: true
+  disable_nous_telemetry: true
+
+release:
+  github_repository: zhoujiarong-vscode/zhou-enterprise-agent
+  gitee_repository: zhoujiarongs/zhou-enterprise-agent
+  windows_code_signing: false
+
+compliance:
+  retain:
+    - LICENSE
+    - NOTICE
+    - UPSTREAM.md
+  scan_excludes:
+    - .git/**
+    - LICENSE
+    - NOTICE
+    - UPSTREAM.md
+    - uv.lock
+    - pnpm-lock.yaml

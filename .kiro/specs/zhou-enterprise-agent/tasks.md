@@ -1,0 +1,58 @@
+# Tasks — zhou-enterprise-agent（EAP）
+
+## 阶段 0：基线、规格与仓库
+
+- [ ] 0.1 克隆 NousResearch/hermes-agent，检出 v1.0.2 并保留 upstream remote。_Requirements: R2.1_
+- [ ] 0.2 落盘并校验 requirements.md、design.md、tasks.md，确保与已确认决策一致。_Requirements: 全部_
+- [ ] 0.3 在 `zhoujiarongs`（Gitee）和 `zhoujiarong-vscode`（GitHub）下创建 `zhou-enterprise-agent`，配置产品远端和同步流程。_Requirements: R2.2, R2.5_
+- [ ] 0.4 建立 NOTICE、UPSTREAM.md 和 `branding/` 补丁层，保留 MIT LICENSE。_Requirements: R1.5, R1.6, R2.3, R2.4_
+- [ ] 0.5 验证上游 Python、pnpm 前端和桌面构建环境，记录可重复基线。_Requirements: R9.1, R10.5_
+
+## 阶段 1：品牌白标
+
+- [ ] 1.1 从确认的品牌源图生成全套图标、启动图和登录资源。_Requirements: R1.1_
+- [ ] 1.2 实现 brand.yaml、构建期替换脚本、保留词扫描和精确豁免清单。_Requirements: R1.3, R1.5, R1.7_
+- [ ] 1.3 移除 Nous 登录页和 Portal 入口，将 OAuth Client 配置化并替换回调页。_Requirements: R1.2, R1.4_
+- [ ] 1.4 关闭 Nous 更新和遥测端点，将更新源指向自有 Releases。_Requirements: R9.6_
+
+## 阶段 2：控制面骨架与 IAM/RBAC
+
+- [ ] 2.1 创建 `control_plane` FastAPI 骨架、SQLite 迁移、配置和健康检查。_Requirements: R10.2, R10.4_
+- [ ] 2.2 实现组织、团队、用户、角色、权限模型和内置角色。_Requirements: R3.1–R3.3_
+- [ ] 2.3 实现用户与 Profile 的创建、绑定、冻结和恢复，并添加隔离集成测试。_Requirements: R3.4, R3.5_
+- [ ] 2.4 实现 OIDC SSO、claim 映射、JIT 开通、本地兜底登录和 session 管理。_Requirements: R4.1–R4.5_
+
+## 阶段 3：配额、计量与账单报表
+
+- [ ] 3.1 实现 quota-proxy 拦截链路并对接 credential pool 出口。_Requirements: R5.1, R5.6_
+- [ ] 3.2 实现计量落库、幂等、日聚合、三级最严配额判定、超限阻断和降级。_Requirements: R5.2–R5.4, R5.7_
+- [ ] 3.3 实现用量与账单报表及 CSV 导出，明确不接支付网关。_Requirements: R5.5_
+
+## 阶段 4：审计与审批
+
+- [ ] 4.1 实现审计事件模型、哈希链、完整性校验、检索和导出。_Requirements: R6.1, R6.2, R6.5_
+- [ ] 4.2 实现审批流引擎，并挂接 Hermes approval、插件安装、凭证签发和超额申请。_Requirements: R6.3, R6.4_
+
+## 阶段 5：双前端
+
+- [ ] 5.1 用户台实现品牌化登录、个人用量和配额页面。_Requirements: R7.1, R7.4_
+- [ ] 5.2 新增 `apps/console`，实现组织、RBAC、配额、报表、审计、审批和 License 页面。_Requirements: R7.2_
+- [ ] 5.3 实现管理台前后端权限校验及无权限测试。_Requirements: R7.3_
+
+## 阶段 6：License 商业化
+
+- [ ] 6.1 实现厂商侧 Ed25519 签发 CLI、唯一序列号、SQLite 台账、按客户统计和 CSV 导出。_Requirements: R8.1, R8.5, R8.6_
+- [ ] 6.2 实现产品侧本地校验、试用、宽限期、席位门控和离线吊销限制说明。_Requirements: R8.2–R8.4, R8.7_
+
+## 阶段 7：打包与发布
+
+- [ ] 7.1 配置 macOS DMG 和 Windows x64 安装包 CI，复用上游矩阵并替换品牌与发布通道。_Requirements: R9.1_
+- [ ] 7.2 提供 Web 端 Docker Compose 一键部署和健康检查。_Requirements: R9.2_
+- [ ] 7.3 发布 Gitee/GitHub Releases 附件、SHA256SUMS、升级回滚文档和 Windows SmartScreen 指引。_Requirements: R9.3–R9.5_
+
+## 阶段 8：验收
+
+- [ ] 8.1 完成中文界面、单元测试、集成测试和关键路径 E2E。_Requirements: R10.1, R10.5_
+- [ ] 8.2 完成 quota fail-close/fail-open、控制面不可用和计量对账故障测试。_Requirements: R10.6, R5.6–R5.7_
+- [ ] 8.3 完成品牌保留词、Nous 入口、OAuth、自有更新源和 MIT 合规验收。_Requirements: R1.1–R1.7, R9.6_
+- [ ] 8.4 校验双远端 commit/tag、Release 附件和 SHA256 一致。_Requirements: R2.2, R2.5, R9.3_
