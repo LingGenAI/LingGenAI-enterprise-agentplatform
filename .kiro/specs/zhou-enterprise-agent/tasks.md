@@ -2,11 +2,20 @@
 
 ## 阶段 0：基线、规格与仓库
 
-- [ ] 0.1 克隆 NousResearch/hermes-agent，检出 v1.0.2 并保留 upstream remote。_Requirements: R2.1_
-- [ ] 0.2 落盘并校验 requirements.md、design.md、tasks.md，确保与已确认决策一致。_Requirements: 全部_
+- [x] 0.1 克隆 NousResearch/hermes-agent，检出 v1.0.2 并保留 upstream remote。_Requirements: R2.1_
+- [x] 0.2 落盘并校验 requirements.md、design.md、tasks.md，确保与已确认决策一致。_Requirements: 全部_
 - [ ] 0.3 在 `zhoujiarongs`（Gitee）和 `zhoujiarong-vscode`（GitHub）下创建 `zhou-enterprise-agent`，配置产品远端和同步流程。_Requirements: R2.2, R2.5_
-- [ ] 0.4 建立 NOTICE、UPSTREAM.md 和 `branding/` 补丁层，保留 MIT LICENSE。_Requirements: R1.5, R1.6, R2.3, R2.4_
+- [x] 0.4 建立 NOTICE、UPSTREAM.md 和 `branding/` 补丁层，保留 MIT LICENSE。_Requirements: R1.5, R1.6, R2.3, R2.4_
 - [ ] 0.5 验证上游 Python、pnpm 前端和桌面构建环境，记录可重复基线。_Requirements: R9.1, R10.5_
+
+### 阶段 0 验证记录（2026-12-12）
+
+- 基线提交 `750c82d8c6ea29fe0d431cd71d4baef86692eb64`，产品规格提交 `9121822017`。
+- PM 已提供 Node.js `v26.12.1`、pnpm `12.15.0` 和 Python `3.14.9` 工具。
+- `pnpm install --frozen-lockfile` 通过：8 个 workspace、1108 个包，锁文件供应链策略检查通过且无漂移。
+- `pnpm --filter hermes run build` 通过，桌面渲染层和 Electron 产物生成于 `apps/desktop/dist/`。
+- Python 环境初始化尚未通过：`source ./activate` 在解析 `defusedxml==0.7.1` 时因软件包索引缺少上传时间而触发上游 release-age 校验。已分别尝试显式 `UV_INDEX_URL=https://pypi.org/simple`、同时设置 `UV_DEFAULT_INDEX` 并排除 pip 配置，仍为同一错误；未关闭安全校验、未改动依赖锁。
+- GitHub/Gitee 产品远端地址已配置为 `origin`/`gitee`，但建仓、推送与同步验收尚未完成。
 
 ## 阶段 1：品牌白标
 
