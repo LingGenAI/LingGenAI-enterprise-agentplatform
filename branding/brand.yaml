@@ -14,7 +14,7 @@ branding:
   disable_nous_telemetry: true
 
 release:
-  github_repository: zhoujiarong-vscode/zhou-enterprise-agent
+  github_repository: zhoujiarong139/zhou-enterprise-agent
   gitee_repository: zhoujiarongs/zhou-enterprise-agent
   windows_code_signing: false
 
