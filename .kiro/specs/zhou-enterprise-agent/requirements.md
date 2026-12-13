@@ -137,3 +137,19 @@ zhou-enterprise-agent 是基于 Hermes Agent（MIT，基线 v1.0.2）二次开�
 4. 控制面 API SHALL 全部鉴权，管理操作全部留痕，并提供健康检查与结构化日志。
 5. 全部自研代码 SHALL 通过单元测试和关键路径 E2E：登录、开通、会话、计量、审计、报表导出。
 6. 控制面和代理故障 SHALL 有明确降级策略；默认不得因故障绕过配额、权限或许可校验。
+
+## R11 移动端支持
+
+### User Story
+
+作为企业客户，我希望员工可以用手机安全地使用智能体，并在授权后让智能体操作手机上的日历、提醒事项等原生能力；同时产品不依赖 Nous 官方移动 App 和 Nous 账号体系。
+
+### Acceptance Criteria
+
+1. V1 SHALL 通过 Web PWA 与 IM 渠道网关支持移动设备访问，且 SHALL NOT 依赖 Nous 官方移动 App、Nous 账号或 Nous 云电脑。
+2. WHEN 用户在 iOS Safari 打开 Web 端 THEN THE SYSTEM SHALL 支持添加到主屏幕的 PWA 体验，并保持登录会话、对话、审批和用量查询可用。
+3. V2 SHALL 支持基于官方 `hermes-mobile-app-connector` 配对协议的自有移动客户端；iOS SHALL 支持日历、提醒事项、健康、联系人、前台定位、闹钟与计时器六类 Device Access 能力。
+4. WHEN 启用移动推送 THEN THE SYSTEM SHALL 使用自托管 push relay（APNs/FCM），通知预览 SHALL 端到端加密，且 SHALL NOT 将客户数据发送至第三方推送中继。
+5. 自有移动客户端 SHALL 完成品牌替换，且 SHALL NOT 展示 Nous 登录、Nous 账号或 Nous 云电脑入口；分发方式（App Store、TestFlight、企业签名或 MDM）SHALL 在发布文档中明确。
+6. 移动端 Device Access SHALL 逐设备、逐 Profile 授权；每次 agent 启动默认无设备权限，撤销授权 SHALL 立即取消该设备的排队请求并清理服务端缓存结果。
+7. 移动端文档 SHALL 说明平台限制，至少包括定位仅前台、提醒事项 iOS 可用而 Android 不可用、后台唤醒依赖推送通道配置。

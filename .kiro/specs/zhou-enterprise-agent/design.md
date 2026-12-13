@@ -58,6 +58,7 @@ flowchart TB
 | D8 | 桌面更新源 | 指向 Gitee/GitHub Releases 自有通道，关闭 Nous 更新和遥测 | 白标完整性与合规 |
 | D9 | License 签发统计 | 厂商侧 `tools/license_issuer/` CLI 自带 SQLite 台账和按客户聚合报表 | 满足签发数量按客户统计，且台账不进入客户交付物 |
 | D10 | Windows 签名 | 默认不购买代码签名证书，提供 SmartScreen 与 SHA256 指引 | 遵循项目成本决策，风险透明 |
+| D11 | 移动端路线 | V1 采用 Web PWA + IM 渠道；V2 基于官方 `hermes-mobile-app-connector` 配对协议建设自有客户端；不使用 Nous 官方 App | 官方 App 是闭源 Nous 产品，含 Nous 账号与云电脑入口，无法满足白标；服务端配对与 Device Access 能力可复用 |
 
 ## 3. 代码边界
 
@@ -67,6 +68,7 @@ zhou-enterprise-agent/
 ├── branding/                         # 品牌源图、派生资源、brand.yaml、替换规则
 ├── control_plane/                    # 自研 FastAPI 控制面
 ├── apps/console/                     # 自研管理台
+├── apps/mobile/                      # V2 自有移动客户端（iOS/Android，可选）
 ├── tools/license_issuer/             # 厂商侧签发 CLI（不打包进客户产品）
 ├── scripts/                          # 构建、同步、合规扫描与验证脚本
 ├── NOTICE                            # 上游版权与项目说明
@@ -182,3 +184,26 @@ zhou-enterprise-agent/
 - E2E：安装、登录、开通、会话、计量、审计和 CSV 导出。
 - 构建验证：macOS/Windows 安装包烟雾测试和 Web Compose 健康检查。
 - 合规测试：MIT 文件存在、Nous 登录入口不可用、自有 OAuth 配置生效、保留词扫描通过。
+- 移动端测试（V1/V2）：iOS Safari PWA 安装与安全区适配、IM 渠道配对与审批、Device Access 六类能力、逐设备授权撤销、推送加密预览。
+
+## 11. 移动端方案
+
+### 11.1 V1：Web PWA + IM 渠道
+
+- 用户台 Web 端提供 responsive 布局、Web App Manifest、iOS `apple-mobile-web-app-capable` 与安全区适配，可在 iOS Safari「添加到主屏幕」后全屏使用。
+- 企业微信、钉钉、飞书等 IM 渠道复用 gateway 平台插件接入；账号与组织仍由控制面会话和 Profile 绑定，不引入 Nous 账号。
+- 手机端可完成登录、对话、审批和用量查询；V1 不承诺原生 Device Access。
+
+### 11.2 V2：自有移动客户端
+
+- 客户端通过控制面鉴权的 dashboard 连接调用 `hermes-mobile-app-connector` 配对接口：`POST /api/plugins/hermes-mobile-app-connector/pair`、`PUT /devices/{device_id}`、`POST /devices/{device_id}/pending`、`POST /devices/{device_id}/results/{request_id}`。
+- Device Access 复用 `mobile_device` 工具集（16 个工具），手机执行原生 API，agent 不运行在手机上。
+- iOS 能力矩阵：EventKit 日历与提醒事项、HealthKit、Contacts、前台定位、AlarmKit 闹钟与计时器、静默 APNs 后台唤醒；Android 提醒事项不可用。
+- push relay 自托管，配置 `HERMES_MOBILE_PUSH_RELAY_URL` 与安装密钥；通知预览 AES-256-GCM 端到端加密，Live Activity 只发送计数与 HMAC 标识。
+- 客户端独立品牌与图标，不出现 Nous 登录、账号或云电脑入口；分发按客户许可模式选择 App Store、TestFlight、企业签名或 MDM，并记录 Apple Developer 账号与证书责任人。
+
+### 11.3 安全与限制
+
+- 配对令牌服务端只存哈希；每次 agent 启动默认无设备权限，授权按设备和 Profile 隔离。
+- 撤销授权立即取消排队请求并清理服务端缓存；请求与结果默认 24 小时清理。
+- 已知限制：定位仅前台；iOS 提醒事项可用而 Android 不可用；后台唤醒依赖 APNs/FCM 与 relay 配置；TestFlight 构建有效期 90 天，不适合作为长期企业分发通道。

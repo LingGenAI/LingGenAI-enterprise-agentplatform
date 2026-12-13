@@ -69,3 +69,15 @@
 - [ ] 8.2 完成 quota fail-close/fail-open、控制面不可用和计量对账故障测试。_Requirements: R10.6, R5.6–R5.7_
 - [ ] 8.3 完成品牌保留词、Nous 入口、OAuth、自有更新源和 MIT 合规验收。_Requirements: R1.1–R1.7, R9.6_
 - [ ] 8.4 校验双远端 commit/tag、Release 附件和 SHA256 一致。_Requirements: R2.2, R2.5, R9.3_
+
+## 阶段 9：移动端（V1 PWA，V2 原生客户端）
+
+> V1 任务不阻塞基础版发布；V2 在基础版交付后启动，先完成技术路线决策再开发。
+
+- [ ] 9.1 实现移动端 PWA：Manifest、iOS 主屏幕全屏、安全区适配、移动端会话与审批交互。_Requirements: R11.1, R11.2_
+- [ ] 9.2 接入企业微信、钉钉、飞书等 IM 渠道，完成账号与 Profile 绑定和移动审批。_Requirements: R11.1, R7.1_
+- [ ] 9.3 完成 V2 技术路线决策：评估开源客户端改造与自研 iOS/Android 客户端的成本、许可与分发方式，输出决策记录。_Requirements: R11.3_
+- [ ] 9.4 实现自有客户端配对与 Device Access：复用 `hermes-mobile-app-connector` 配对接口和 `mobile_device` 工具集，覆盖 iOS 六类能力与逐设备授权撤销。_Requirements: R11.3, R11.6_
+- [ ] 9.5 自托管 push relay，接入 APNs/FCM，启用端到端加密预览并完成移动推送验收。_Requirements: R11.4_
+- [ ] 9.6 完成自有移动客户端品牌替换与分发：App Store、TestFlight、企业签名或 MDM，移除 Nous 登录、账号与云电脑入口。_Requirements: R11.5, R1.2, R1.4_
+- [ ] 9.7 完成 iOS 真机/模拟器验收：PWA、审批、六类 Device Access、授权撤销、前台限制和后台唤醒。_Requirements: R11.2, R11.6, R11.7_
