@@ -4,7 +4,7 @@
 
 - [x] 0.1 克隆 NousResearch/hermes-agent，检出 v1.0.2 并保留 upstream remote。_Requirements: R2.1_
 - [x] 0.2 落盘并校验 requirements.md、design.md、tasks.md，确保与已确认决策一致。_Requirements: 全部_
-- [ ] 0.3 在 `zhoujiarongs`（Gitee）和 `zhoujiarong-vscode`（GitHub）下创建 `zhou-enterprise-agent`，配置产品远端和同步流程。_Requirements: R2.2, R2.5_
+- [ ] 0.3 在 `zhoujiarongs`（Gitee）和 `zhoujiarong139`（GitHub）下创建 `zhou-enterprise-agent`，配置产品远端和同步流程。_Requirements: R2.2, R2.5_
 - [x] 0.4 建立 NOTICE、UPSTREAM.md 和 `branding/` 补丁层，保留 MIT LICENSE。_Requirements: R1.5, R1.6, R2.3, R2.4_
 - [ ] 0.5 验证上游 Python、pnpm 前端和桌面构建环境，记录可重复基线。_Requirements: R9.1, R10.5_
 

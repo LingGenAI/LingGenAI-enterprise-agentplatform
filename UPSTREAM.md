@@ -13,7 +13,7 @@ not be pushed to NousResearch/hermes-agent.
 
 ## Product Remotes
 
-- GitHub: `https://github.com/zhoujiarong-vscode/zhou-enterprise-agent.git`
+- GitHub: `https://github.com/zhoujiarong139/zhou-enterprise-agent.git`
 - Gitee: `https://gitee.com/zhoujiarongs/zhou-enterprise-agent.git`
 
 ## Modification Layers

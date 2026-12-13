@@ -10,7 +10,7 @@ zhou-enterprise-agent 是基于 Hermes Agent（MIT，基线 v1.0.2）二次开�
 | --- | --- |
 | 上游基线 | NousResearch/hermes-agent v1.0.2，提交 `750c82d8c6ea29fe0d431cd71d4baef86692eb64` |
 | 产品名与仓库名 | `zhou-enterprise-agent` |
-| GitHub 仓库 | `https://github.com/zhoujiarong-vscode/zhou-enterprise-agent` |
+| GitHub 仓库 | `https://github.com/zhoujiarong139/zhou-enterprise-agent` |
 | Gitee 仓库 | `https://gitee.com/zhoujiarongs/zhou-enterprise-agent` |
 | 计费边界 | V1 仅计量和账单报表，不接支付网关 |
 | License | 离线 Ed25519 签名文件，无厂商联网验证，签发数量按客户统计 |
