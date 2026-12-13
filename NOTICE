@@ -1,6 +1,6 @@
 # NOTICE
 
-zhou-enterprise-agent is derived from Hermes Agent.
+LingGenAI-enterprise-agent is derived from Hermes Agent.
 
 Upstream project: https://github.com/NousResearch/hermes-agent
 Upstream baseline: v1.0.2
@@ -9,7 +9,7 @@ Baseline commit: 750c82d8c6ea29fe0d431cd71d4baef86692eb64
 Hermes Agent is licensed under the MIT License. The original LICENSE file,
 including the Nous Research copyright notice, is retained in this repository.
 
-The zhou-enterprise-agent name, brand assets, enterprise control plane, and
+The LingGenAI-enterprise-agent name, brand assets, enterprise control plane, and
 related modifications are provided under their respective project terms. No
 Nous Research endorsement is implied.
 

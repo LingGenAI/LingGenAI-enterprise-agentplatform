@@ -13,12 +13,15 @@ not be pushed to NousResearch/hermes-agent.
 
 ## Product Remotes
 
+- Product name: `LingGenAI-enterprise-agent`
+- Repository names remain `zhou-enterprise-agent` until an explicit remote rename.
+
 - GitHub: `https://github.com/zhoujiarong139/zhou-enterprise-agent.git`
 - Gitee: `https://gitee.com/zhoujiarongs/zhou-enterprise-agent.git`
 
 ## Modification Layers
 
-1. `.kiro/specs/zhou-enterprise-agent/`: approved product specifications.
+1. `.kiro/specs/linggenai-enterprise-agent/`: approved product specifications.
 2. `branding/`: source assets, brand configuration, replacement rules, and
    generated-brand asset inputs.
 3. `control_plane/`: enterprise control plane (planned).

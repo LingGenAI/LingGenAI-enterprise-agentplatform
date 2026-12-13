@@ -1,15 +1,16 @@
-# Requirements — zhou-enterprise-agent（EAP）
+# Requirements — LingGenAI-enterprise-agent（EAP）
 
 ## Introduction
 
-zhou-enterprise-agent 是基于 Hermes Agent（MIT，基线 v1.0.2）二次开发的企业智能体平台工具软件，以软件许可（License）方式收费交付给企业客户。产品由 Hermes 开源本体（数据面）和自研企业控制面组成；控制面提供组织、RBAC、配额、计量、账单报表、审计、审批、双前端和 License 能力。交付物包括 macOS、Windows 桌面安装包与 Web 端 Docker 部署，并发布到 Gitee 与 GitHub Releases。
+LingGenAI-enterprise-agent 是基于 Hermes Agent（MIT，基线 v1.0.2）二次开发的企业智能体平台工具软件，以软件许可（License）方式收费交付给企业客户。产品由 Hermes 开源本体（数据面）和自研企业控制面组成；控制面提供组织、RBAC、配额、计量、账单报表、审计、审批、双前端和 License 能力。交付物包括 macOS、Windows 桌面安装包与 Web 端 Docker 部署，并发布到 Gitee 与 GitHub Releases。
 
 ## Decision Baseline
 
 | 决策项 | 已确认结论 |
 | --- | --- |
 | 上游基线 | NousResearch/hermes-agent v1.0.2，提交 `750c82d8c6ea29fe0d431cd71d4baef86692eb64` |
-| 产品名与仓库名 | `zhou-enterprise-agent` |
+| 产品名 | `LingGenAI-enterprise-agent` |
+| 仓库名 | `zhou-enterprise-agent`（现有 GitHub/Gitee 远端，暂未改名） |
 | GitHub 仓库 | `https://github.com/zhoujiarong139/zhou-enterprise-agent` |
 | Gitee 仓库 | `https://gitee.com/zhoujiarongs/zhou-enterprise-agent` |
 | 计费边界 | V1 仅计量和账单报表，不接支付网关 |
@@ -30,13 +31,13 @@ zhou-enterprise-agent 是基于 Hermes Agent（MIT，基线 v1.0.2）二次开�
 
 ### User Story
 
-作为企业客户，我希望产品具有独立的 zhou-enterprise-agent 品牌，不出现 Hermes/Nous 的产品品牌与 Nous 登录页，同时保留开源协议要求的版权声明。
+作为企业客户，我希望产品具有独立的 LingGenAI-enterprise-agent 品牌，不出现 Hermes/Nous 的产品品牌与 Nous 登录页，同时保留开源协议要求的版权声明。
 
 ### Acceptance Criteria
 
 1. WHEN 应用启动、显示关于页或系统托盘 THEN THE SYSTEM SHALL 展示经确认的品牌源图派生的 logo，并提供 icns、ico、png 和 splash 所需尺寸。
-2. WHEN 用户打开登录流程 THEN THE SYSTEM SHALL 展示 zhou-enterprise-agent 自有登录页，且 SHALL NOT 出现 Nous Portal 登录页与 “Connect with Nous” 入口。
-3. WHEN 检索全部用户可见文案 THEN THE SYSTEM SHALL 将产品品牌字样 “Hermes Agent” 和独立品牌词 “Hermes” 替换为 `zhou-enterprise-agent`，但 LICENSE、NOTICE、上游致谢、协议要求保留处和内部兼容标识除外。
+2. WHEN 用户打开登录流程 THEN THE SYSTEM SHALL 展示 LingGenAI-enterprise-agent 自有登录页，且 SHALL NOT 出现 Nous Portal 登录页与 “Connect with Nous” 入口。
+3. WHEN 检索全部用户可见文案 THEN THE SYSTEM SHALL 将产品品牌字样 “Hermes Agent” 和独立品牌词 “Hermes” 替换为 `LingGenAI-enterprise-agent`，但 LICENSE、NOTICE、上游致谢、协议要求保留处和内部兼容标识除外。
 4. THE SYSTEM SHALL 使用自有的第三方 OAuth Client 凭证，且 SHALL NOT 复用 Nous Research 的 Client ID。
 5. THE SYSTEM SHALL 将品牌元素集中于 `branding/` 配置与资源目录，使上游升级时品牌补丁可重放。
 6. THE SYSTEM SHALL 保留 MIT LICENSE 原文及 Nous Research 版权 NOTICE。

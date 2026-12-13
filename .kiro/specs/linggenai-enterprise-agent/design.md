@@ -1,4 +1,4 @@
-# Design — zhou-enterprise-agent（EAP）
+# Design — LingGenAI-enterprise-agent（EAP）
 
 ## 1. 总体架构
 
@@ -63,8 +63,8 @@ flowchart TB
 ## 3. 代码边界
 
 ```text
-zhou-enterprise-agent/
-├── .kiro/specs/zhou-enterprise-agent/  # 已审定的需求、设计和任务
+LingGenAI-enterprise-agent/
+├── .kiro/specs/linggenai-enterprise-agent/  # 已审定的需求、设计和任务
 ├── branding/                         # 品牌源图、派生资源、brand.yaml、替换规则
 ├── control_plane/                    # 自研 FastAPI 控制面
 ├── apps/console/                     # 自研管理台

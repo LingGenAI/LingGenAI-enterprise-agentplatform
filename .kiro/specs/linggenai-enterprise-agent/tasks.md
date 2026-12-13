@@ -1,4 +1,4 @@
-# Tasks — zhou-enterprise-agent（EAP）
+# Tasks — LingGenAI-enterprise-agent（EAP）
 
 ## 阶段 0：基线、规格与仓库
 

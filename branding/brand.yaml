@@ -1,5 +1,5 @@
 product:
-  name: zhou-enterprise-agent
+  name: LingGenAI-enterprise-agent
   upstream_name: Hermes Agent
   default_locale: zh-CN
 
