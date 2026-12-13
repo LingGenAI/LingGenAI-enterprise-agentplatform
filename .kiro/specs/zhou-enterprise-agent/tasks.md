@@ -8,14 +8,15 @@
 - [x] 0.4 建立 NOTICE、UPSTREAM.md 和 `branding/` 补丁层，保留 MIT LICENSE。_Requirements: R1.5, R1.6, R2.3, R2.4_
 - [ ] 0.5 验证上游 Python、pnpm 前端和桌面构建环境，记录可重复基线。_Requirements: R9.1, R10.5_
 
-### 阶段 0 验证记录（2026-12-12）
+### 阶段 0 验证记录（2026-12-13 更新）
 
 - 基线提交 `750c82d8c6ea29fe0d431cd71d4baef86692eb64`，产品规格提交 `9121822017`。
 - PM 已提供 Node.js `v26.12.1`、pnpm `12.15.0` 和 Python `3.14.9` 工具。
 - `pnpm install --frozen-lockfile` 通过：8 个 workspace、1108 个包，锁文件供应链策略检查通过且无漂移。
 - `pnpm --filter hermes run build` 通过，桌面渲染层和 Electron 产物生成于 `apps/desktop/dist/`。
 - Python 环境初始化尚未通过：`source ./activate` 在解析 `defusedxml==0.7.1` 时因软件包索引缺少上传时间而触发上游 release-age 校验。已分别尝试显式 `UV_INDEX_URL=https://pypi.org/simple`、同时设置 `UV_DEFAULT_INDEX` 并排除 pip 配置，仍为同一错误；未关闭安全校验、未改动依赖锁。
-- GitHub/Gitee 产品远端地址已配置为 `origin`/`gitee`，但建仓、推送与同步验收尚未完成。
+- GitHub 产品仓库已创建并推送 `main`：`zhoujiarong139/zhou-enterprise-agent`，远端 `main` 为 `6e99f308073646579ae879c80a8c08f276f2352a`。
+- Gitee 产品仓库仍不可达（未创建，HTTP 404）；仓库级令牌无建仓权限，Web 登录凭证校验失败。Gitee 建仓或有效的账号级凭证仍待用户提供。
 
 ## 阶段 1：品牌白标
 
