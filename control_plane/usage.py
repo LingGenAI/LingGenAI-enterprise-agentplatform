@@ -52,8 +52,9 @@ def record_usage(
     credential_id: str | None = None,
     ts: datetime | None = None,
 ) -> bool:
-    """Insert the detail row once. Returns False for a duplicate request_id."""
+    """Insert detail + daily rollup atomically. False for a duplicate request_id."""
 
+    moment = ts or datetime.now(UTC)
     cursor = conn.execute(
         """
         INSERT OR IGNORE INTO usage_records (
@@ -63,7 +64,7 @@ def record_usage(
         """,
         (
             f"usage_{uuid.uuid4().hex}",
-            (ts or datetime.now(UTC)).isoformat(),
+            moment.isoformat(),
             org_id,
             user_id,
             model,
@@ -76,7 +77,30 @@ def record_usage(
             credential_id,
         ),
     )
-    return cursor.rowcount > 0
+    if cursor.rowcount == 0:
+        return False
+    conn.execute(
+        """
+        INSERT INTO usage_daily (
+            org_id, user_id, model, day, input_tokens, output_tokens, requests, tool_calls
+        ) VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+        ON CONFLICT (org_id, user_id, model, day) DO UPDATE SET
+            input_tokens = input_tokens + excluded.input_tokens,
+            output_tokens = output_tokens + excluded.output_tokens,
+            requests = requests + 1,
+            tool_calls = tool_calls + excluded.tool_calls
+        """,
+        (
+            org_id,
+            user_id,
+            model,
+            moment.date().isoformat(),
+            summary.input_tokens,
+            summary.output_tokens,
+            summary.tool_calls,
+        ),
+    )
+    return True
 
 
 __all__ = ["UsageSummary", "extract_usage", "record_usage"]

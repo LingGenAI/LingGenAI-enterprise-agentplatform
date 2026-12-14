@@ -20,7 +20,13 @@ from urllib.request import Request, urlopen
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .credentials import CredentialCipher, PoolEmptyError, acquire_credential
 from .database import Database
-from .quota import begin_request, check_concurrency, clear_inflight, end_request
+from .quota import (
+    begin_request,
+    check_concurrency,
+    check_period_quota,
+    clear_inflight,
+    end_request,
+)
 from .sessions import verify_session
 from .usage import extract_usage, record_usage
 
@@ -85,6 +91,7 @@ class QuotaProxy:
                     detail="streaming is not supported by this proxy build yet",
                 )
             user_id, org_id = row[1], row[5]
+            model = self._apply_period_quota(conn, user_id, payload, model)
             refusal = check_concurrency(conn, user_id)
             if refusal is not None:
                 raise HTTPException(
@@ -112,6 +119,34 @@ class QuotaProxy:
                 credential_id=credential.credential_id,
             )
             return user_id, org_id, model, credential.credential_id, credential.secret
+
+    @staticmethod
+    def _apply_period_quota(
+        conn, user_id: str, payload: dict, model: str
+    ) -> str:
+        """Block over-quota requests, or rewrite the model for a degrade policy.
+
+        The payload is updated in place so the forwarded body carries the
+        degraded model and metering records what actually ran.
+        """
+
+        decision = check_period_quota(conn, user_id)
+        if decision is None:
+            return model
+        if decision.action == "block":
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "error": "period quota exceeded",
+                    "scope": decision.scope,
+                    "period": decision.period,
+                    "limit": decision.limit,
+                    "current": decision.current,
+                    "usage_url": decision.usage_url,
+                },
+            )
+        payload["model"] = decision.degrade_model
+        return decision.degrade_model
 
     def _settle(self, request_id: str, outcome: tuple | None) -> None:
         """Always release the slot; meter only completed upstream responses."""

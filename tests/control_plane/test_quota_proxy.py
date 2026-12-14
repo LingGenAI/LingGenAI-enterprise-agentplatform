@@ -168,6 +168,41 @@ def test_concurrency_gate_returns_429_with_usage_link(
     assert detail["usage_url"] == "/usage"
 
 
+def test_period_block_returns_429_and_degrade_rewrites_model(
+    config: ControlPlaneConfig, database: Database
+) -> None:
+    _org_id, user_id, token = _seed_user(database, config)
+    with database.connect() as conn, conn:
+        upsert_policy(conn, scope="user", scope_id=user_id, period="day", token_limit=10)
+
+    with _client(config, lambda url, payload, headers: _response()) as client:
+        # First request fills the day budget (11 + 7 = 18 >= 10 for the next one).
+        assert _post(client, token, request_id="req-fill").status_code == 200
+        blocked = _post(client, token, request_id="req-blocked")
+        assert blocked.status_code == 429
+        detail = blocked.json()["detail"]
+        assert detail["period"] == "day" and detail["usage_url"] == "/usage"
+        assert detail["current"] == 18
+
+        # Switching the policy to degrade lets traffic through on the cheap model.
+        with database.connect() as conn, conn:
+            upsert_policy(
+                conn, scope="user", scope_id=user_id, period="day", token_limit=10,
+                overflow_action="degrade", degrade_model="gpt-cheap",
+            )
+        degraded = _post(client, token, request_id="req-degraded")
+        assert degraded.status_code == 200
+
+    with database.connect() as conn:
+        last = conn.execute(
+            "SELECT model FROM usage_records WHERE request_id = 'req-degraded'"
+        ).fetchone()
+        assert last[0] == "gpt-cheap"
+        assert conn.execute(
+            "SELECT COUNT(*) FROM usage_records WHERE request_id = 'req-blocked'"
+        ).fetchone()[0] == 0
+
+
 def test_empty_pool_is_a_503(config: ControlPlaneConfig, database: Database) -> None:
     cipher = CredentialCipher(config.credential_encryption_key)
     with database.connect() as conn, conn:

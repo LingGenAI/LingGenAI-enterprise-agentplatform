@@ -210,6 +210,27 @@ MIGRATIONS = (
             "CREATE INDEX idx_inflight_org ON inflight_requests (org_id)",
         ),
     ),
+    Migration(
+        version=6,
+        name="usage_daily_aggregation",
+        statements=(
+            """
+            CREATE TABLE usage_daily (
+                org_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                model TEXT NOT NULL,
+                day TEXT NOT NULL,
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                requests INTEGER NOT NULL DEFAULT 0,
+                tool_calls INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (org_id, user_id, model, day)
+            )
+            """,
+            "CREATE INDEX idx_usage_daily_org_day ON usage_daily (org_id, day)",
+            "CREATE INDEX idx_usage_daily_user_day ON usage_daily (user_id, day)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """
