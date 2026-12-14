@@ -26,6 +26,7 @@
 - 品牌资源：`branding.assets` 从确认源图重新生成 75 个图标、MSIX 资源和登录资源；`--check` 通过，品牌工具单元测试 8 项通过。
 - 控制面：FastAPI 应用、SQLite 迁移、配置校验、`/health` 和 `python -m control_plane` 启动入口完成；隔离单元测试 10 项通过。
 - 桌面构建：使用固定 Node 26 / pnpm 12 重建依赖后，`pnpm --filter hermes run build` 通过，渲染层与 Electron 产物生成成功。
+- 品牌打包：`branding/build_assets.py` 已接入 `scripts/bundles/desktop.py`，在 electron-builder 前覆盖上游生成的图标；品牌工具测试累计 9 项通过。
 - 测试环境：仓库级 `scripts/run_tests.sh` 仍因 KittenTTS 的 GitHub 下载超时无法建立测试环境；以上测试使用系统 Python 3.13 + 独立 pytest 配置执行，未修改依赖锁或关闭安全策略。
 
 ## 阶段 1：品牌白标

@@ -29,7 +29,13 @@ not be pushed to NousResearch/hermes-agent.
 5. `tools/license_issuer/`: vendor-side license issuer and ledger (planned).
 6. Upstream files: keep changes minimal; record every compatibility patch here.
 
-No upstream source patch is introduced by this baseline documentation commit.
+## Tracked Upstream Patches
+
+- `scripts/bundles/desktop.py`: after upstream icon generation, runs
+  `branding/build_assets.py` to overlay product icons before electron-builder
+  packages the desktop app.
+
+The patch above is the only upstream source change introduced by the brand layer.
 
 ## Upgrade Procedure
 
