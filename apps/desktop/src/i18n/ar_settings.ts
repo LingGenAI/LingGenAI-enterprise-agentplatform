@@ -1118,7 +1118,7 @@ export const arSettings = {
       noProviderOptions: 'لا تحتوي مجموعة الأدوات هذه على خيارات مزوّد — فعّلها لتعمل مع إعدادك الحالي.',
       noProviders: 'لا يوجد مزوّدون متاحون لمجموعة الأدوات هذه الآن.',
       ready: 'جاهز',
-      nousIncluded: 'مُضمّن مع اشتراك Nous — سجّل الدخول إلى Nous Portal للتفعيل.',
+      nousIncluded: 'مُضمّن مع اشتراك Nous — سجّل الدخول إلى LingGenAI Console للتفعيل.',
       oauthAuthDoneTitle: provider => `تم ربط ${provider}`,
       oauthAuthDoneMessage: 'اكتمل تسجيل الدخول. هذه الخلفية جاهزة للاستخدام.',
       oauthAuthFailed: provider => `لم يكتمل تسجيل الدخول إلى ${provider}`,

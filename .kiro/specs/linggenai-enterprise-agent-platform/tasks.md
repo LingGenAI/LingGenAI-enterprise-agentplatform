@@ -39,7 +39,9 @@
 - 商业面关闭：`apps/desktop/src/brand/product-features.ts` 与 `web/src/lib/product-features.ts` 以特性开关关闭 Nous Portal 登录、Billing 订阅、Cloud 云机；上游代码保留，`?tab=billing` 深链重定向，便于上游升级重放。
 - 应用显示名：`product-identity.cjs` 的 bundled display 改为产品名，驱动打包产物名（config `productName: displayName`）；`appId`/kebab/pascal 内部标识保留，统一决策并入任务 7。
 - 验证：品牌工具测试 10 项、桌面相关测试 111 项、web OAuth 测试 4 项通过；桌面与 web 构建通过。期间修复两处替换回归——portal 测试 fixture 项目名超过 `PORTAL_PROJECT_NAME_MAX=25` 导致 `createPortalProject` 返回 null（改为短名 `LingGenAI EAP`），以及 bootstrap-installer `wing.tsx` 漏替换导致 aria-label 断言失败。
-- 剩余：94 处合规项（其他语言的 Nous 死文案与 provider 标签）待逐类清理或精确豁免；OAuth Client 配置化与回调页替换（R1.4）、Nous 更新/遥测端点关闭（任务 1.4）未完成；安装器 `progress.tsx` 标题文案待统一。
+- 合规清零（2026-12-14）：94 处剩余合规项已处理——云机 copy、各语言 i18n、provider 显示名、组件与 electron 主进程文案按 `replacements.json` 替换为产品名 / LingGenAI Console；版本解析 regex（`local-runtime-version.ts`）与后端错误匹配 regex（`error-surface.ts`）作精确豁免（改动会破坏版本检测 / 错误识别）。`python -m branding.compliance` 现为 **0 finding**。
+- 本地模型回归修复：`nousSignInEnabled=false` 过滤 Nous 后，若后端仅返回 Nous 则 `offered` 为空、`hasOauth=false`，原逻辑退到纯 `KeyFormStep` 而丢失本地模型入口；改为有本地模型时不退 `KeyFormStep`（`noUsableOauth`，上游 Nous 路径行为不变），guide 测试 7 项通过。同时把两个上游 Nous featured 测试改写为企业版的 Nous 过滤断言。
+- 剩余：OAuth Client 配置化与回调页替换（R1.4）、Nous 更新/遥测端点关闭（任务 1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7。
 
 ## 阶段 1：品牌白标
 

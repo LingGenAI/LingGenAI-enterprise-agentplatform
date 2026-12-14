@@ -263,7 +263,7 @@ function DebugShareButton({
   );
 }
 
-/** Nous Portal status/subscription card. Gated off in this build; extracted so
+/** LingGenAI Console status/subscription card. Gated off in this build; extracted so
  * the SystemPage body keeps one line for a surface it does not sell. */
 function PortalStatusSection({ portal }: { portal: PortalStatus | null }) {
   if (!nousPortalEnabled) {

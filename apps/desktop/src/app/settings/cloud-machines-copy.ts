@@ -148,15 +148,15 @@ const en: CloudMachinesCopy = {
   },
   errors: {
     account_deletion_pending:
-      'Your Nous account is scheduled for deletion. Restore it on Nous Portal to start machines.',
+      'Your Nous account is scheduled for deletion. Restore it on LingGenAI Console to start machines.',
     agent_manage_forbidden: 'You can see this machine but can’t start it. Ask its owner or a team admin.',
     agent_not_found: 'This machine is no longer in this team. Refresh the list.',
     busy: 'This machine is busy with another change. Try again in a few seconds.',
     forbidden: 'Your account can’t manage Hermes Cloud machines in this team. Ask a team admin for access.',
     insufficient_balance: min =>
       min === null
-        ? 'Your balance is too low to start a machine. Add credits on Nous Portal, then try again.'
-        : `Starting a machine needs a balance of at least ${usd('en', min)}. Add credits on Nous Portal, then try again.`,
+        ? 'Your balance is too low to start a machine. Add credits on LingGenAI Console, then try again.'
+        : `Starting a machine needs a balance of at least ${usd('en', min)}. Add credits on LingGenAI Console, then try again.`,
     insufficient_scope:
       'This sign-in can’t start machines. Sign in to Nous again (Providers settings, or `hermes auth add nous`), then try again.',
     internal_error: 'Hermes Cloud hit an error. Try again.',
@@ -168,10 +168,10 @@ const en: CloudMachinesCopy = {
     org_not_found: 'This team no longer exists on Hermes Cloud.',
     org_selection_required: 'This sign-in isn’t pinned to one team. Sign in to Nous again and choose a team.',
     owner_left_team: 'This machine’s owner left the team, so it can’t be started. Ask a team admin.',
-    portal_error: 'Nous Portal hit an error starting this machine. Try again.',
+    portal_error: 'LingGenAI Console hit an error starting this machine. Try again.',
     portal_signin_required:
       'Your Nous sign-in has expired. Sign in again (Providers settings, or `hermes auth add nous`).',
-    portal_unreachable: 'Couldn’t reach Nous Portal. Check your connection, then try again.',
+    portal_unreachable: 'Couldn’t reach LingGenAI Console. Check your connection, then try again.',
     rate_limited: 'Too many requests to Hermes Cloud. Wait a moment, then try again.',
     temporarily_unavailable: 'Hermes Cloud is temporarily unavailable. Try again in a moment.',
     unknown: 'Something went wrong. Try again.',
@@ -238,7 +238,7 @@ const de: CloudMachinesCopy = {
   },
   errors: {
     account_deletion_pending:
-      'Dein Nous-Konto ist zur Löschung vorgemerkt. Stelle es im Nous Portal wieder her, um Maschinen zu starten.',
+      'Dein Nous-Konto ist zur Löschung vorgemerkt. Stelle es im LingGenAI Console wieder her, um Maschinen zu starten.',
     agent_manage_forbidden:
       'Du siehst diese Maschine, darfst sie aber nicht starten. Frag ihren Besitzer oder einen Team-Admin.',
     agent_not_found: 'Diese Maschine ist nicht mehr in diesem Team. Aktualisiere die Liste.',
@@ -247,8 +247,8 @@ const de: CloudMachinesCopy = {
       'Dein Konto darf in diesem Team keine Hermes-Cloud-Maschinen verwalten. Bitte einen Team-Admin um Zugriff.',
     insufficient_balance: min =>
       min === null
-        ? 'Dein Guthaben reicht nicht, um eine Maschine zu starten. Lade im Nous Portal Guthaben auf und versuche es erneut.'
-        : `Zum Starten einer Maschine ist ein Guthaben von mindestens ${usd('de', min)} nötig. Lade im Nous Portal Guthaben auf und versuche es erneut.`,
+        ? 'Dein Guthaben reicht nicht, um eine Maschine zu starten. Lade im LingGenAI Console Guthaben auf und versuche es erneut.'
+        : `Zum Starten einer Maschine ist ein Guthaben von mindestens ${usd('de', min)} nötig. Lade im LingGenAI Console Guthaben auf und versuche es erneut.`,
     insufficient_scope:
       'Diese Anmeldung darf keine Maschinen starten. Melde dich erneut bei Nous an (Anbieter-Einstellungen oder `hermes auth add nous`) und versuche es dann noch einmal.',
     internal_error: 'In Hermes Cloud ist ein Fehler aufgetreten. Versuche es erneut.',
@@ -265,10 +265,10 @@ const de: CloudMachinesCopy = {
       'Diese Anmeldung ist an kein einzelnes Team gebunden. Melde dich erneut bei Nous an und wähle ein Team.',
     owner_left_team:
       'Der Besitzer dieser Maschine hat das Team verlassen, daher lässt sie sich nicht starten. Frag einen Team-Admin.',
-    portal_error: 'Im Nous Portal ist beim Starten dieser Maschine ein Fehler aufgetreten. Versuche es erneut.',
+    portal_error: 'Im LingGenAI Console ist beim Starten dieser Maschine ein Fehler aufgetreten. Versuche es erneut.',
     portal_signin_required:
       'Deine Nous-Anmeldung ist abgelaufen. Melde dich erneut an (Anbieter-Einstellungen oder `hermes auth add nous`).',
-    portal_unreachable: 'Das Nous Portal ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.',
+    portal_unreachable: 'Das LingGenAI Console ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.',
     rate_limited: 'Zu viele Anfragen an Hermes Cloud. Warte kurz und versuche es dann erneut.',
     temporarily_unavailable: 'Hermes Cloud ist vorübergehend nicht erreichbar. Versuche es gleich noch einmal.',
     unknown: 'Etwas ist schiefgelaufen. Versuche es erneut.',
@@ -335,7 +335,7 @@ const es: CloudMachinesCopy = {
   },
   errors: {
     account_deletion_pending:
-      'Tu cuenta de Nous está programada para eliminarse. Restáurala en Nous Portal para iniciar máquinas.',
+      'Tu cuenta de Nous está programada para eliminarse. Restáurala en LingGenAI Console para iniciar máquinas.',
     agent_manage_forbidden:
       'Puedes ver esta máquina, pero no iniciarla. Pídeselo a su propietario o a un administrador del equipo.',
     agent_not_found: 'Esta máquina ya no está en este equipo. Actualiza la lista.',
@@ -344,8 +344,8 @@ const es: CloudMachinesCopy = {
       'Tu cuenta no puede gestionar máquinas de Hermes Cloud en este equipo. Pide acceso a un administrador del equipo.',
     insufficient_balance: min =>
       min === null
-        ? 'Tu saldo es demasiado bajo para iniciar una máquina. Añade créditos en Nous Portal y vuelve a intentarlo.'
-        : `Iniciar una máquina requiere un saldo de al menos ${usd('es', min)}. Añade créditos en Nous Portal y vuelve a intentarlo.`,
+        ? 'Tu saldo es demasiado bajo para iniciar una máquina. Añade créditos en LingGenAI Console y vuelve a intentarlo.'
+        : `Iniciar una máquina requiere un saldo de al menos ${usd('es', min)}. Añade créditos en LingGenAI Console y vuelve a intentarlo.`,
     insufficient_scope:
       'Este inicio de sesión no puede iniciar máquinas. Vuelve a iniciar sesión en Nous (ajustes de Proveedores o `hermes auth add nous`) y vuelve a intentarlo.',
     internal_error: 'Hermes Cloud tuvo un error. Inténtalo de nuevo.',
@@ -361,10 +361,10 @@ const es: CloudMachinesCopy = {
       'Este inicio de sesión no está vinculado a un solo equipo. Vuelve a iniciar sesión en Nous y elige un equipo.',
     owner_left_team:
       'El propietario de esta máquina dejó el equipo, así que no se puede iniciar. Pregunta a un administrador del equipo.',
-    portal_error: 'Nous Portal tuvo un error al iniciar esta máquina. Inténtalo de nuevo.',
+    portal_error: 'LingGenAI Console tuvo un error al iniciar esta máquina. Inténtalo de nuevo.',
     portal_signin_required:
       'Tu sesión de Nous caducó. Vuelve a iniciar sesión (ajustes de Proveedores o `hermes auth add nous`).',
-    portal_unreachable: 'No se pudo conectar con Nous Portal. Revisa tu conexión y vuelve a intentarlo.',
+    portal_unreachable: 'No se pudo conectar con LingGenAI Console. Revisa tu conexión y vuelve a intentarlo.',
     rate_limited: 'Demasiadas solicitudes a Hermes Cloud. Espera un momento y vuelve a intentarlo.',
     temporarily_unavailable: 'Hermes Cloud no está disponible temporalmente. Inténtalo en un momento.',
     unknown: 'Algo salió mal. Inténtalo de nuevo.',
@@ -433,7 +433,7 @@ const fr: CloudMachinesCopy = {
   },
   errors: {
     account_deletion_pending:
-      'Votre compte Nous doit être supprimé. Restaurez-le sur Nous Portal pour démarrer des machines.',
+      'Votre compte Nous doit être supprimé. Restaurez-le sur LingGenAI Console pour démarrer des machines.',
     agent_manage_forbidden:
       'Vous voyez cette machine mais ne pouvez pas la démarrer. Demandez à son propriétaire ou à un admin de l’équipe.',
     agent_not_found: 'Cette machine ne fait plus partie de cette équipe. Actualisez la liste.',
@@ -442,8 +442,8 @@ const fr: CloudMachinesCopy = {
       'Votre compte ne peut pas gérer les machines Hermes Cloud de cette équipe. Demandez l’accès à un admin de l’équipe.',
     insufficient_balance: min =>
       min === null
-        ? 'Votre solde est trop faible pour démarrer une machine. Ajoutez des crédits sur Nous Portal, puis réessayez.'
-        : `Démarrer une machine nécessite un solde d’au moins ${usd('fr', min)}. Ajoutez des crédits sur Nous Portal, puis réessayez.`,
+        ? 'Votre solde est trop faible pour démarrer une machine. Ajoutez des crédits sur LingGenAI Console, puis réessayez.'
+        : `Démarrer une machine nécessite un solde d’au moins ${usd('fr', min)}. Ajoutez des crédits sur LingGenAI Console, puis réessayez.`,
     insufficient_scope:
       'Cette connexion ne peut pas démarrer de machines. Reconnectez-vous à Nous (paramètres Fournisseurs, ou `hermes auth add nous`), puis réessayez.',
     internal_error: 'Hermes Cloud a rencontré une erreur. Réessayez.',
@@ -460,10 +460,10 @@ const fr: CloudMachinesCopy = {
       'Cette connexion n’est liée à aucune équipe précise. Reconnectez-vous à Nous et choisissez une équipe.',
     owner_left_team:
       'Le propriétaire de cette machine a quitté l’équipe : elle ne peut pas être démarrée. Demandez à un admin de l’équipe.',
-    portal_error: 'Nous Portal a rencontré une erreur en démarrant cette machine. Réessayez.',
+    portal_error: 'LingGenAI Console a rencontré une erreur en démarrant cette machine. Réessayez.',
     portal_signin_required:
       'Votre connexion à Nous a expiré. Reconnectez-vous (paramètres Fournisseurs, ou `hermes auth add nous`).',
-    portal_unreachable: 'Impossible de joindre Nous Portal. Vérifiez votre connexion, puis réessayez.',
+    portal_unreachable: 'Impossible de joindre LingGenAI Console. Vérifiez votre connexion, puis réessayez.',
     rate_limited: 'Trop de requêtes vers Hermes Cloud. Patientez un instant, puis réessayez.',
     temporarily_unavailable: 'Hermes Cloud est momentanément indisponible. Réessayez dans un instant.',
     unknown: 'Un problème est survenu. Réessayez.',
@@ -529,7 +529,7 @@ const ja: CloudMachinesCopy = {
   },
   errors: {
     account_deletion_pending:
-      'Nous アカウントは削除が予定されています。マシンを起動するには Nous Portal でアカウントを復元してください。',
+      'Nous アカウントは削除が予定されています。マシンを起動するには LingGenAI Console でアカウントを復元してください。',
     agent_manage_forbidden:
       'このマシンは表示できますが、起動する権限がありません。所有者またはチーム管理者に依頼してください。',
     agent_not_found: 'このマシンはもうこのチームにありません。一覧を更新してください。',
@@ -538,8 +538,8 @@ const ja: CloudMachinesCopy = {
       'このアカウントにはこのチームの Hermes Cloud マシンを管理する権限がありません。チーム管理者にアクセスを依頼してください。',
     insufficient_balance: min =>
       min === null
-        ? '残高が不足しているためマシンを起動できません。Nous Portal でクレジットを追加してから、もう一度お試しください。'
-        : `マシンを起動するには ${usd('ja', min)} 以上の残高が必要です。Nous Portal でクレジットを追加してから、もう一度お試しください。`,
+        ? '残高が不足しているためマシンを起動できません。LingGenAI Console でクレジットを追加してから、もう一度お試しください。'
+        : `マシンを起動するには ${usd('ja', min)} 以上の残高が必要です。LingGenAI Console でクレジットを追加してから、もう一度お試しください。`,
     insufficient_scope:
       'このサインインではマシンを起動できません。Nous にもう一度サインイン（プロバイダー設定、または `hermes auth add nous`）してから、もう一度お試しください。',
     internal_error: 'Hermes Cloud でエラーが発生しました。もう一度お試しください。',
@@ -553,10 +553,10 @@ const ja: CloudMachinesCopy = {
     org_selection_required:
       'このサインインは 1 つのチームに固定されていません。Nous にもう一度サインインしてチームを選んでください。',
     owner_left_team: 'このマシンの所有者がチームを離れたため、起動できません。チーム管理者に相談してください。',
-    portal_error: 'マシンの起動中に Nous Portal でエラーが発生しました。もう一度お試しください。',
+    portal_error: 'マシンの起動中に LingGenAI Console でエラーが発生しました。もう一度お試しください。',
     portal_signin_required:
       'Nous のサインインの有効期限が切れました。もう一度サインインしてください（プロバイダー設定、または `hermes auth add nous`）。',
-    portal_unreachable: 'Nous Portal に接続できませんでした。接続を確認してから、もう一度お試しください。',
+    portal_unreachable: 'LingGenAI Console に接続できませんでした。接続を確認してから、もう一度お試しください。',
     rate_limited: 'Hermes Cloud へのリクエストが多すぎます。少し待ってから、もう一度お試しください。',
     temporarily_unavailable: 'Hermes Cloud は一時的に利用できません。少し待ってからお試しください。',
     unknown: '問題が発生しました。もう一度お試しください。',
@@ -620,15 +620,15 @@ const zh: CloudMachinesCopy = {
       '让 Hermes 登录 Nous（在提供商设置中，或运行 `hermes auth add nous`），该账户的所有机器都会显示在这里。'
   },
   errors: {
-    account_deletion_pending: '你的 Nous 账户已安排删除。请在 Nous Portal 恢复账户后再启动机器。',
+    account_deletion_pending: '你的 Nous 账户已安排删除。请在 LingGenAI Console 恢复账户后再启动机器。',
     agent_manage_forbidden: '你能看到这台机器，但无权启动它。请联系它的所有者或团队管理员。',
     agent_not_found: '这台机器已不在此团队中。请刷新列表。',
     busy: '这台机器正在进行另一项更改。请几秒后重试。',
     forbidden: '你的账户无权管理此团队的 Hermes Cloud 机器。请向团队管理员申请权限。',
     insufficient_balance: min =>
       min === null
-        ? '你的余额不足，无法启动机器。请在 Nous Portal 充值后重试。'
-        : `启动机器需要至少 ${usd('zh', min)} 的余额。请在 Nous Portal 充值后重试。`,
+        ? '你的余额不足，无法启动机器。请在 LingGenAI Console 充值后重试。'
+        : `启动机器需要至少 ${usd('zh', min)} 的余额。请在 LingGenAI Console 充值后重试。`,
     insufficient_scope: '此登录无法启动机器。请重新登录 Nous（“提供商”设置，或 `hermes auth add nous`）后重试。',
     internal_error: 'Hermes Cloud 出错了。请重试。',
     invalid_agent_id: 'Hermes Cloud 无法识别这台机器。请刷新列表。',
@@ -639,9 +639,9 @@ const zh: CloudMachinesCopy = {
     org_not_found: '此团队在 Hermes Cloud 上已不存在。',
     org_selection_required: '此登录未绑定到单个团队。请重新登录 Nous 并选择一个团队。',
     owner_left_team: '这台机器的所有者已离开团队，因此无法启动。请联系团队管理员。',
-    portal_error: 'Nous Portal 启动这台机器时出错。请重试。',
+    portal_error: 'LingGenAI Console 启动这台机器时出错。请重试。',
     portal_signin_required: '你的 Nous 登录已过期。请重新登录（“提供商”设置，或 `hermes auth add nous`）。',
-    portal_unreachable: '无法连接 Nous Portal。请检查网络连接后重试。',
+    portal_unreachable: '无法连接 LingGenAI Console。请检查网络连接后重试。',
     rate_limited: '对 Hermes Cloud 的请求过多。请稍候再试。',
     temporarily_unavailable: 'Hermes Cloud 暂时不可用。请稍后再试。',
     unknown: '出了点问题。请重试。',
@@ -705,15 +705,15 @@ const zhHant: CloudMachinesCopy = {
       '讓 Hermes 登入 Nous（在提供者設定中，或執行 `hermes auth add nous`），該帳戶的所有機器都會顯示在這裡。'
   },
   errors: {
-    account_deletion_pending: '你的 Nous 帳戶已排定刪除。請在 Nous Portal 還原帳戶後再啟動機器。',
+    account_deletion_pending: '你的 Nous 帳戶已排定刪除。請在 LingGenAI Console 還原帳戶後再啟動機器。',
     agent_manage_forbidden: '你看得到這台機器，但無權啟動它。請聯絡它的擁有者或團隊管理員。',
     agent_not_found: '這台機器已不在此團隊中。請重新整理清單。',
     busy: '這台機器正在進行另一項變更。請幾秒後重試。',
     forbidden: '你的帳戶無權管理此團隊的 Hermes Cloud 機器。請向團隊管理員申請權限。',
     insufficient_balance: min =>
       min === null
-        ? '你的餘額不足，無法啟動機器。請在 Nous Portal 儲值後重試。'
-        : `啟動機器需要至少 ${usd('zh-hant', min)} 的餘額。請在 Nous Portal 儲值後重試。`,
+        ? '你的餘額不足，無法啟動機器。請在 LingGenAI Console 儲值後重試。'
+        : `啟動機器需要至少 ${usd('zh-hant', min)} 的餘額。請在 LingGenAI Console 儲值後重試。`,
     insufficient_scope: '此登入無法啟動機器。請重新登入 Nous（「供應商」設定，或 `hermes auth add nous`）後重試。',
     internal_error: 'Hermes Cloud 發生錯誤。請重試。',
     invalid_agent_id: 'Hermes Cloud 無法辨識這台機器。請重新整理清單。',
@@ -724,9 +724,9 @@ const zhHant: CloudMachinesCopy = {
     org_not_found: '此團隊在 Hermes Cloud 上已不存在。',
     org_selection_required: '此登入未綁定到單一團隊。請重新登入 Nous 並選擇一個團隊。',
     owner_left_team: '這台機器的擁有者已離開團隊，因此無法啟動。請聯絡團隊管理員。',
-    portal_error: 'Nous Portal 啟動這台機器時發生錯誤。請重試。',
+    portal_error: 'LingGenAI Console 啟動這台機器時發生錯誤。請重試。',
     portal_signin_required: '你的 Nous 登入已過期。請重新登入（「供應商」設定，或 `hermes auth add nous`）。',
-    portal_unreachable: '無法連線到 Nous Portal。請檢查網路連線後重試。',
+    portal_unreachable: '無法連線到 LingGenAI Console。請檢查網路連線後重試。',
     rate_limited: '對 Hermes Cloud 的請求過多。請稍候再試。',
     temporarily_unavailable: 'Hermes Cloud 暫時無法使用。請稍後再試。',
     unknown: '發生了問題。請重試。',
@@ -793,7 +793,7 @@ const ru: CloudMachinesCopy = {
   },
   errors: {
     account_deletion_pending:
-      'Ваш аккаунт Nous запланирован к удалению. Восстановите его в Nous Portal, чтобы запускать машины.',
+      'Ваш аккаунт Nous запланирован к удалению. Восстановите его в LingGenAI Console, чтобы запускать машины.',
     agent_manage_forbidden:
       'Вы видите эту машину, но не можете её запустить. Обратитесь к её владельцу или администратору команды.',
     agent_not_found: 'Этой машины больше нет в команде. Обновите список.',
@@ -802,8 +802,8 @@ const ru: CloudMachinesCopy = {
       'Ваш аккаунт не может управлять машинами Hermes Cloud в этой команде. Попросите доступ у администратора команды.',
     insufficient_balance: min =>
       min === null
-        ? 'Недостаточно средств для запуска машины. Пополните баланс в Nous Portal и попробуйте снова.'
-        : `Для запуска машины нужен баланс не меньше ${usd('ru', min)}. Пополните баланс в Nous Portal и попробуйте снова.`,
+        ? 'Недостаточно средств для запуска машины. Пополните баланс в LingGenAI Console и попробуйте снова.'
+        : `Для запуска машины нужен баланс не меньше ${usd('ru', min)}. Пополните баланс в LingGenAI Console и попробуйте снова.`,
     insufficient_scope:
       'Этот вход не позволяет запускать машины. Войдите в Nous заново (настройки «Провайдеры» или `hermes auth add nous`) и попробуйте снова.',
     internal_error: 'В Hermes Cloud произошла ошибка. Попробуйте снова.',
@@ -816,10 +816,10 @@ const ru: CloudMachinesCopy = {
     org_selection_required: 'Этот вход не привязан к одной команде. Войдите в Nous заново и выберите команду.',
     owner_left_team:
       'Владелец машины покинул команду, поэтому её нельзя запустить. Обратитесь к администратору команды.',
-    portal_error: 'Nous Portal выдал ошибку при запуске машины. Попробуйте снова.',
+    portal_error: 'LingGenAI Console выдал ошибку при запуске машины. Попробуйте снова.',
     portal_signin_required:
       'Срок входа в Nous истёк. Войдите заново (настройки «Провайдеры» или `hermes auth add nous`).',
-    portal_unreachable: 'Не удалось связаться с Nous Portal. Проверьте подключение и попробуйте снова.',
+    portal_unreachable: 'Не удалось связаться с LingGenAI Console. Проверьте подключение и попробуйте снова.',
     rate_limited: 'Слишком много запросов к Hermes Cloud. Подождите немного и попробуйте снова.',
     temporarily_unavailable: 'Hermes Cloud временно недоступен. Попробуйте через минуту.',
     unknown: 'Что-то пошло не так. Попробуйте снова.',
@@ -884,15 +884,15 @@ const ar: CloudMachinesCopy = {
       'سجّل دخول Hermes إلى Nous (من إعدادات المزوّدين، أو `hermes auth add nous`) وستظهر هنا كل أجهزة ذلك الحساب.'
   },
   errors: {
-    account_deletion_pending: 'حساب Nous الخاص بك مجدول للحذف. استعده من Nous Portal لتشغيل الأجهزة.',
+    account_deletion_pending: 'حساب Nous الخاص بك مجدول للحذف. استعده من LingGenAI Console لتشغيل الأجهزة.',
     agent_manage_forbidden: 'يمكنك رؤية هذا الجهاز لكن لا يمكنك تشغيله. اطلب ذلك من مالكه أو من مسؤول الفريق.',
     agent_not_found: 'لم يعد هذا الجهاز ضمن هذا الفريق. حدّث القائمة.',
     busy: 'هذا الجهاز مشغول بتغيير آخر. حاول مجددًا بعد بضع ثوانٍ.',
     forbidden: 'لا يمكن لحسابك إدارة أجهزة Hermes Cloud في هذا الفريق. اطلب الوصول من مسؤول الفريق.',
     insufficient_balance: min =>
       min === null
-        ? 'رصيدك غير كافٍ لتشغيل جهاز. أضف رصيدًا من Nous Portal ثم حاول مجددًا.'
-        : `يتطلب تشغيل جهاز رصيدًا لا يقل عن ${usd('ar', min)}. أضف رصيدًا من Nous Portal ثم حاول مجددًا.`,
+        ? 'رصيدك غير كافٍ لتشغيل جهاز. أضف رصيدًا من LingGenAI Console ثم حاول مجددًا.'
+        : `يتطلب تشغيل جهاز رصيدًا لا يقل عن ${usd('ar', min)}. أضف رصيدًا من LingGenAI Console ثم حاول مجددًا.`,
     insufficient_scope:
       'لا يمكن لتسجيل الدخول هذا تشغيل الأجهزة. سجّل الدخول إلى Nous مجددًا (إعدادات المزوّدين، أو `hermes auth add nous`) ثم حاول مجددًا.',
     internal_error: 'حدث خطأ في Hermes Cloud. حاول مجددًا.',
@@ -904,10 +904,10 @@ const ar: CloudMachinesCopy = {
     org_not_found: 'لم يعد هذا الفريق موجودًا في Hermes Cloud.',
     org_selection_required: 'تسجيل الدخول هذا غير مرتبط بفريق واحد. سجّل الدخول إلى Nous مجددًا واختر فريقًا.',
     owner_left_team: 'غادر مالك هذا الجهاز الفريق، لذا لا يمكن تشغيله. اسأل مسؤول الفريق.',
-    portal_error: 'حدث خطأ في Nous Portal أثناء تشغيل هذا الجهاز. حاول مجددًا.',
+    portal_error: 'حدث خطأ في LingGenAI Console أثناء تشغيل هذا الجهاز. حاول مجددًا.',
     portal_signin_required:
       'انتهت صلاحية تسجيل دخولك إلى Nous. سجّل الدخول مجددًا (إعدادات المزوّدين، أو `hermes auth add nous`).',
-    portal_unreachable: 'تعذّر الوصول إلى Nous Portal. تحقق من اتصالك ثم حاول مجددًا.',
+    portal_unreachable: 'تعذّر الوصول إلى LingGenAI Console. تحقق من اتصالك ثم حاول مجددًا.',
     rate_limited: 'طلبات كثيرة جدًا إلى Hermes Cloud. انتظر قليلًا ثم حاول مجددًا.',
     temporarily_unavailable: 'Hermes Cloud غير متاح مؤقتًا. حاول بعد قليل.',
     unknown: 'حدث خطأ ما. حاول مجددًا.',

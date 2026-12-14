@@ -32,6 +32,16 @@
       "path": "apps/desktop/src/lib/github-pr-links.ts",
       "term": "NousResearch/hermes-agent",
       "reason": "Upstream pull-request links remain valid compatibility inputs."
+    },
+    {
+      "path": "apps/desktop/electron/local-runtime-version.ts",
+      "term": "Hermes Agent",
+      "reason": "Regex parses the `hermes --version` CLI output, which still prints 'Hermes Agent'; changing it breaks runtime version detection."
+    },
+    {
+      "path": "apps/desktop/src/lib/error-surface.ts",
+      "term": "Nous Portal",
+      "reason": "Regex matches the backend's literal error text ('not logged into nous portal'); the match must keep working even though the surface is gated off."
     }
   ]
 }

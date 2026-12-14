@@ -583,7 +583,7 @@ export const esOverrides = {
     handoffLead: 'Continúa la conversación en:',
     links: {
       github: 'Issues de GitHub',
-      portal: 'Soporte de Nous Portal',
+      portal: 'Soporte de LingGenAI Console',
       discord: 'Discord'
     }
   },
@@ -3159,8 +3159,8 @@ export const esOverrides = {
       qrAlt: (platform: string) => `Código QR del bot compartido de ${platform}`,
       managed: 'Gestionado por Team Gateway',
       managedNote: (platform: string) => `Team Gateway gestiona la mensajería en esta instancia, así que el gateway desactiva la conexión directa de ${platform} en cada inicio. Para usarla junto al relay, define GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS=true en el entorno del gateway (una conexión directa impide que la instancia escale a cero y puede entregar mensajes dos veces).`,
-      managedIntro: 'Las cuentas de este agente se vinculan desde Nous Portal.',
-      openPortal: 'Vincular cuentas en Nous Portal',
+      managedIntro: 'Las cuentas de este agente se vinculan desde LingGenAI Console.',
+      openPortal: 'Vincular cuentas en LingGenAI Console',
       noNewAccount: (platform: string) =>
         `El código ya no está activo y no apareció ninguna cuenta nueva. Si tu cuenta de ${platform} no aparece, obtén un código nuevo e inténtalo otra vez.`
     },
@@ -5282,7 +5282,7 @@ export const esOverrides = {
         },
         free_tier_rate_limited: {
           title: 'Cupo gratuito agotado',
-          body: 'Inicia sesión o regístrate en Nous Portal para continuar, o conecta otro proveedor.'
+          body: 'Inicia sesión o regístrate en LingGenAI Console para continuar, o conecta otro proveedor.'
         },
         free_tier_at_capacity: {
           title: 'El nivel gratuito está ocupado',
@@ -5353,7 +5353,7 @@ export const esOverrides = {
       errorOpenHermesFolderFailed: 'No se pudo abrir la carpeta de Hermes',
       errorUpdateApiKey: 'Actualizar clave API',
       errorSignInAgain: (provider: string) => `Volver a iniciar sesión en ${provider}`,
-      errorSignInFreeTier: 'Inicia sesión o regístrate en Nous Portal',
+      errorSignInFreeTier: 'Inicia sesión o regístrate en LingGenAI Console',
       errorOauthExpired: (provider: string) =>
         `Tu sesión de ${provider} caducó o se revocó. Vuelve a iniciar sesión para seguir chateando.`,
       errorOpenLogs: 'Abrir registros',

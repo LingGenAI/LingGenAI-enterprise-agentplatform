@@ -91,7 +91,7 @@ export interface ApiKeyOption {
 }
 
 // Curated order mirrors CANONICAL_PROVIDERS: Fireworks sits #2 overall (after
-// Nous Portal OAuth), ahead of OpenRouter and the rest of the key catalog.
+// LingGenAI Console OAuth), ahead of OpenRouter and the rest of the key catalog.
 const API_KEY_OPTIONS: ApiKeyOption[] = [
   {
     id: 'fireworks',
@@ -602,7 +602,7 @@ const NOUS_FALLBACK: OAuthProvider = {
   docs_url: 'https://portal.nousresearch.com',
   flow: 'device_code',
   id: FEATURED_ID,
-  name: 'Nous Portal',
+  name: 'LingGenAI Console',
   status: { logged_in: false }
 }
 
@@ -648,12 +648,18 @@ export function Picker({ ctx }: { ctx: OnboardingContext }) {
   const apiKeyOptions = useApiKeyCatalog(ctx.scope)
   const select = (p: OAuthProvider) => void startProviderOAuth(p, ctx)
 
+  const hasLocalModels = $localModelsEnabled.get()
   // localEndpoint forces the key form regardless of `mode` (which a manual
   // provider refresh may flip back to 'oauth'); it preselects the local option
   // and hides the "back to sign in" link since the user came specifically to
   // configure a custom endpoint. A list still loading (null) is not "no OAuth
   // providers": it waits below instead of flashing the key form.
-  if (localEndpoint || mode === 'apikey' || (providers !== null && !hasOauth)) {
+  // Filtering Nous can leave an otherwise-empty OAuth list — that is a product
+  // choice, not "no providers". When local models are available, keep that path
+  // reachable instead of dropping to the bare key form. Upstream (Nous offered)
+  // is unchanged: it never reaches this with an empty list.
+  const noUsableOauth = providers !== null && !hasOauth && (nousSignInEnabled || !hasLocalModels)
+  if (localEndpoint || mode === 'apikey' || noUsableOauth) {
     return (
       <KeyFormStep
         apiKeyOptions={apiKeyOptions}
@@ -674,7 +680,7 @@ export function Picker({ ctx }: { ctx: OnboardingContext }) {
 
   const featured = offered.find(p => p.id === FEATURED_ID) ?? null
   const rest = featured ? offered.filter(p => p.id !== FEATURED_ID) : offered
-  // Collapse the secondary providers behind a disclosure whenever Nous Portal
+  // Collapse the secondary providers behind a disclosure whenever LingGenAI Console
   // is present to anchor the choice — otherwise show the full list. The
   // Fireworks/OpenRouter key rows always live behind the disclosure, so the
   // toggle is warranted even when there are no other OAuth providers.

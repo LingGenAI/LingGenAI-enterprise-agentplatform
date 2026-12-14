@@ -10,6 +10,8 @@
         "apps/desktop/src/app/**/*.ts",
         "apps/desktop/package.json",
         "apps/bootstrap-installer/src/components/wing.tsx",
+        "apps/desktop/electron/main.ts",
+        "apps/desktop/electron/source-migration-guard.ts",
         "web/src/**/*.tsx",
         "web/src/**/*.ts"
       ]
@@ -20,7 +22,8 @@
       "paths": [
         "apps/desktop/src/i18n/**/*.ts",
         "apps/desktop/src/app/**/*.ts",
-        "apps/desktop/src/app/**/*.tsx"
+        "apps/desktop/src/app/**/*.tsx",
+        "apps/desktop/electron/main.ts"
       ]
     },
     {
@@ -51,6 +54,23 @@
         "apps/desktop/src/i18n/zh-hant*.ts",
         "apps/desktop/src/i18n/redesign/zh-hant.ts",
         "web/src/i18n/zh-hant.ts"
+      ]
+    },
+    {
+      "old": "Nous Portal",
+      "new": "LingGenAI Console",
+      "paths": [
+        "apps/desktop/src/app/settings/cloud-machines-copy.ts",
+        "apps/desktop/src/app/settings/constants.ts",
+        "apps/desktop/src/app/pet-generate/components/generate-unavailable.tsx",
+        "apps/desktop/src/components/onboarding/index.tsx",
+        "apps/desktop/src/lib/model-status-label.ts",
+        "apps/desktop/src/i18n/ja*.ts",
+        "apps/desktop/src/i18n/de*.ts",
+        "apps/desktop/src/i18n/ru*.ts",
+        "apps/desktop/src/i18n/es*.ts",
+        "apps/desktop/src/i18n/fr*.ts",
+        "apps/desktop/src/i18n/ar*.ts"
       ]
     },
     {
