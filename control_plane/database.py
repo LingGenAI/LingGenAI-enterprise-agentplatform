@@ -94,4 +94,4 @@ class Database:
         )
 
 
-__all__ = ["Database", "Migration", "MIGRATIONS"]
+__all__ = ["MIGRATIONS", "Database", "Migration"]

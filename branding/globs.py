@@ -9,10 +9,10 @@ one matcher instead, where ``**/`` matches zero or more directory levels.
 from __future__ import annotations
 
 import re
-from functools import lru_cache
+from functools import cache
 
 
-@lru_cache(maxsize=None)
+@cache
 def _compiled(pattern: str) -> re.Pattern[str]:
     out: list[str] = []
     index = 0
