@@ -145,6 +145,11 @@ class QuotaProxy:
                     "usage_url": decision.usage_url,
                 },
             )
+        if not decision.degrade_model:
+            raise HTTPException(
+                status_code=500,
+                detail="degrade policy is missing a target model",
+            )
         payload["model"] = decision.degrade_model
         return decision.degrade_model
 
