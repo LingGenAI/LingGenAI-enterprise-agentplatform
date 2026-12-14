@@ -7,7 +7,8 @@
 - [x] 0.3 在 `zhoujiarong139`（GitHub）创建完整历史仓库 `zhou-enterprise-agent`，在 `zhoujiarongs`（Gitee）创建精简快照仓库 `LingGenAI-EAP`，配置产品远端和同步流程。_Requirements: R2.2, R2.5_
 - [x] 0.4 建立 NOTICE、UPSTREAM.md 和 `branding/` 补丁层，保留 MIT LICENSE。_Requirements: R1.5, R1.6, R2.3, R2.4_
 - [ ] 0.5 验证上游 Python、pnpm 前端和桌面构建环境，记录可重复基线。_Requirements: R9.1, R10.5_
-- [ ] 0.6 推送首个 Gitee `LingGenAI-EAP` 精简快照并校验远端 SHA。_Requirements: R2.2, R2.5_
+- [x] 0.6 推送首个 Gitee `LingGenAI-EAP` 精简快照并校验远端 SHA。_Requirements: R2.2, R2.5_
+- [ ] 0.7 在 Gitee 完成 2FA 或可靠第三方绑定后，将 `LingGenAI-EAP` 设为公开并验证匿名下载。_Requirements: R9.3_
 
 ### 阶段 0 验证记录（2026-12-13 更新）
 
@@ -17,10 +18,12 @@
 - `pnpm --filter hermes run build` 通过，桌面渲染层和 Electron 产物生成于 `apps/desktop/dist/`。
 - Python 环境初始化尚未通过：`source ./activate` 在解析 `defusedxml==0.7.1` 时因软件包索引缺少上传时间而触发上游 release-age 校验。已分别尝试显式 `UV_INDEX_URL=https://pypi.org/simple`、同时设置 `UV_DEFAULT_INDEX` 并排除 pip 配置，仍为同一错误；未关闭安全校验、未改动依赖锁。
 - GitHub 产品仓库已创建并推送 `main`：`zhoujiarong139/zhou-enterprise-agent`。
-- Gitee 产品仓库已创建并推送 `main`：`zhoujiarongs/zhou-enterprise-agent`（账号级私人令牌建仓成功）。
-- 双远端一致性验收通过：GitHub 与 Gitee 的 `main` 均为 `f7e86107eef888a03941ded20cd1b9b3f7612c75`。
-- 新增 `scripts/sync-remotes.sh` 作为可重复的双远端同步与一致性校验流程。
-- 待办（Gitee 配额）：Gitee 提示仓库历史体积 1412.74MB 超过 1024MB 配额，GC 前仅剩 3 次推送机会；Gitee GC 无 API（POST 返回 405），需在 <https://gitee.com/zhoujiarongs/zhou-enterprise-agent/settings#git-gc> 网页手动执行仓库 GC。后续版本规划应考虑精简历史或 Git LFS 策略。
+- Gitee 旧仓库 `zhoujiarongs/zhou-enterprise-agent` 历史体积 1413.8MB，超过 1024MB 配额；已执行网页 GC，历史仍超限，停止作为产品镜像。
+- 新建 Gitee 精简仓库 `zhoujiarongs/LingGenAI-EAP`（`https://gitee.com/zhoujiarongs/LingGenAI-EAP`）。
+- 首个 Gitee 快照根提交为 `cc349e0894a9ec28731237e71f5d5b37aeac3896`，`git rev-list --parents` 确认无上游父提交；远端 `refs/heads/main` 与该快照一致。
+- GitHub 完整历史产品仓库保持在 `zhoujiarong139/zhou-enterprise-agent`，当前 `main` 为 `8ab6f6b671`（仅用于产品提交，不推送上游）。
+- 新增 `scripts/sync-gitee-slim.py`，将产品树发布为线性快照；`scripts/sync-remotes.sh` 改为 GitHub 全历史 + Gitee 精简快照的一致性校验。
+- 待办（Gitee 公开可见性）：Gitee API 返回 422，要求账号先完成 2FA 或绑定可靠第三方帐号后才能发布公开内容；当前 `LingGenAI-EAP` 为私有仓库，完成后再设为公开并验证匿名下载。
 
 ### 开发验证记录（2026-12-13）
 
