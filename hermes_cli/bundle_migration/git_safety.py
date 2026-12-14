@@ -15,7 +15,10 @@ from hermes_cli.bundle_migration._paths import _norm_path_key, _profile_homes
 from hermes_cli.bundle_migration.models import DowngradeRisk, SourceGitState
 from hermes_platform.resolver.git import resolve_usable_git
 
-_OFFICIAL_ORIGIN_SLUGS = frozenset({"nousresearch/hermes-agent"})
+# Product patch (LingGenAI EAP): this product's own repository is an official
+# origin for its installs. The upstream slug stays so an install carried over
+# from before the fork still migrates.
+_OFFICIAL_ORIGIN_SLUGS = frozenset({"nousresearch/hermes-agent", "zhoujiarong139/zhou-enterprise-agent"})
 _SEMVER_RE = re.compile(
     r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
     r"(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$"
@@ -82,7 +85,7 @@ def _parse_porcelain_status(status_out: str) -> tuple[bool, bool]:
 
 
 def is_official_origin_url(url: str | None) -> bool:
-    """True only when *url* points at ``NousResearch/hermes-agent`` on github.com."""
+    """True only when *url* points at a recognized official origin on github.com."""
     if not url or not isinstance(url, str):
         return False
     raw = url.strip()

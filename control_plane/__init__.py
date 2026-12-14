@@ -1,8 +1,10 @@
 """Standalone LingGenAI control plane.
 
 ``config`` owns validated runtime settings, ``database`` owns SQLite connections
-and migrations, and ``app`` provides the FastAPI application factory. Importing
-this package performs no file I/O and starts no server.
+and migrations, ``rbac`` owns the organization directory and authorization model,
+``profiles`` coordinates user/Profile lifecycle through its Hermes adapter, and
+``app`` provides the FastAPI application factory. Importing this package performs
+no file I/O and starts no server.
 """
 
 from .app import create_app

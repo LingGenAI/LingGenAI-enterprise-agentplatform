@@ -12,7 +12,12 @@ logger = logging.getLogger(__name__)
 #: environment variable: AGENTS.md reserves HERMES_* for secrets, and an inherited variable
 #: could silently redirect consented metrics to any host with nothing visible in config.
 #: Tests and the staging E2E write this key into a throwaway profile instead.
-DEFAULT_ENDPOINT = "https://telemetry.nousresearch.com/v1/telemetry"
+#:
+#: Product patch (LingGenAI EAP): empty by default. This build has no Nous ingest
+#: endpoint, so nothing is transmitted unless an administrator explicitly writes
+#: their own HTTPS endpoint into telemetry.shared_metrics.endpoint. Local
+#: collection (enabled) is unaffected; only transmission requires a destination.
+DEFAULT_ENDPOINT = ""
 
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
 
@@ -77,6 +82,16 @@ def resolve_send_config(config: dict | None) -> SendConfig:
     if not isinstance(endpoint, str) or not endpoint.strip():
         endpoint = DEFAULT_ENDPOINT
     endpoint = endpoint.strip()
+
+    if send_requested and not endpoint:
+        # No configured destination (this build ships none): transmission is off,
+        # never a silent fallback to a third-party ingest. Collection still runs.
+        logger.info(
+            "telemetry.shared_metrics.send is true but no endpoint is configured; "
+            "nothing is transmitted. Set telemetry.shared_metrics.endpoint to your "
+            "own HTTPS ingest to enable transmission."
+        )
+        return SendConfig(enabled=enabled, send=False, endpoint=endpoint)
 
     if send_requested and not _endpoint_is_safe(endpoint):
         logger.error(

@@ -33,13 +33,14 @@ export const UPDATE_PROXY_MARKER = 'HERMES_UPDATE_SYSTEM_PROXY'
 export const SAVED_PREFIX = 'HERMES_UPDATE_USER_'
 
 // git + the GitHub API and assets, the release pointer, npm, PyPI + uv, Electron downloads.
+// The upstream Nous asset host is removed: this product's updates come from our
+// own GitHub Releases, so update children never need to reach it.
 export const UPDATE_HOSTS = [
   'github.com',
   'api.github.com',
   'codeload.github.com',
   'objects.githubusercontent.com',
   'release-assets.githubusercontent.com',
-  'hermes-assets.nousresearch.com',
   'registry.npmjs.org',
   'pypi.org',
   'files.pythonhosted.org',

@@ -6,7 +6,8 @@ import path from 'node:path'
 /** The closed token set `hermes_cli.update_receipt.record_stop_reason` records. */
 const STOP_CLASS_TOKEN = /^[a-z][a-z0-9_]{0,39}$/
 
-const UPDATES_GUIDE = 'https://hermes-agent.nousresearch.com/docs/getting-started/updating'
+// Product patch (LingGenAI EAP): releases live on our own GitHub Releases.
+const UPDATES_GUIDE = 'https://github.com/zhoujiarong139/zhou-enterprise-agent/releases'
 
 export interface UpdateStop {
   stopClass: string

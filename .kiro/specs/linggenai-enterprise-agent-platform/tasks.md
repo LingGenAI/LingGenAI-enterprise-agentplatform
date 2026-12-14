@@ -41,20 +41,23 @@
 - 验证：品牌工具测试 10 项、桌面相关测试 111 项、web OAuth 测试 4 项通过；桌面与 web 构建通过。期间修复两处替换回归——portal 测试 fixture 项目名超过 `PORTAL_PROJECT_NAME_MAX=25` 导致 `createPortalProject` 返回 null（改为短名 `LingGenAI EAP`），以及 bootstrap-installer `wing.tsx` 漏替换导致 aria-label 断言失败。
 - 合规清零（2026-12-14）：94 处剩余合规项已处理——云机 copy、各语言 i18n、provider 显示名、组件与 electron 主进程文案按 `replacements.json` 替换为产品名 / LingGenAI Console；版本解析 regex（`local-runtime-version.ts`）与后端错误匹配 regex（`error-surface.ts`）作精确豁免（改动会破坏版本检测 / 错误识别）。`python -m branding.compliance` 现为 **0 finding**。
 - 本地模型回归修复：`nousSignInEnabled=false` 过滤 Nous 后，若后端仅返回 Nous 则 `offered` 为空、`hasOauth=false`，原逻辑退到纯 `KeyFormStep` 而丢失本地模型入口；改为有本地模型时不退 `KeyFormStep`（`noUsableOauth`，上游 Nous 路径行为不变），guide 测试 7 项通过。同时把两个上游 Nous featured 测试改写为企业版的 Nous 过滤断言。
-- 剩余：OAuth Client 配置化与回调页替换（R1.4）、Nous 更新/遥测端点关闭（任务 1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7。
+- IAM/RBAC 模型（2026-12-14，任务 2.2）：SQLite migration v2 增加组织状态、两级团队、用户、角色、权限及授权关系；初始化幂等播种平台超管、组织管理员、审计员、普通用户和 8 类权限点。自定义角色、用户团队及父子团队均强制组织边界，角色授权支持权限并集与撤销。控制面官方 runner 3 文件 15 项测试通过，Ruff、代码健康和 `git diff --check` 通过。
+- 更新与遥测端点关闭（2026-12-14，任务 1.4）：`hermes_cli/source_releases.py` 的 `_PUBLIC_BASE` 置空（私有通道归档 fail closed，不再回退 Nous CDN），`OFFICIAL_REPOSITORY` 指向产品仓库；`update_channel.py`、`update-channel-row.tsx`、`update-status.tsx`、`update-stop-remedy.ts` 的下载/说明链接指向自有 GitHub Releases；`electron-builder.config.cjs` 的默认发布仓库改为产品仓库；`system-proxy-env.ts` 从更新子进程主机白名单移除 Nous 资产域。遥测侧：`shared_metrics_send_config.py` 与 `config_defaults.py` 的默认端点为 ``""``（本地收集不受影响，未配置端点时不发送且不静默回退第三方），`setup.py`/`shared_metrics_consent.py`/桌面与 web i18n 文案改为「匿名使用统计 + 管理员配置接收端」。验证：`test_source_release_channels.py`、`test_shared_metrics_send_config.py`、`test_setup_telemetry.py` 共 72 项通过；桌面 updater/i18n/discovery 31 文件 266 项通过；desktop/web typecheck 通过。
+- 用户/Profile 生命周期（2026-12-14，任务 2.3）：`control_plane/profiles.py` 以 `HermesProfileAdapter` 单点封装 `hermes_cli.profiles`（创建无别名 Profile、冻结/恢复走 parked marker 并通知 multiplexer）；`ProfileLifecycle` 负责开通、绑定、冻结、恢复与移除，profile id 由不可变 user id 派生，冻结同时吊销该用户全部 session 且保留 Profile 数据，移除用户清空团队绑定且不可恢复。migration v3 增加 `sessions` 表。验证：`test_profiles.py` 3 项覆盖租户数据隔离、共享 default/已占用 Profile 拒绝、禁用用户绑定即冻结、仅吊销目标用户 session 与恢复路由；控制面 4 文件 18 项通过。
+- 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7。
 
 ## 阶段 1：品牌白标
 
 - [x] 1.1 从确认的品牌源图生成全套图标、启动图和登录资源。_Requirements: R1.1_
-- [ ] 1.2 实现 brand.yaml、构建期替换脚本、保留词扫描和精确豁免清单。_Requirements: R1.3, R1.5, R1.7_
+- [x] 1.2 实现 brand.yaml、构建期替换脚本、保留词扫描和精确豁免清单。_Requirements: R1.3, R1.5, R1.7_
 - [ ] 1.3 移除 Nous 登录页和 Portal 入口，将 OAuth Client 配置化并替换回调页。_Requirements: R1.2, R1.4_
-- [ ] 1.4 关闭 Nous 更新和遥测端点，将更新源指向自有 Releases。_Requirements: R9.6_
+- [x] 1.4 关闭 Nous 更新和遥测端点，将更新源指向自有 Releases。_Requirements: R9.6_
 
 ## 阶段 2：控制面骨架与 IAM/RBAC
 
 - [x] 2.1 创建 `control_plane` FastAPI 骨架、SQLite 迁移、配置和健康检查。_Requirements: R10.2, R10.4_
-- [ ] 2.2 实现组织、团队、用户、角色、权限模型和内置角色。_Requirements: R3.1–R3.3_
-- [ ] 2.3 实现用户与 Profile 的创建、绑定、冻结和恢复，并添加隔离集成测试。_Requirements: R3.4, R3.5_
+- [x] 2.2 实现组织、团队、用户、角色、权限模型和内置角色。_Requirements: R3.1–R3.3_
+- [x] 2.3 实现用户与 Profile 的创建、绑定、冻结和恢复，并添加隔离集成测试。_Requirements: R3.4, R3.5_
 - [ ] 2.4 实现 OIDC SSO、claim 映射、JIT 开通、本地兜底登录和 session 管理。_Requirements: R4.1–R4.5_
 
 ## 阶段 3：配额、计量与账单报表

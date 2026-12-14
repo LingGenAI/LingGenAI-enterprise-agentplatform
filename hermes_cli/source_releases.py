@@ -13,8 +13,12 @@ import urllib.request
 from hermes_cli.update_channel import STABLE_TAG_RE, is_canary_tag
 
 logger = logging.getLogger(__name__)
-_PUBLIC_BASE = "https://hermes-assets.nousresearch.com"
-OFFICIAL_REPOSITORY = "NousResearch/hermes-agent"
+# Product patch (LingGenAI EAP): no upstream asset host is reached. A build ships
+# no private channel archive, so preview channels fail closed instead of falling
+# back to NousResearch's CDN. ``stable`` resolves from this repository's published
+# GitHub Releases and ``main`` from its branch, both via ``OFFICIAL_REPOSITORY``.
+_PUBLIC_BASE: str | None = None
+OFFICIAL_REPOSITORY = "zhoujiarong139/zhou-enterprise-agent"
 _GITHUB_ORIGIN = re.compile(
     r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
     r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$", re.IGNORECASE,
@@ -77,6 +81,8 @@ def _resolve_channel(name: str, repository: str):
     """
     from hermes_cli.release_channels import ChannelReader
 
+    if _PUBLIC_BASE is None:
+        raise ValueError("No channel archive is configured for this product build")
     return ChannelReader(_PUBLIC_BASE, repository=repository).resolve(name)
 
 
@@ -332,6 +338,8 @@ def _published_fallback(channel: str, base: str) -> dict:
 def _release_pointer(channel: str) -> tuple[str | None, str | None]:
     # Stable's completion job writes this before publishing the GitHub draft.
     # Publication is checked separately, so that interval fails closed.
+    if _PUBLIC_BASE is None:
+        return None, None
     if channel == "stable":
         text = _read(f"{_PUBLIC_BASE}/releases/stable/release-candidates.json", missing_ok=True)
         if text is not None:

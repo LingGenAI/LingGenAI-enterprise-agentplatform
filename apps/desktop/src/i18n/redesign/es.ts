@@ -11,7 +11,7 @@ export const esRedesign: RedesignOverlay = {
     collectedReliability:
       'Estado de la app: fallos, velocidad de inicio y de respuesta, actualizaciones, conexiones de mensajería, cuántas máquinas de cada tipo conectas, cómo inician sesión y arrancan, y si la conexión funciona',
     sending:
-      'Si compartes, Hermes envía las estadísticas a Nous una vez al día con un ID aleatorio para este agente. Salvo un aviso único de que Hermes se instaló, las estadísticas de antes de aceptar nunca se envían. Puedes cambiarlo cuando quieras en Configuración.',
+      'Si compartes, Hermes envía las estadísticas una vez al día al punto de recepción que configure un administrador. Esta versión no configura ninguno, así que no se transmite nada hasta que se establezca uno. Salvo un aviso único de que Hermes se instaló, las estadísticas de antes de aceptar nunca se envían. Puedes cambiarlo cuando quieras en Configuración.',
     sendDesc:
       'Solo recuentos, enviados una vez al día con un ID aleatorio para este agente. Nunca tus mensajes, archivos, rutas ni textos de error.',
     consentBody:

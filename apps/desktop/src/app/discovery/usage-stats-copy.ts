@@ -38,7 +38,7 @@ const en: UsageStatsCopy = {
     title: 'Share usage stats?',
     body: 'Help improve your experience by sharing Hermes usage.',
     details: 'Details',
-    share: 'Share with Nous',
+    share: 'Share anonymous usage',
     decline: 'No thanks',
     later: 'Move to notifications'
   },
@@ -63,7 +63,7 @@ const fr: UsageStatsCopy = {
     title: 'Partager les statistiques d’utilisation ?',
     body: 'Aidez à améliorer votre expérience en partageant votre utilisation de Hermes.',
     details: 'Détails',
-    share: 'Partager avec Nous',
+    share: 'Partager l’usage anonyme',
     decline: 'Non merci',
     later: 'Déplacer vers les notifications'
   },
@@ -90,7 +90,7 @@ const de: UsageStatsCopy = {
     title: 'Nutzungsstatistiken teilen?',
     body: 'Helfen Sie, Ihr Erlebnis zu verbessern, indem Sie Ihre Hermes-Nutzung teilen.',
     details: 'Details',
-    share: 'Mit Nous teilen',
+    share: 'Anonyme Nutzung teilen',
     decline: 'Nein, danke',
     later: 'In die Benachrichtigungen verschieben'
   },
@@ -116,7 +116,7 @@ const es: UsageStatsCopy = {
     title: '¿Compartir estadísticas de uso?',
     body: 'Ayuda a mejorar tu experiencia compartiendo el uso de Hermes.',
     details: 'Detalles',
-    share: 'Compartir con Nous',
+    share: 'Compartir uso anónimo',
     decline: 'No, gracias',
     later: 'Mover a notificaciones'
   },
@@ -142,7 +142,7 @@ const ja: UsageStatsCopy = {
     title: '利用統計を共有しますか？',
     body: 'Hermes の利用状況を共有して、使い心地の改善にご協力ください。',
     details: '詳細',
-    share: 'Nous と共有する',
+    share: '匿名の利用統計を共有',
     decline: '共有しない',
     later: '通知に移動'
   },
@@ -168,7 +168,7 @@ const zh: UsageStatsCopy = {
     title: '分享使用统计？',
     body: '分享 Hermes 的使用情况，帮助改进你的体验。',
     details: '详情',
-    share: '分享给 Nous',
+    share: '分享匿名使用统计',
     decline: '不用了',
     later: '移到通知'
   },
@@ -193,7 +193,7 @@ const zhHant: UsageStatsCopy = {
     title: '分享使用統計？',
     body: '分享 Hermes 的使用情況，協助改善你的體驗。',
     details: '詳情',
-    share: '分享給 Nous',
+    share: '分享匿名使用統計',
     decline: '不用了',
     later: '移到通知'
   },
@@ -218,7 +218,7 @@ const ru: UsageStatsCopy = {
     title: 'Делиться статистикой использования?',
     body: 'Помогите сделать работу удобнее, поделившись статистикой использования Hermes.',
     details: 'Подробнее',
-    share: 'Делиться с Nous',
+    share: 'Делиться анонимной статистикой',
     decline: 'Нет, спасибо',
     later: 'Перенести в уведомления'
   },
@@ -244,7 +244,7 @@ const ar: UsageStatsCopy = {
     title: 'مشاركة إحصاءات الاستخدام؟',
     body: 'ساعد في تحسين تجربتك بمشاركة استخدامك لـ Hermes.',
     details: 'التفاصيل',
-    share: 'المشاركة مع Nous',
+    share: 'مشاركة الاستخدام المجهول',
     decline: 'لا، شكرًا',
     later: 'نقل إلى الإشعارات'
   },

@@ -2277,9 +2277,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
             # Requires `enabled` (`send` alone logs an error). A package is sent only if its whole
             # period is inside a recorded consent window.
             "send": False,
-            # Ingest endpoint (override for staging/local). Deliberately NOT env- overridable.
-            # Non-HTTPS refused unless the host is localhost.
-            "endpoint": "https://telemetry.nousresearch.com/v1/telemetry",
+            # Empty disables transmission; admins may set HTTPS (localhost may use HTTP).
+            "endpoint": "",
         },
     },
 

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from control_plane import ControlPlaneConfig, Database
+from control_plane.database import MIGRATIONS
 
 
 def test_config_normalizes_path_and_host(tmp_path: Path) -> None:
@@ -54,5 +55,14 @@ def test_migrations_are_idempotent_and_preserve_data(tmp_path: Path) -> None:
         migrations = connection.execute(
             "SELECT version FROM schema_migrations ORDER BY version"
         ).fetchall()
+        builtin_roles = connection.execute(
+            "SELECT name FROM roles WHERE org_id IS NULL AND builtin = 1"
+        ).fetchall()
     assert organizations == [("org-1", "Acme")]
-    assert migrations == [(1,)]
+    assert migrations == [(migration.version,) for migration in MIGRATIONS]
+    assert {row[0] for row in builtin_roles} == {
+        "platform_admin",
+        "org_admin",
+        "auditor",
+        "user",
+    }

@@ -48,9 +48,10 @@ CHANNEL_MAIN = "main"
 CHANNEL_STABLE = "stable"
 CHANNEL_CANARY = "canary"
 
-_DESKTOP_CANARY_DOWNLOADS_URL = "https://hermes-assets.nousresearch.com/releases/canary/index.html"
-_DESKTOP_STORE_CANARY_DOCS_URL = "https://hermesagent.com/docs/getting-started/updating#canary-nightly-builds"
-_DESKTOP_STABLE_DOWNLOADS_URL = "https://hermesagent.com/"
+_PRODUCT_RELEASES_URL = "https://github.com/zhoujiarong139/zhou-enterprise-agent/releases"
+_DESKTOP_CANARY_DOWNLOADS_URL = _PRODUCT_RELEASES_URL
+_DESKTOP_STORE_CANARY_DOCS_URL = _PRODUCT_RELEASES_URL
+_DESKTOP_STABLE_DOWNLOADS_URL = _PRODUCT_RELEASES_URL
 # Tuple (not set) so malformed non-hashable JSON stamp fields return False instead of TypeError.
 _DESKTOP_PACKAGE_MECHANISMS = ("electron-updater", "app-installer", "microsoft-store")
 _STEWARD_DESKTOP = "desktop-app"

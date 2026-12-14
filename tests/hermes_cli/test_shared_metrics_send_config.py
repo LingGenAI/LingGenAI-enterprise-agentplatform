@@ -39,8 +39,19 @@ class TestSendRequiresCollection:
         assert resolved.send is False
 
     def test_send_with_collection_sends(self):
-        resolved = resolve_send_config(_config(enabled=True, send=True))
+        # Transmission needs a destination: this build ships no default ingest,
+        # so the consenting case configures an explicit HTTPS endpoint.
+        resolved = resolve_send_config(
+            _config(enabled=True, send=True, endpoint="https://example.test/v1")
+        )
         assert resolved.send is True
+
+    def test_send_without_endpoint_transmits_nothing(self):
+        """Product contract: no default Nous ingest — send without an endpoint is off."""
+        resolved = resolve_send_config(_config(enabled=True, send=True))
+        assert resolved.send is False
+        assert resolved.enabled is True  # local collection is unaffected
+        assert resolved.endpoint == DEFAULT_ENDPOINT == ""
 
     def test_send_without_collection_is_refused(self):
         resolved = resolve_send_config(_config(enabled=False, send=True))
@@ -72,9 +83,11 @@ class TestEndpointPrecedence:
         resolved = resolve_send_config(_config(enabled=True, send=True))
         assert resolved.endpoint == DEFAULT_ENDPOINT
 
-    def test_blank_endpoint_falls_back_to_production(self):
+    def test_blank_endpoint_falls_back_to_default(self):
+        # Default is empty in this build, so a blank endpoint means no transmission.
         resolved = resolve_send_config(_config(enabled=True, send=True, endpoint="   "))
         assert resolved.endpoint == DEFAULT_ENDPOINT
+        assert resolved.send is False
 
     def test_endpoint_is_stripped(self):
         resolved = resolve_send_config(

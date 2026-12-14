@@ -80,7 +80,9 @@ const artifactVersionPattern =
 
 /** @typedef {import("app-builder-lib").Configuration} Configuration */
 
-const [owner, repo] = (process.env.GITHUB_REPOSITORY || 'NousResearch/hermes-agent').split('/')
+// Product default: a build without the CI vars publishes its electron-updater
+// feed to OUR GitHub Releases, never to the upstream NousResearch repository.
+const [owner, repo] = (process.env.GITHUB_REPOSITORY || 'zhoujiarong139/zhou-enterprise-agent').split('/')
 if (!owner || !repo) {
   throw new Error(`invalid GITHUB_REPOSITORY ${process.env.GITHUB_REPOSITORY}`)
 }

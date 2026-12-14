@@ -40,7 +40,16 @@ def test_health_reports_product_database_and_migrated_schema(tmp_path: Path) -> 
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert {"organizations", "schema_migrations"} <= tables
+    assert {
+        "organizations",
+        "teams",
+        "users",
+        "roles",
+        "permissions",
+        "role_permissions",
+        "user_roles",
+        "schema_migrations",
+    } <= tables
 
 
 def test_health_returns_503_when_database_check_fails(

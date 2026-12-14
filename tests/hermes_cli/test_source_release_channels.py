@@ -10,8 +10,11 @@ from urllib.parse import urlsplit
 import pytest
 
 from hermes_cli import main, update_cmd
-from hermes_cli.source_releases import resolve_source_release
+from hermes_cli.source_releases import OFFICIAL_REPOSITORY, resolve_source_release
 from hermes_cli.update_channel import set_install_channel
+
+# Fixture API paths follow the product's OFFICIAL_REPOSITORY (LingGenAI EAP):
+# the release-resolution mechanism is what is under test, not an upstream slug.
 
 # The fixture serves release metadata over loopback; stable's real GitHub path is the subject.
 pytestmark = pytest.mark.real_release_channels
@@ -59,15 +62,21 @@ def releases(tmp_path, monkeypatch, request):
         responses[f"/releases/{channel}/index.html"] = (
             f'<meta name="hermes-build" content="{tag}">'
         )
-        responses[f"/repos/NousResearch/hermes-agent/releases/tags/{tag}"] = {
+        responses[f"/repos/{OFFICIAL_REPOSITORY}/releases/tags/{tag}"] = {
             "tag_name": tag, "draft": False, "prerelease": channel == "canary",
         }
-        responses[f"/repos/NousResearch/hermes-agent/commits/{tag}"] = {
+        responses[f"/repos/{OFFICIAL_REPOSITORY}/commits/{tag}"] = {
             "sha": commits[1 if channel == "stable" else 2],
         }
-    responses["/repos/NousResearch/hermes-agent/releases/latest"] = {
+    responses[f"/repos/{OFFICIAL_REPOSITORY}/releases/latest"] = {
         "tag_name": tags["stable"], "draft": False, "prerelease": False,
     }
+    # No channel archive ships in this build, so a canary resolves through the
+    # published GitHub release listing, newest first, skipping drafts.
+    responses[f"/repos/{OFFICIAL_REPOSITORY}/releases?per_page=100&page=1"] = [
+        {"tag_name": "canary.20260912T125822Z-v99.0.1", "draft": True, "prerelease": True},
+        {"tag_name": tags["canary"], "draft": False, "prerelease": True},
+    ]
     responses["/releases/stable/release-candidates.json"] = {
         "tag": tags["stable"], "commit": commits[1],
     }
@@ -214,7 +223,9 @@ def test_zip_fallback_keeps_selected_repository_and_commit(releases, monkeypatch
 
 @pytest.mark.parametrize("git_cmd", [["git"], None], ids=["git", "no-git"])
 def test_selected_draft_never_falls_back_to_other_tags(releases, git_cmd):
-    releases.responses[f"/repos/NousResearch/hermes-agent/releases/tags/{releases.tags['stable']}"]["draft"] = True
+    # stable resolves from GitHub's latest published release; a draft there is
+    # not permission to pick a different build.
+    releases.responses[f"/repos/{OFFICIAL_REPOSITORY}/releases/latest"]["draft"] = True
     assert resolve_source_release("stable", git_cmd, releases.root) == (None, None)
     assert not any("/tags?" in path for path in releases.requests)
 
@@ -240,9 +251,9 @@ def test_origin_tag_cannot_substitute_a_fork_commit(releases, channel):
 def test_missing_pointers_fall_back_only_to_published_releases(releases, channel):
     releases.responses.pop("/releases/stable/release-candidates.json")
     releases.responses.pop(f"/releases/{channel}/index.html")
-    published = releases.responses[f"/repos/NousResearch/hermes-agent/releases/tags/{releases.tags[channel]}"]
-    releases.responses["/repos/NousResearch/hermes-agent/releases/latest"] = published
-    releases.responses["/repos/NousResearch/hermes-agent/releases?per_page=100&page=1"] = [
+    published = releases.responses[f"/repos/{OFFICIAL_REPOSITORY}/releases/tags/{releases.tags[channel]}"]
+    releases.responses[f"/repos/{OFFICIAL_REPOSITORY}/releases/latest"] = published
+    releases.responses[f"/repos/{OFFICIAL_REPOSITORY}/releases?per_page=100&page=1"] = [
         {"tag_name": "canary.20260912T125822Z-v99.0.1", "draft": True, "prerelease": True},
         published,
     ]
@@ -250,11 +261,11 @@ def test_missing_pointers_fall_back_only_to_published_releases(releases, channel
         releases.tags[channel], releases.commits[1 if channel == "stable" else 2],
     )
     assert not any("/tags?" in path for path in releases.requests)
-    assert f"/repos/NousResearch/hermes-agent/releases/tags/{releases.tags[channel]}" not in releases.requests
+    assert f"/repos/{OFFICIAL_REPOSITORY}/releases/tags/{releases.tags[channel]}" not in releases.requests
 
 
 def _track_official_origin(releases):
-    official = "https://github.com/NousResearch/hermes-agent.git"
+    official = f"https://github.com/{OFFICIAL_REPOSITORY}.git"
     git(releases.root, "remote", "set-url", "origin", official)
     git(releases.root, "config", f"url.{releases.origin.as_uri()}.insteadOf", official)
 

@@ -2,7 +2,7 @@
 
 Every surface reads and writes the same two keys in the profile's config.yaml:
 ``telemetry.shared_metrics.enabled`` (collect) and ``.send`` (upload daily). The offer has two
-answers, and each sets both keys: "Share with Nous" turns both on, "No thanks" turns both off. The
+answers, and each sets both keys: "Share anonymous usage" turns both on, "No thanks" turns both off. The
 question counts as answered once either key is written explicitly; the shipped defaults are not an
 answer. Every answer also writes ``offer_version``. A "No thanks" without it predates the type-ahead
 fix (an Enter pressed during startup could save it unseen), so that profile is asked once more, with
@@ -25,20 +25,24 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 # (label, enabled, send): the offer's two answers, in the order every surface shows them.
+# Product patch (LingGenAI EAP): this build ships no vendor ingest, so the label
+# promises only what is true — nothing leaves the machine until an administrator
+# configures an endpoint.
 OFFER_CHOICES = (
-    ("Share with Nous", True, True),
+    ("Share anonymous usage", True, True),
     ("No thanks", False, False),
 )
 _NO_THANKS = len(OFFER_CHOICES) - 1
-DOCS_URL = "https://hermes-agent.nousresearch.com/docs/developer-guide/relay-shared-metrics"
+DOCS_URL = "https://github.com/zhoujiarong139/zhou-enterprise-agent"
 _OFFER_DESCRIPTION = "\n".join((
     "Shared metrics are bounded counters: activity, outcomes, error classes (with a",
     "fixed-list reason when a memory write, compression, update or install fails),",
     "model routes, token totals, feature use, which settings differ from their defaults",
     "(by name; an on/off setting's name shows which way it is set, and one left at a",
-    "value an older Hermes shipped is marked as such) and coarse machine facts. Never",
-    "prompts, files, paths, error text or other setting values. Sharing sends them to",
-    "Nous once a day. Apart from a one-time install note,",
+    "value an older build shipped is marked as such) and coarse machine facts. Never",
+    "prompts, files, paths, error text or other setting values. Sharing sends them once",
+    "a day to the ingest endpoint an administrator configures; this build configures",
+    "none, so nothing is transmitted until one is set. Apart from a one-time install note,",
     "data from before you opt in is never sent.",
     f"Details: {DOCS_URL}",
     "Change it any time: hermes setup telemetry",
