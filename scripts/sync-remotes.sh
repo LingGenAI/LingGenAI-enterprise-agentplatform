@@ -12,9 +12,10 @@ if [ "$branch" = "HEAD" ]; then
 fi
 
 git push origin "$branch"
-git push gitee "$branch"
+python3 scripts/sync-gitee-slim.py --source "$branch" --remote gitee
 
 local_sha="$(git rev-parse "$branch")"
+slim_sha="$(git rev-parse refs/heads/gitee-slim)"
 github_sha="$(git ls-remote origin "refs/heads/$branch" | cut -f1)"
 gitee_sha="$(git ls-remote gitee "refs/heads/$branch" | cut -f1)"
 
@@ -23,12 +24,18 @@ if [ -z "$github_sha" ] || [ -z "$gitee_sha" ]; then
   exit 1
 fi
 
-if [ "$local_sha" != "$github_sha" ] || [ "$local_sha" != "$gitee_sha" ]; then
-  echo "error: remote mismatch on $branch" >&2
+if [ "$local_sha" != "$github_sha" ]; then
+  echo "error: GitHub does not match local $branch" >&2
   echo "  local:  $local_sha" >&2
   echo "  github: $github_sha" >&2
-  echo "  gitee:  $gitee_sha" >&2
   exit 1
 fi
 
-echo "ok: $branch synced to origin and gitee at $local_sha"
+if [ "$slim_sha" != "$gitee_sha" ]; then
+  echo "error: Gitee does not match the latest slim snapshot" >&2
+  echo "  slim:  $slim_sha" >&2
+  echo "  gitee: $gitee_sha" >&2
+  exit 1
+fi
+
+echo "ok: $branch on GitHub at $local_sha; Gitee slim snapshot at $slim_sha"

@@ -172,8 +172,8 @@ LingGenAI-enterprise-agent-platform/
 
 ## 9. 打包与同步
 
-- GitHub 与 Gitee 使用同一 commit/tag 作为发布源，安装包附 SHA256SUMS。
-- 双远端同步采用显式、可重复脚本或 CI，不使用会覆盖未同步工作的强制推送。
+- GitHub 保留完整上游历史和权威 commit/tag；Gitee `LingGenAI-EAP` 使用线性产品快照，不带上游历史。发布时 GitHub tag 映射为同版本 Gitee Release，安装包附 SHA256SUMS。
+- 双远端同步采用显式、可重复脚本：GitHub 推送产品分支，Gitee 由 `scripts/sync-gitee-slim.py` 生成新的快照提交，不使用会覆盖未同步工作的强制推送。
 - upstream 只读追踪，不作为产品镜像同步目标。
 - Windows 未签名包的下载页必须展示 SmartScreen 提示和校验和验证方式。
 

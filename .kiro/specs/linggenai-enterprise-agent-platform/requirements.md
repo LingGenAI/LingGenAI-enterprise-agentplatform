@@ -10,9 +10,9 @@ LingGenAI-enterprise-agent-platform 是基于 Hermes Agent（MIT，基线 v1.0.2
 | --- | --- |
 | 上游基线 | NousResearch/hermes-agent v1.0.2，提交 `750c82d8c6ea29fe0d431cd71d4baef86692eb64` |
 | 产品名 | `LingGenAI-enterprise-agent-platform` |
-| 仓库名 | `zhou-enterprise-agent`（现有 GitHub/Gitee 远端，暂未改名） |
-| GitHub 仓库 | `https://github.com/zhoujiarong139/zhou-enterprise-agent` |
-| Gitee 仓库 | `https://gitee.com/zhoujiarongs/zhou-enterprise-agent` |
+| 仓库名 | GitHub `zhou-enterprise-agent`；Gitee `LingGenAI-EAP` |
+| GitHub 仓库 | `https://github.com/zhoujiarong139/zhou-enterprise-agent`（完整上游历史） |
+| Gitee 仓库 | `https://gitee.com/zhoujiarongs/LingGenAI-EAP`（产品快照历史） |
 | 计费边界 | V1 仅计量和账单报表，不接支付网关 |
 | License | 离线 Ed25519 签名文件，无厂商联网验证，签发数量按客户统计 |
 | Windows 签名 | 不自购代码签名证书 |
@@ -48,10 +48,10 @@ LingGenAI-enterprise-agent-platform 是基于 Hermes Agent（MIT，基线 v1.0.2
 ### Acceptance Criteria
 
 1. THE SYSTEM SHALL 基于 NousResearch/hermes-agent 的 v1.0.2 tag 建立开发基线，并保留 upstream remote 以追踪补丁版本。
-2. THE SYSTEM SHALL 在 Gitee 与 GitHub 建立 `zhou-enterprise-agent` 仓库，并通过 CI 或脚本保持两个远端同步。
+2. THE SYSTEM SHALL 在 GitHub 建立保留完整上游历史的产品仓库，并在 Gitee 建立 `LingGenAI-EAP` 产品快照仓库；同步脚本 SHALL 保持 Gitee `main` 等于最新产品快照。
 3. WHEN 上游发布新 patch THEN THE SYSTEM SHALL 能通过既定 rebase/merge 流程升级基线，且品牌和控制面改动不丢失。
 4. THE SYSTEM SHALL 在仓库根提供 NOTICE 和 UPSTREAM.md，记录基线 commit 与改动清单。
-5. WHEN 推送任一产品远端 THEN THE SYSTEM SHALL 能通过可重复的同步流程更新另一产品远端，且 SHALL NOT 将产品提交推送到 NousResearch 上游仓库。
+5. WHEN 发布产品版本 THEN GitHub 完整历史与 Gitee 精简快照 SHALL 由可重复脚本同步，且 SHALL NOT 将产品提交推送到 NousResearch 上游仓库。
 
 ## R3 组织、用户与角色（RBAC）
 
