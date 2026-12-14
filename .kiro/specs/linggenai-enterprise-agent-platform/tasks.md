@@ -20,8 +20,8 @@
 - GitHub 产品仓库已创建并推送 `main`：`zhoujiarong139/zhou-enterprise-agent`。
 - Gitee 旧仓库 `zhoujiarongs/zhou-enterprise-agent` 历史体积 1413.8MB，超过 1024MB 配额；已执行网页 GC，历史仍超限，停止作为产品镜像。
 - 新建 Gitee 精简仓库 `zhoujiarongs/LingGenAI-EAP`（`https://gitee.com/zhoujiarongs/LingGenAI-EAP`）。
-- 首个 Gitee 快照根提交为 `cc349e0894a9ec28731237e71f5d5b37aeac3896`，`git rev-list --parents` 确认无上游父提交；远端 `refs/heads/main` 与该快照一致。
-- GitHub 完整历史产品仓库保持在 `zhoujiarong139/zhou-enterprise-agent`，当前 `main` 为 `8ab6f6b671`（仅用于产品提交，不推送上游）。
+- 首个 Gitee 快照根提交为 `cc349e0894a9ec28731237e71f5d5b37aeac3896`，`git rev-list --parents` 确认无上游父提交；后续文档快照为 `784496ce511f4c1312cb6df1ad09d6fd13e47d47`（父提交 `cc349e0894a9`），快照按线性增长。
+- GitHub 完整历史产品仓库保持在 `zhoujiarong139/zhou-enterprise-agent`（仅用于产品提交，不推送上游）；最新产品提交以 `origin/main` 为准。
 - 新增 `scripts/sync-gitee-slim.py`，将产品树发布为线性快照；`scripts/sync-remotes.sh` 改为 GitHub 全历史 + Gitee 精简快照的一致性校验。
 - 待办（Gitee 公开可见性）：Gitee API 返回 422，要求账号先完成 2FA 或绑定可靠第三方帐号后才能发布公开内容；当前 `LingGenAI-EAP` 为私有仓库，完成后再设为公开并验证匿名下载。
 
