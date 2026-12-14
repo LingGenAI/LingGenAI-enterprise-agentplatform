@@ -231,6 +231,20 @@ MIGRATIONS = (
             "CREATE INDEX idx_usage_daily_user_day ON usage_daily (user_id, day)",
         ),
     ),
+    Migration(
+        version=7,
+        name="model_billing_rates",
+        statements=(
+            """
+            CREATE TABLE model_rates (
+                model TEXT PRIMARY KEY,
+                input_price_per_1k REAL NOT NULL,
+                output_price_per_1k REAL NOT NULL,
+                currency TEXT NOT NULL DEFAULT 'USD'
+            )
+            """,
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

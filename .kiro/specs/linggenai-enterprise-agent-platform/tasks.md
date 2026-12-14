@@ -47,6 +47,7 @@
 - 认证与 SSO（2026-12-14，任务 2.4）：`control_plane/oidc.py` 为 OIDC 依赖方（授权 URL、code 换 token、PyJWT RS256/ES256 验签 + iss/aud/exp/nonce 校验，JWKS 与 token 交换走可注入 transport，生产默认 urllib + 10s timeout）；`control_plane/auth.py` 组合本地兜底登录（scrypt 慢哈希、可被管理员禁用、无效凭据与不存在用户同消息防枚举）与 SSO JIT（org_id/groups claim 映射组织与角色、按 subject upsert、首登自动建 Profile、组织不存在/禁用即拒绝、state 一次性且 10 分钟过期）；`control_plane/sessions.py` 负责签发（只存 SHA-256 摘要）、过期校验、刷新轮换、单点吊销与按用户强制下线（禁用用户后既有 session 立即失效）；migration v4 增加 `oidc_requests`；API：`/auth/local/login`、`/auth/oidc/login`、`/auth/oidc/callback`、`/auth/logout`、`/auth/refresh`、`/auth/me`。License 席位校验与审计事件分别归属任务 6.2/4.1，本步不预留空挂点。验证：`test_auth.py` 7 项（本地登录/禁用/过期刷新吊销/OIDC 全流程 JIT/重放与坏签名坏 nonce/未知组织/HTTP 全链），控制面 5 文件 25 项通过，ruff 与健康检查通过。另修复 pre-push 发现的架构 guard：企业 Profile 创建改走 `provision_profile` 唯一入口且不镜像启动 Profile 凭证（提交 `bc9e8d08db`）。
 - quota-proxy 与凭证池（2026-12-14，任务 3.1）：migration v5 建 `quota_policies`/`credentials`/`usage_records`/`inflight_requests`。`control_plane/credentials.py`：Fernet 加密存储（密钥来自配置 `credential_encryption_key`，密文不落列表/日志，仅留末 4 位 key_hint），LRU 多 key 轮换 + `use_count`/`last_used_at` 供 provider 侧对账。`control_plane/quota.py`：org/role/user 三级最严并发判定 + inflight 占位生命周期（启动清空残留）。`control_plane/quota_proxy.py`：独立 FastAPI 应用 `POST /v1/chat/completions`——session 鉴权（不信任客户端自报身份）→ 输入校验 → 并发超限 429（含 `/usage` 指引）→ 凭证 checkout → 转发（可注入 transport，生产 urllib 60s timeout）→ `usage.py` 明细幂等落库（`request_id` 唯一防重试重复记账；provider 未返回 usage 时 `usage_source=estimated, estimated=1`，不伪装精确账单）；流式明确 501 而非半支持；上游失败释放占位且不记账。验证：`test_credentials.py` 3 项 + `test_quota_proxy.py` 7 项，控制面 7 文件 35 项通过，ruff 通过。剩余：日/月 token 与请求数周期判定、日聚合、降级归 3.2；报表/CSV 归 3.3；流式结算与 fail-open 告警归 8.2。
 - 周期配额与日聚合（2026-12-14，任务 3.2）：migration v6 建 `usage_daily`（org/user/model/day 主键）；`record_usage` 明细与聚合同事务写入，重复 `request_id` 两者都不动（幂等）。`quota.py` 新增 `check_period_quota`：日/月 token 与请求数上限，org/role/user 三级适用策略逐个核计（月窗口从 `usage_daily` 按日汇总），超限集合中 block 优先于 degrade、同级取 limit 最小（最严生效）。proxy `_apply_period_quota`：block → 429 含 period/limit/current 与 `/usage` 链接；degrade → 就地改写转发模型并落实际模型计量，不产生被阻断请求的计费记录。验证：`test_quota.py` 4 项（聚合幂等、三级最严、月窗口与 block 优先级、degrade 决策）+ proxy 新增阻断/降级集成测试，控制面 8 文件 40 项通过，ruff 与健康检查通过。
+- 用量与账单报表（2026-12-14，任务 3.3）：migration v7 `model_rates`；`control_plane/reports.py` 按 org/team/user/model 四维聚合 `usage_daily`（team 取直接成员，未分配部门单列），按 model 费率计成本；未配置费率的 model 列入 `unrated_models` 且该组 cost 留空（不静默按 0 计费），估算用量在 meta 单独给出 `estimated_tokens`/`estimated_requests`，不混入精确账单；`report_csv` 导出 UTF-8 CSV 附件。API：`/usage/report`（需 `quota.manage`，默认本组织当月至今，跨组织仅 platform_admin）、`/usage/me`（个人仅本人），`format=json|csv`。V1 不接支付网关。验证：`test_reports.py` 3 项（四维聚合与租户隔离、费率/估算/CSV、API 权限与跨组织拒绝），控制面 9 文件 43 项通过，ruff 与健康检查通过。
 - 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7。
 
 ## 阶段 1：品牌白标
@@ -67,7 +68,7 @@
 
 - [x] 3.1 实现 quota-proxy 拦截链路并对接 credential pool 出口。_Requirements: R5.1, R5.6_
 - [x] 3.2 实现计量落库、幂等、日聚合、三级最严配额判定、超限阻断和降级。_Requirements: R5.2–R5.4, R5.7_
-- [ ] 3.3 实现用量与账单报表及 CSV 导出，明确不接支付网关。_Requirements: R5.5_
+- [x] 3.3 实现用量与账单报表及 CSV 导出，明确不接支付网关。_Requirements: R5.5_
 
 ## 阶段 4：审计与审批
 

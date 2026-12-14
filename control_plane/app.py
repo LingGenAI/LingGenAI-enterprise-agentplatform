@@ -3,15 +3,18 @@
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import asdict
+from datetime import UTC, datetime
 
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from .auth import AuthError, AuthService
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .database import Database
-from .rbac import user_role_names
+from .rbac import has_permission, user_role_names
+from .reports import report_csv, usage_report
 from .sessions import refresh_session, revoke_session, verify_session
 
 
@@ -57,6 +60,30 @@ def _bearer_token(authorization: str | None) -> str:
 
 def _as_http_error(exc: AuthError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=str(exc))
+
+
+def _authenticated_user(conn, authorization: str | None) -> tuple:
+    row = verify_session(conn, _bearer_token(authorization))
+    if row is None:
+        raise HTTPException(status_code=401, detail="unknown or expired session")
+    return row
+
+
+def _report_response(report, fmt: str):
+    if fmt == "csv":
+        return PlainTextResponse(
+            report_csv(report),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="usage-{report.scope}.csv"'},
+        )
+    if fmt != "json":
+        raise HTTPException(status_code=400, detail="format must be json or csv")
+    return asdict(report)
+
+
+def _default_range(start: str | None, end: str | None) -> tuple[str, str]:
+    today = datetime.now(UTC).date()
+    return start or today.replace(day=1).isoformat(), end or today.isoformat()
 
 
 def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
@@ -159,6 +186,60 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
                 "username": row[6],
                 "roles": user_role_names(conn, row[1]),
             }
+
+    @application.get("/usage/report")
+    def usage_report_api(
+        scope: str = "user",
+        start: str | None = None,
+        end: str | None = None,
+        org_id: str | None = None,
+        format: str = "json",
+        authorization: str | None = Header(default=None),
+    ):
+        with database.connect() as conn:
+            actor = _authenticated_user(conn, authorization)
+            if not has_permission(conn, actor[1], "quota.manage"):
+                raise HTTPException(status_code=403, detail="quota.manage is required")
+            target_org = org_id or actor[5]
+            if target_org != actor[5] and "platform_admin" not in user_role_names(
+                conn, actor[1]
+            ):
+                raise HTTPException(status_code=403, detail="cross-organization reports are platform-admin only")
+            start_day, end_day = _default_range(start, end)
+            try:
+                report = usage_report(
+                    conn,
+                    scope=scope,
+                    start=start_day,
+                    end=end_day,
+                    org_id=target_org,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return _report_response(report, format)
+
+    @application.get("/usage/me")
+    def usage_me_api(
+        start: str | None = None,
+        end: str | None = None,
+        format: str = "json",
+        authorization: str | None = Header(default=None),
+    ):
+        with database.connect() as conn:
+            actor = _authenticated_user(conn, authorization)
+            start_day, end_day = _default_range(start, end)
+            try:
+                report = usage_report(
+                    conn,
+                    scope="user",
+                    start=start_day,
+                    end=end_day,
+                    org_id=actor[5],
+                    user_id=actor[1],
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return _report_response(report, format)
 
     return application
 
