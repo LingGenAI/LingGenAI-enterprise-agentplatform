@@ -62,6 +62,7 @@ class ControlPlaneConfig:
     local_login_enabled: bool = True
     session_ttl_seconds: int = DEFAULT_SESSION_TTL_SECONDS
     oidc: OIDCConfig | None = None
+    credential_encryption_key: str | None = None
 
     def __post_init__(self) -> None:
         if not str(self.database_path).strip():
@@ -78,6 +79,8 @@ class ControlPlaneConfig:
             raise ValueError("session_ttl_seconds must be an integer")
         if self.session_ttl_seconds <= 0:
             raise ValueError("session_ttl_seconds must be positive")
+        if self.credential_encryption_key is not None and not self.credential_encryption_key.strip():
+            raise ValueError("credential_encryption_key must not be empty when set")
 
         object.__setattr__(self, "database_path", Path(self.database_path))
         object.__setattr__(self, "host", self.host.strip())

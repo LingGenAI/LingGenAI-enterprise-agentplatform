@@ -141,6 +141,75 @@ MIGRATIONS = (
             """,
         ),
     ),
+    Migration(
+        version=5,
+        name="quota_proxy_and_credential_pool",
+        statements=(
+            """
+            CREATE TABLE quota_policies (
+                id TEXT PRIMARY KEY,
+                scope TEXT NOT NULL,
+                scope_id TEXT NOT NULL,
+                period TEXT NOT NULL,
+                token_limit INTEGER,
+                request_limit INTEGER,
+                concurrency_limit INTEGER,
+                overflow_action TEXT NOT NULL DEFAULT 'block',
+                degrade_model TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (scope, scope_id, period)
+            )
+            """,
+            """
+            CREATE TABLE credentials (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                provider TEXT NOT NULL,
+                label TEXT NOT NULL,
+                secret_ciphertext TEXT NOT NULL,
+                key_hint TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                use_count INTEGER NOT NULL DEFAULT 0,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, provider, label)
+            )
+            """,
+            """
+            CREATE TABLE usage_records (
+                id TEXT PRIMARY KEY,
+                ts TEXT NOT NULL,
+                org_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                model TEXT NOT NULL,
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                requests INTEGER NOT NULL DEFAULT 1,
+                tool_calls INTEGER NOT NULL DEFAULT 0,
+                request_id TEXT NOT NULL UNIQUE,
+                usage_source TEXT NOT NULL,
+                estimated INTEGER NOT NULL DEFAULT 0,
+                credential_id TEXT REFERENCES credentials(id) ON DELETE SET NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            """
+            CREATE TABLE inflight_requests (
+                request_id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                model TEXT NOT NULL,
+                credential_id TEXT,
+                started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            "CREATE INDEX idx_credentials_pool ON credentials (org_id, provider, status)",
+            "CREATE INDEX idx_usage_user_ts ON usage_records (user_id, ts)",
+            "CREATE INDEX idx_usage_org_ts ON usage_records (org_id, ts)",
+            "CREATE INDEX idx_inflight_user ON inflight_requests (user_id)",
+            "CREATE INDEX idx_inflight_org ON inflight_requests (org_id)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

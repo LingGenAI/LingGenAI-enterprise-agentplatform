@@ -45,6 +45,7 @@
 - 更新与遥测端点关闭（2026-12-14，任务 1.4）：`hermes_cli/source_releases.py` 的 `_PUBLIC_BASE` 置空（私有通道归档 fail closed，不再回退 Nous CDN），`OFFICIAL_REPOSITORY` 指向产品仓库；`update_channel.py`、`update-channel-row.tsx`、`update-status.tsx`、`update-stop-remedy.ts` 的下载/说明链接指向自有 GitHub Releases；`electron-builder.config.cjs` 的默认发布仓库改为产品仓库；`system-proxy-env.ts` 从更新子进程主机白名单移除 Nous 资产域。遥测侧：`shared_metrics_send_config.py` 与 `config_defaults.py` 的默认端点为 ``""``（本地收集不受影响，未配置端点时不发送且不静默回退第三方），`setup.py`/`shared_metrics_consent.py`/桌面与 web i18n 文案改为「匿名使用统计 + 管理员配置接收端」。验证：`test_source_release_channels.py`、`test_shared_metrics_send_config.py`、`test_setup_telemetry.py` 共 72 项通过；桌面 updater/i18n/discovery 31 文件 266 项通过；desktop/web typecheck 通过。
 - 用户/Profile 生命周期（2026-12-14，任务 2.3）：`control_plane/profiles.py` 以 `HermesProfileAdapter` 单点封装 `hermes_cli.profiles`（创建无别名 Profile、冻结/恢复走 parked marker 并通知 multiplexer）；`ProfileLifecycle` 负责开通、绑定、冻结、恢复与移除，profile id 由不可变 user id 派生，冻结同时吊销该用户全部 session 且保留 Profile 数据，移除用户清空团队绑定且不可恢复。migration v3 增加 `sessions` 表。验证：`test_profiles.py` 3 项覆盖租户数据隔离、共享 default/已占用 Profile 拒绝、禁用用户绑定即冻结、仅吊销目标用户 session 与恢复路由；控制面 4 文件 18 项通过。
 - 认证与 SSO（2026-12-14，任务 2.4）：`control_plane/oidc.py` 为 OIDC 依赖方（授权 URL、code 换 token、PyJWT RS256/ES256 验签 + iss/aud/exp/nonce 校验，JWKS 与 token 交换走可注入 transport，生产默认 urllib + 10s timeout）；`control_plane/auth.py` 组合本地兜底登录（scrypt 慢哈希、可被管理员禁用、无效凭据与不存在用户同消息防枚举）与 SSO JIT（org_id/groups claim 映射组织与角色、按 subject upsert、首登自动建 Profile、组织不存在/禁用即拒绝、state 一次性且 10 分钟过期）；`control_plane/sessions.py` 负责签发（只存 SHA-256 摘要）、过期校验、刷新轮换、单点吊销与按用户强制下线（禁用用户后既有 session 立即失效）；migration v4 增加 `oidc_requests`；API：`/auth/local/login`、`/auth/oidc/login`、`/auth/oidc/callback`、`/auth/logout`、`/auth/refresh`、`/auth/me`。License 席位校验与审计事件分别归属任务 6.2/4.1，本步不预留空挂点。验证：`test_auth.py` 7 项（本地登录/禁用/过期刷新吊销/OIDC 全流程 JIT/重放与坏签名坏 nonce/未知组织/HTTP 全链），控制面 5 文件 25 项通过，ruff 与健康检查通过。另修复 pre-push 发现的架构 guard：企业 Profile 创建改走 `provision_profile` 唯一入口且不镜像启动 Profile 凭证（提交 `bc9e8d08db`）。
+- quota-proxy 与凭证池（2026-12-14，任务 3.1）：migration v5 建 `quota_policies`/`credentials`/`usage_records`/`inflight_requests`。`control_plane/credentials.py`：Fernet 加密存储（密钥来自配置 `credential_encryption_key`，密文不落列表/日志，仅留末 4 位 key_hint），LRU 多 key 轮换 + `use_count`/`last_used_at` 供 provider 侧对账。`control_plane/quota.py`：org/role/user 三级最严并发判定 + inflight 占位生命周期（启动清空残留）。`control_plane/quota_proxy.py`：独立 FastAPI 应用 `POST /v1/chat/completions`——session 鉴权（不信任客户端自报身份）→ 输入校验 → 并发超限 429（含 `/usage` 指引）→ 凭证 checkout → 转发（可注入 transport，生产 urllib 60s timeout）→ `usage.py` 明细幂等落库（`request_id` 唯一防重试重复记账；provider 未返回 usage 时 `usage_source=estimated, estimated=1`，不伪装精确账单）；流式明确 501 而非半支持；上游失败释放占位且不记账。验证：`test_credentials.py` 3 项 + `test_quota_proxy.py` 7 项，控制面 7 文件 35 项通过，ruff 通过。剩余：日/月 token 与请求数周期判定、日聚合、降级归 3.2；报表/CSV 归 3.3；流式结算与 fail-open 告警归 8.2。
 - 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7。
 
 ## 阶段 1：品牌白标
@@ -63,7 +64,7 @@
 
 ## 阶段 3：配额、计量与账单报表
 
-- [ ] 3.1 实现 quota-proxy 拦截链路并对接 credential pool 出口。_Requirements: R5.1, R5.6_
+- [x] 3.1 实现 quota-proxy 拦截链路并对接 credential pool 出口。_Requirements: R5.1, R5.6_
 - [ ] 3.2 实现计量落库、幂等、日聚合、三级最严配额判定、超限阻断和降级。_Requirements: R5.2–R5.4, R5.7_
 - [ ] 3.3 实现用量与账单报表及 CSV 导出，明确不接支付网关。_Requirements: R5.5_
 
