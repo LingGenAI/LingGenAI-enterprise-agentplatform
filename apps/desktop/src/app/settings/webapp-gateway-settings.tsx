@@ -10,6 +10,7 @@ import { notifyError } from '@/store/notifications'
 import { usePortalShell } from '@/store/shell-variant'
 import { clearAllSidebarSnapshots } from '@/store/sidebar-snapshot'
 
+import { nousCloudMachinesEnabled } from '@/brand/product-features'
 import { CloudModePanel } from './cloud-mode-panel'
 import { ConnectionsRegistrySection } from './connections-registry'
 import { type GatewayMode, GatewayModeSection } from './gateway-mode-section'
@@ -26,7 +27,16 @@ interface ServingHost {
 function servedMode(registry: DesktopConnectionsRegistry | null, activeId: null | string): GatewayMode {
   const kind = registry?.connections.find(connection => connection.id === activeId)?.kind
 
-  return kind && kind !== 'local' ? kind : 'local'
+  if (!kind) {
+    return 'local'
+  }
+  // A build without Nous cloud machines has no Cloud surface to land on; a saved
+  // cloud row falls back to the local card instead of a dead panel.
+  if (kind === 'cloud' && !nousCloudMachinesEnabled) {
+    return 'local'
+  }
+
+  return kind === 'local' ? 'local' : kind
 }
 
 /** How often the open page re-reads the saved connections, which native Desktop may change too. */
@@ -151,7 +161,7 @@ export function WebappGatewaySettings({ embedded }: { embedded: boolean }) {
 
   const modeSection = (
     <>
-      <GatewayModeSection disabled={false} mode={mode} onSelect={setMode} />
+      <GatewayModeSection cloudEnabled={nousCloudMachinesEnabled} disabled={false} mode={mode} onSelect={setMode} />
       {modePanels[mode]()}
     </>
   )

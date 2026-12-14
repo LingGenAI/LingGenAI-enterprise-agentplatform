@@ -92,10 +92,12 @@ interface GatewayModeSectionProps {
   mode: GatewayMode
   disabled: boolean
   onSelect: (mode: GatewayMode) => void
+  /** False when this build offers no Nous cloud machines, which removes the Cloud card. */
+  cloudEnabled?: boolean
 }
 
 /** The four connection-mode cards: classic's caption + grid, or the redesign's titled card row. */
-export function GatewayModeSection({ mode, disabled, onSelect }: GatewayModeSectionProps) {
+export function GatewayModeSection({ mode, disabled, onSelect, cloudEnabled = true }: GatewayModeSectionProps) {
   const { t } = useI18n()
   const g = t.settings.gateway
   const pages = useSettingsPagesCopy()
@@ -119,21 +121,31 @@ export function GatewayModeSection({ mode, disabled, onSelect }: GatewayModeSect
     />
   )
 
+  const offered = (order: readonly GatewayMode[]): GatewayMode[] =>
+    cloudEnabled ? [...order] : order.filter(id => id !== 'cloud')
+
   if (redesign) {
     return (
       <SettingsGroup id={settingElementId(SETTING_IDS.gateway.connectionMode)} title={pages.gateway.connectionMode}>
-        <div className="gateway-mode-cards">{REDESIGN_MODE_ORDER.map(render)}</div>
+        <div className="gateway-mode-cards">{offered(REDESIGN_MODE_ORDER).map(render)}</div>
       </SettingsGroup>
     )
   }
+
+  const classic = offered(CLASSIC_MODE_ORDER)
 
   return (
     <div className="mb-5 grid gap-2" id={settingElementId(SETTING_IDS.gateway.connectionMode)}>
       <div className="text-[length:var(--conversation-caption-font-size)] font-medium text-(--ui-text-secondary)">
         {g.modeTitle}
       </div>
-      <div className="grid auto-rows-fr grid-cols-1 gap-2 sm:grid-cols-2 min-[72rem]:grid-cols-4">
-        {CLASSIC_MODE_ORDER.map(render)}
+      <div
+        className={cn(
+          'grid auto-rows-fr grid-cols-1 gap-2 sm:grid-cols-2',
+          classic.length === 4 ? 'min-[72rem]:grid-cols-4' : 'min-[72rem]:grid-cols-3'
+        )}
+      >
+        {classic.map(render)}
       </div>
     </div>
   )

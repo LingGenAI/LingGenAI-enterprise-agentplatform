@@ -153,6 +153,8 @@ def _build_prepared(prepared, builder_args: list[str], variant: str | None,
     if reuse_built_assets:
         _verify_reusable_assets(prepared, variant, products)
     else:
+        run([str(prepared.icon_python), "-I", str(repo / "branding/build_text.py"),
+             "--source", str(repo)], cwd=repo, env=env)
         run([node, "scripts/build/node-deps.mjs", "--source", str(repo), "--reuse", "--no-install",
              "--native-toolchain", prepared.native_toolchain,
              *[arg for name in request.workspaces() for arg in ("--workspace", name)]], cwd=repo, env=env)

@@ -56,7 +56,7 @@ export const zhHantBoot = {
       cloudDownTitle: 'Nous Cloud 代理已停機',
       cloudDownDescription:
         '此閘道連線的 Nous 託管雲端代理正在回傳伺服器錯誤。無法在此處重新啟動——請檢查其狀態、切換至本機閘道，或取得支援。',
-      cloudDownHint: '使用下方按鈕開啟 Nous Portal（檢視執行個體狀態與操作）或加入 Discord 取得支援。',
+      cloudDownHint: '使用下方按鈕開啟 LingGenAI 主控台（檢視執行個體狀態與操作）或加入 Discord 取得支援。',
       cloudDownCheckPortal: '查看 Portal 狀態',
       cloudDownDiscord: '在 Discord 取得協助',
       hideRecentLogs: '隱藏最近記錄',
@@ -83,7 +83,7 @@ export const zhHantBoot = {
   butterbar: {
     goTo: (index, total) => `顯示第 ${index} 則通知，共 ${total} 則`,
     legal: {
-      before: '使用 Hermes Agent 即表示受我們的',
+      before: '使用 LingGenAI-enterprise-agent-platform 即表示受我們的',
       terms: '服務條款',
       between: '和',
       privacy: '隱私權政策',
@@ -280,7 +280,7 @@ export const zhHantBoot = {
     applyRemote: '套用並重新連線',
     backToSetup: '返回',
     failedTitle: '安裝失敗',
-    settingUpTitle: '正在設定 Hermes Agent',
+    settingUpTitle: '正在設定 LingGenAI-enterprise-agent-platform',
     finishingTitle: '正在收尾',
     failedDesc:
       '某個安裝步驟失敗。在 Windows 上，如果另一個 Hermes CLI 或桌面執行個體正在執行，可能會出現這種情況。請停止正在執行的 Hermes 執行個體後重試。可查看下方的詳細資訊或 desktop 記錄中的完整記錄。',
@@ -302,7 +302,7 @@ export const zhHantBoot = {
   },
 
   onboarding: {
-    headerTitle: '開始設定 Hermes Agent',
+    headerTitle: '開始設定 LingGenAI-enterprise-agent-platform',
     headerDesc: '連線模型提供方即可開始聊天。大多數選項只需一次點擊。',
     preparingInstall: 'Hermes 正在完成安裝。首次執行通常不到一分鐘。',
     starting: '正在啟動 Hermes…',

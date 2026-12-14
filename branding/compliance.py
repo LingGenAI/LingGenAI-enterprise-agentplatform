@@ -3,6 +3,10 @@
 Usage: ``python -m branding.compliance`` from the repository root. The JSON
 configuration is intentionally explicit: compatibility exemptions name both a
 path and a term instead of disabling an entire scan.
+
+Comment lines are not product-visible. Skipping them keeps the audit pointed at
+strings a customer can actually read, so a maintainer comment that explains
+upstream behaviour never blocks a release.
 """
 
 from __future__ import annotations
@@ -64,6 +68,20 @@ def allowed(path: str, term: str, config: dict) -> bool:
     )
 
 
+def is_comment_line(line: str) -> bool:
+    """True for a line that carries no product-visible text."""
+    stripped = line.strip()
+    return (
+        stripped.startswith("//")
+        or stripped.startswith("/*")
+        or stripped.startswith("*/")
+        or stripped.startswith("* ")
+        or stripped == "*"
+        or stripped.startswith("#")
+        or stripped.startswith("<!--")
+    )
+
+
 def scan_file(path: Path, root: Path, config: dict) -> list[Finding]:
     relative = path.relative_to(root).as_posix()
     try:
@@ -72,6 +90,8 @@ def scan_file(path: Path, root: Path, config: dict) -> list[Finding]:
         return []
     findings: list[Finding] = []
     for number, line in enumerate(lines, start=1):
+        if is_comment_line(line):
+            continue
         for term in config["reserved_terms"]:
             if term.casefold() in line.casefold() and not allowed(relative, term, config):
                 findings.append(Finding(relative, number, term, line.strip()[:240]))

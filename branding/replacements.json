@@ -7,7 +7,50 @@
         "apps/desktop/src/i18n/**/*.ts",
         "apps/desktop/src/components/**/*.tsx",
         "apps/desktop/src/app/**/*.tsx",
+        "apps/desktop/src/app/**/*.ts",
+        "apps/desktop/package.json",
+        "apps/bootstrap-installer/src/components/wing.tsx",
+        "web/src/**/*.tsx",
+        "web/src/**/*.ts"
+      ]
+    },
+    {
+      "old": "Hermes agent",
+      "new": "LingGenAI-enterprise-agent-platform",
+      "paths": [
+        "apps/desktop/src/i18n/**/*.ts",
+        "apps/desktop/src/app/**/*.ts",
+        "apps/desktop/src/app/**/*.tsx"
+      ]
+    },
+    {
+      "old": "Nous Portal",
+      "new": "LingGenAI Console",
+      "paths": [
+        "apps/desktop/src/i18n/en.ts",
+        "apps/desktop/src/i18n/en_*.ts",
+        "apps/desktop/src/i18n/redesign/en.ts",
+        "web/src/i18n/en.ts",
         "web/src/**/*.tsx"
+      ]
+    },
+    {
+      "old": "Nous Portal",
+      "new": "LingGenAI 控制台",
+      "paths": [
+        "apps/desktop/src/i18n/zh.ts",
+        "apps/desktop/src/i18n/zh_*.ts",
+        "apps/desktop/src/i18n/redesign/zh.ts",
+        "web/src/i18n/zh.ts"
+      ]
+    },
+    {
+      "old": "Nous Portal",
+      "new": "LingGenAI 主控台",
+      "paths": [
+        "apps/desktop/src/i18n/zh-hant*.ts",
+        "apps/desktop/src/i18n/redesign/zh-hant.ts",
+        "web/src/i18n/zh-hant.ts"
       ]
     },
     {

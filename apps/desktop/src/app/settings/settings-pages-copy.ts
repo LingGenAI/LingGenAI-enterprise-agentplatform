@@ -115,7 +115,7 @@ const COPY: Record<BundledLocale, SettingsPagesCopy> = {
     },
     about: {
       app: 'Desktop app',
-      agentThisComputer: 'Hermes agent (this computer)',
+      agentThisComputer: 'LingGenAI-enterprise-agent-platform (this computer)',
       connectedMachine: 'Connected machine',
       whatsNew: 'What’s new',
       checkForUpdates: 'Check for updates',

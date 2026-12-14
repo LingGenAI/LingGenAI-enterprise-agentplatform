@@ -545,7 +545,7 @@ export const en: Translations = {
     handoffLead: 'Pick up the discussion in:',
     links: {
       github: 'GitHub Issues',
-      portal: 'Nous Portal Support',
+      portal: 'LingGenAI Console Support',
       discord: 'Discord'
     }
   },
@@ -1854,7 +1854,7 @@ export const en: Translations = {
         cliBillingDisabled: {
           title: 'Remote spending is off',
           message:
-            "Remote spending is off for this account — a billing admin can turn it on from the portal's Hermes Agent page."
+            "Remote spending is off for this account — a billing admin can turn it on from the portal's LingGenAI-enterprise-agent-platform page."
         },
         roleRequired: {
           title: 'Admin role required',
@@ -2753,8 +2753,8 @@ export const en: Translations = {
       qrAlt: (platform: string) => `QR code for the shared ${platform} bot`,
       managed: 'Managed by Team Gateway',
       managedNote: (platform: string) => `Team Gateway carries messaging on this deployment, so the gateway turns the direct ${platform} connection off at every start. To run it alongside the relay, set GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS=true in the gateway's environment (a direct connection keeps the instance from scaling to zero and can deliver messages twice).`,
-      managedIntro: "This agent's accounts are linked from Nous Portal.",
-      openPortal: 'Link accounts in Nous Portal',
+      managedIntro: "This agent's accounts are linked from LingGenAI Console.",
+      openPortal: 'Link accounts in LingGenAI Console',
       noNewAccount: (platform: string) =>
         `The code is no longer active and no new account appeared. If your ${platform} account isn't listed, get a new code and try again.`
     },
@@ -3625,7 +3625,7 @@ export const en: Translations = {
       '/palette': 'Open the fuzzy command palette (also Ctrl+P)',
       '/usage': 'Show token usage and rate limits; `reset` redeems a banked Codex limit reset',
       '/platform': 'Pause, resume, or list a failing gateway platform',
-      '/version': 'Show Hermes Agent version',
+      '/version': 'Show LingGenAI-enterprise-agent-platform version',
       '/debug': 'Debug report (versions, config keys, error counts; no log text): shows the privacy notice; /debug upload shares links',
       '/model': 'Switch the model for this session'
     },
@@ -4140,7 +4140,7 @@ export const en: Translations = {
     applyRemote: 'Apply and reconnect',
     backToSetup: 'Back',
     failedTitle: 'Installation failed',
-    settingUpTitle: 'Setting up Hermes Agent',
+    settingUpTitle: 'Setting up LingGenAI-enterprise-agent-platform',
     finishingTitle: 'Finishing up',
     failedDesc:
       'One of the setup steps did not finish. This can happen when another copy of Hermes is running, the internet connection dropped, or antivirus blocked the installer. Close other Hermes windows, then choose Reload and retry. If it fails again, open the logs and send them to support.',
@@ -4801,7 +4801,7 @@ export const en: Translations = {
       errorOpenHermesFolderFailed: 'Could not open the Hermes folder',
       errorUpdateApiKey: 'Update API key',
       errorSignInAgain: provider => `Sign in to ${provider} again`,
-      errorSignInFreeTier: 'Sign in or sign up for Nous Portal',
+      errorSignInFreeTier: 'Sign in or sign up for LingGenAI Console',
       errorConnectProvider: 'Use a different provider',
       errorOauthExpired: provider => `Your ${provider} sign-in expired or was revoked. Sign in again to keep chatting.`,
       errorOpenLogs: 'Open logs',

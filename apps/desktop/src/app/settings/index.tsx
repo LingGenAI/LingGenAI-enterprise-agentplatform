@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { codiconIcon } from '@/components/ui/codicon'
 import { KbdCombo } from '@/components/ui/kbd'
 import { Tip } from '@/components/ui/tooltip'
+import { nousBillingEnabled } from '@/brand/product-features'
 import { type Translations, useI18n } from '@/i18n'
 import { DOCS_URL } from '@/lib/docs'
 import { openExternalLink } from '@/lib/external-link'
@@ -495,6 +496,14 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
     }
   }, [activeView, setActiveView, webAccessAvailable])
 
+  // Same rule for Billing: this build sells no Nous subscription, so a saved
+  // `?tab=billing` deep link lands on the model page instead of a dead surface.
+  useEffect(() => {
+    if (activeView === 'billing' && !nousBillingEnabled) {
+      setActiveView('config:model')
+    }
+  }, [activeView, setActiveView])
+
   const navGroups: OverlayNavGroup[] = useMemo(
     () =>
       (
@@ -534,33 +543,39 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
             label: t.settings.nav.notifications,
             onSelect: () => setActiveView('notifications')
           },
-          {
-            active: activeView === 'billing',
-            children: [
-              {
-                active: activeView === 'billing' && (billingView === 'overview' || !canViewPlans),
-                icon: BarChart3,
-                id: 'bview:overview',
-                label: t.settings.subpages.billingOverview,
-                onSelect: () => openSubView('billing', 'bview', 'overview', 'overview')
-              },
-              ...(canViewPlans
-                ? [
+          // This build sells no Nous subscription, so its Billing destination is
+          // not offered (the deep link redirects below, like Web Access).
+          ...(nousBillingEnabled
+            ? [
+                {
+                  active: activeView === 'billing',
+                  children: [
                     {
-                      active: activeView === 'billing' && billingView === 'plans',
+                      active: activeView === 'billing' && (billingView === 'overview' || !canViewPlans),
                       icon: BarChart3,
-                      id: 'bview:plans',
-                      label: t.settings.subpages.billingPlans,
-                      onSelect: () => openSubView('billing', 'bview', 'plans', 'overview')
-                    }
-                  ]
-                : [])
-            ],
-            icon: BarChart3,
-            id: 'billing',
-            label: t.settings.nav.billing,
-            onSelect: () => setActiveView('billing')
-          },
+                      id: 'bview:overview',
+                      label: t.settings.subpages.billingOverview,
+                      onSelect: () => openSubView('billing', 'bview', 'overview', 'overview')
+                    },
+                    ...(canViewPlans
+                      ? [
+                          {
+                            active: activeView === 'billing' && billingView === 'plans',
+                            icon: BarChart3,
+                            id: 'bview:plans',
+                            label: t.settings.subpages.billingPlans,
+                            onSelect: () => openSubView('billing', 'bview', 'plans', 'overview')
+                          }
+                        ]
+                      : [])
+                  ],
+                  icon: BarChart3,
+                  id: 'billing',
+                  label: t.settings.nav.billing,
+                  onSelect: () => setActiveView('billing')
+                }
+              ]
+            : []),
           // Redesign-only destinations: the Command Center's Usage and System pages, folded into
           // Settings. Classic keeps them where they are.
           ...redesignDestinationGroups(simplified, t, activeView, setActiveView),

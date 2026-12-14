@@ -1577,7 +1577,7 @@ export const zhHantSettings = {
         sessionRevoked: { title: '工作階段已登出', message: '你的工作階段已登出。請從「設定 → 閘道」重新登入。' },
         cliBillingDisabled: {
           title: '遠端支出已關閉',
-          message: '此帳戶的遠端支出已關閉，帳單管理員可在入口網站的 Hermes Agent 頁面開啟。'
+          message: '此帳戶的遠端支出已關閉，帳單管理員可在入口網站的 LingGenAI-enterprise-agent-platform 頁面開啟。'
         },
         roleRequired: {
           title: '需要管理員權限',
@@ -1701,13 +1701,13 @@ export const zhHantSettings = {
       activeBackend: '目前後端',
       activeBackendHint: '這是你目前使用的後端',
       useBackend: '使用此後端',
-      nousIncluded: '包含在 Nous 訂閱中；登入 Nous Portal 即可啟用。',
-      nousAuthNeededTitle: '登入 Nous Portal',
-      nousAuthNeededMessage: provider => `已儲存 ${provider}，但在登入 Nous Portal 之前不會啟用。`,
+      nousIncluded: '包含在 Nous 訂閱中；登入 LingGenAI 主控台 即可啟用。',
+      nousAuthNeededTitle: '登入 LingGenAI 主控台',
+      nousAuthNeededMessage: provider => `已儲存 ${provider}，但在登入 LingGenAI 主控台 之前不會啟用。`,
       nousAuthSignIn: '登入',
-      nousAuthDoneTitle: '已連接 Nous Portal',
+      nousAuthDoneTitle: '已連接 LingGenAI 主控台',
       nousAuthDoneMessage: '訂閱後端現已啟用。',
-      nousAuthFailed: 'Nous Portal 登入未完成',
+      nousAuthFailed: 'LingGenAI 主控台 登入未完成',
       oauthAuthDoneTitle: provider => `已連接 ${provider}`,
       oauthAuthDoneMessage: '登入已完成，此後端現已可用。',
       oauthAuthFailed: provider => `${provider} 登入未完成`,

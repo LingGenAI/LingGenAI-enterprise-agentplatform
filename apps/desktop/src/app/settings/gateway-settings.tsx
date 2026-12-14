@@ -3,6 +3,7 @@ import { useStore } from '@nanostores/react'
 import { useEffect, useRef, useState } from 'react'
 
 import { AgentUserDeviceSetting } from '@/app/agent-settings/user-device-setting'
+import { nousCloudMachinesEnabled } from '@/brand/product-features'
 import { RemoteSetupFields } from '@/components/remote-setup/fields'
 import { useRemoteSetup } from '@/components/remote-setup/use-remote-setup'
 import { Button } from '@/components/ui/button'
@@ -739,6 +740,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
         ) : null}
 
         <GatewayModeSection
+          cloudEnabled={nousCloudMachinesEnabled}
           disabled={state.envOverride}
           mode={state.mode}
           onSelect={mode => setState(current => ({ ...current, mode }))}
@@ -746,7 +748,7 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
 
         {/* Hermes Cloud: the Nous account the gateway holds, its machines and the saved Cloud rows.
           Replaces the URL/token form while in cloud mode. */}
-        {state.mode === 'cloud' && !state.envOverride ? (
+        {nousCloudMachinesEnabled && state.mode === 'cloud' && !state.envOverride ? (
           <CloudModePanel
             activeConnectionId={activeConnectionId}
             connectingId={cloudConnectingId}

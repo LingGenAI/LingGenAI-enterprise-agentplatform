@@ -32,11 +32,23 @@ not be pushed to NousResearch/hermes-agent.
 
 ## Tracked Upstream Patches
 
-- `scripts/bundles/desktop.py`: after upstream icon generation, runs
-  `branding/build_assets.py` to overlay product icons before electron-builder
-  packages the desktop app.
+- `scripts/bundles/desktop.py`: verifies that committed brand text replacements
+  are replayed, then runs `branding/build_assets.py` after upstream icon
+  generation to overlay product icons before electron-builder packages the app.
+- Product-visible desktop/web sources and their assertions: declarative
+  `branding/replacements.json` substitutions for the approved product name and
+  release repository. Internal compatibility identifiers and attribution remain.
+- Nous commercial surfaces are gated off, not deleted: `apps/desktop/src/brand/
+  product-features.ts` and `web/src/lib/product-features.ts` export the switches,
+  and the Settings (Billing, Providers), gateway cloud-machine panel, onboarding
+  and web System/Auth surfaces branch on them. Upstream code stays intact so an
+  upgrade only re-applies the switch file; `?tab=billing` deep links redirect.
+- `apps/desktop/product-identity.cjs`: the bundled variant display name is the
+  product name (drives `productName`/executable/bundle display names). `appId`,
+  kebab/pascal identifiers stay on upstream values until the release-identity
+  decision in task 7.
 
-The patch above is the only upstream source change introduced by the brand layer.
+The patches above are the only upstream source changes introduced by the brand layer.
 
 ## Upgrade Procedure
 

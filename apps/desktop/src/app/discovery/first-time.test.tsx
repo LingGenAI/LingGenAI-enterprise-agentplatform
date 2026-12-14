@@ -496,7 +496,7 @@ describe('a newcomer’s landing as they settle in (Onboarding 03)', () => {
     $guidanceLedger.set({ renameSplash: 'not_applicable' })
     const { container } = renderLanding()
 
-    expect(heading()).toBe('Welcome to Hermes Agent')
+    expect(heading()).toBe('Welcome to LingGenAI-enterprise-agent-platform')
     expect(screen.getByText('What would you like your agent to work on?')).toBeTruthy()
     // The retired eyebrow would be a redundant third line: the name is the heading's own last words.
     expect(container.querySelector('.discovery-welcome-eyebrow')).toBeNull()

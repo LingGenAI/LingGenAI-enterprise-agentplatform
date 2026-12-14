@@ -8,7 +8,7 @@
 - [x] 0.4 建立 NOTICE、UPSTREAM.md 和 `branding/` 补丁层，保留 MIT LICENSE。_Requirements: R1.5, R1.6, R2.3, R2.4_
 - [ ] 0.5 验证上游 Python、pnpm 前端和桌面构建环境，记录可重复基线。_Requirements: R9.1, R10.5_
 - [x] 0.6 推送首个 Gitee `LingGenAI-EAP` 精简快照并校验远端 SHA。_Requirements: R2.2, R2.5_
-- [ ] 0.7 在 Gitee 完成 2FA 或可靠第三方绑定后，将 `LingGenAI-EAP` 设为公开并验证匿名下载。_Requirements: R9.3_
+- [ ] 0.7 开发验证期间保持 `LingGenAI-EAP` 为私有；仅在开发验收完成并获得用户明确公开批准后，再设为公开并验证匿名下载。_Requirements: R9.3_
 
 ### 阶段 0 验证记录（2026-12-13 更新）
 
@@ -23,7 +23,7 @@
 - 首个 Gitee 快照根提交为 `cc349e0894a9ec28731237e71f5d5b37aeac3896`，`git rev-list --parents` 确认无上游父提交；后续文档快照为 `784496ce511f4c1312cb6df1ad09d6fd13e47d47`（父提交 `cc349e0894a9`），快照按线性增长。
 - GitHub 完整历史产品仓库保持在 `zhoujiarong139/zhou-enterprise-agent`（仅用于产品提交，不推送上游）；最新产品提交以 `origin/main` 为准。
 - 新增 `scripts/sync-gitee-slim.py`，将产品树发布为线性快照；`scripts/sync-remotes.sh` 改为 GitHub 全历史 + Gitee 精简快照的一致性校验。
-- 待办（Gitee 公开可见性）：Gitee API 返回 422，要求账号先完成 2FA 或绑定可靠第三方帐号后才能发布公开内容；当前 `LingGenAI-EAP` 为私有仓库，完成后再设为公开并验证匿名下载。
+- Gitee 公开可见性说明：Gitee 要求账号完成 2FA 或绑定可靠第三方帐号后才能发布公开内容；这不影响当前私有开发。`LingGenAI-EAP` 在开发验证期间保持私有，公开切换推迟到开发验收完成并获得用户明确批准之后。
 
 ### 开发验证记录（2026-12-13）
 
@@ -32,6 +32,14 @@
 - 桌面构建：使用固定 Node 26 / pnpm 12 重建依赖后，`pnpm --filter hermes run build` 通过，渲染层与 Electron 产物生成成功。
 - 品牌打包：`branding/build_assets.py` 已接入 `scripts/bundles/desktop.py`，在 electron-builder 前覆盖上游生成的图标；品牌工具测试累计 9 项通过。
 - 测试环境：仓库级 `scripts/run_tests.sh` 仍因 KittenTTS 的 GitHub 下载超时无法建立测试环境；以上测试使用系统 Python 3.13 + 独立 pytest 配置执行，未修改依赖锁或关闭安全策略。
+
+### 品牌文案与商业面治理记录（2026-12-14，任务 1.2/1.3 部分）
+
+- 文案层：desktop/web i18n、组件与 bootstrap `wing.tsx` 采用 `branding/replacements.json` 声明式替换；`branding/build_text.py` 接入打包，校验品牌替换已提交、打包不改写干净 checkout。
+- 商业面关闭：`apps/desktop/src/brand/product-features.ts` 与 `web/src/lib/product-features.ts` 以特性开关关闭 Nous Portal 登录、Billing 订阅、Cloud 云机；上游代码保留，`?tab=billing` 深链重定向，便于上游升级重放。
+- 应用显示名：`product-identity.cjs` 的 bundled display 改为产品名，驱动打包产物名（config `productName: displayName`）；`appId`/kebab/pascal 内部标识保留，统一决策并入任务 7。
+- 验证：品牌工具测试 10 项、桌面相关测试 111 项、web OAuth 测试 4 项通过；桌面与 web 构建通过。期间修复两处替换回归——portal 测试 fixture 项目名超过 `PORTAL_PROJECT_NAME_MAX=25` 导致 `createPortalProject` 返回 null（改为短名 `LingGenAI EAP`），以及 bootstrap-installer `wing.tsx` 漏替换导致 aria-label 断言失败。
+- 剩余：94 处合规项（其他语言的 Nous 死文案与 provider 标签）待逐类清理或精确豁免；OAuth Client 配置化与回调页替换（R1.4）、Nous 更新/遥测端点关闭（任务 1.4）未完成；安装器 `progress.tsx` 标题文案待统一。
 
 ## 阶段 1：品牌白标
 

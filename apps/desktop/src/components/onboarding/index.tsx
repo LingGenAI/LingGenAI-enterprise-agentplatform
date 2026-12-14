@@ -2,6 +2,7 @@ import type { ModelOptionProvider } from '@hermes/shared'
 import { useStore } from '@nanostores/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { nousSignInEnabled } from '@/brand/product-features'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -639,7 +640,11 @@ export function Picker({ ctx }: { ctx: OnboardingContext }) {
   }
 
   const ordered = useMemo(() => (providers ? sortProviders(providers) : []), [providers])
-  const hasOauth = ordered.length > 0
+  // This build does not offer Nous' own sign-in: the provider list it receives
+  // from the backend still carries the Nous row, so it is dropped here rather
+  // than rendered as an ordinary account.
+  const offered = nousSignInEnabled ? ordered : ordered.filter(p => p.id !== FEATURED_ID)
+  const hasOauth = offered.length > 0
   const apiKeyOptions = useApiKeyCatalog(ctx.scope)
   const select = (p: OAuthProvider) => void startProviderOAuth(p, ctx)
 
@@ -658,7 +663,7 @@ export function Picker({ ctx }: { ctx: OnboardingContext }) {
         localEndpoint={localEndpoint}
         manual={manual}
         onSelect={select}
-        providers={ordered}
+        providers={offered}
       />
     )
   }
@@ -667,8 +672,8 @@ export function Picker({ ctx }: { ctx: OnboardingContext }) {
     return <Status>{t.onboarding.lookingUpProviders}</Status>
   }
 
-  const featured = ordered.find(p => p.id === FEATURED_ID) ?? null
-  const rest = featured ? ordered.filter(p => p.id !== FEATURED_ID) : ordered
+  const featured = offered.find(p => p.id === FEATURED_ID) ?? null
+  const rest = featured ? offered.filter(p => p.id !== FEATURED_ID) : offered
   // Collapse the secondary providers behind a disclosure whenever Nous Portal
   // is present to anchor the choice — otherwise show the full list. The
   // Fireworks/OpenRouter key rows always live behind the disclosure, so the
@@ -734,8 +739,8 @@ export function Picker({ ctx }: { ctx: OnboardingContext }) {
   )
 }
 
-// The API-key step of the picker. Nous stays reachable from it, including when
-// the provider list failed to load and there is no picker to go back to; the
+// The API-key step of the picker. When this build offers Nous' own sign-in it
+// stays reachable from here too, even if the provider list failed to load; the
 // custom-endpoint form (localEndpoint) is a deliberate destination and skips it.
 function KeyFormStep({
   apiKeyOptions,
@@ -756,7 +761,7 @@ function KeyFormStep({
   onSelect: (provider: OAuthProvider) => void
   providers: OAuthProvider[]
 }) {
-  const nous = localEndpoint ? null : (providers.find(p => p.id === FEATURED_ID) ?? NOUS_FALLBACK)
+  const nous = !nousSignInEnabled || localEndpoint ? null : (providers.find(p => p.id === FEATURED_ID) ?? NOUS_FALLBACK)
 
   return (
     <div className="grid gap-3">

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { runInTerminal } from '@/app/right-sidebar/store'
+import { nousSignInEnabled } from '@/brand/product-features'
 import {
   FEATURED_ID,
   FeaturedProviderRow,
@@ -330,10 +331,12 @@ function OAuthPicker({
   const select = (p: OAuthProvider) => startManualProviderOAuth(p.id, profile)
 
   // The free tier holds a token but no account: it is never "connected"; the featured Nous row
-  // names it (Nous · free tier) and offers the sign-in that keeps its connectors.
+  // names it (Nous · free tier) and offers the sign-in that keeps its connectors. This build does
+  // not offer Nous' own sign-in at all, so the row is dropped from every group.
   const isConnected = (p: OAuthProvider) => Boolean(p.status?.logged_in) && p.status?.free_tier !== true
-  const featured = ordered.find(p => p.id === FEATURED_ID && !isConnected(p)) ?? null
-  const rest = featured ? ordered.filter(p => p.id !== FEATURED_ID) : ordered
+  const offered = nousSignInEnabled ? ordered : ordered.filter(p => p.id !== FEATURED_ID)
+  const featured = nousSignInEnabled ? (offered.find(p => p.id === FEATURED_ID && !isConnected(p)) ?? null) : null
+  const rest = featured ? offered.filter(p => p.id !== FEATURED_ID) : offered
   // Keep connected accounts grouped and always visible; only the unconnected
   // providers hide behind the disclosure, so the page leads with what's set up.
   // Both lists preserve `sortProviders` order (curated priority, then name).

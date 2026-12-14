@@ -16,7 +16,7 @@ const variants = {
     pascal: 'HermesLight'
   },
   bundled: {
-    display: 'Hermes Agent',
+    display: 'LingGenAI-enterprise-agent-platform',
     kebab: 'hermes-bundled',
     pascal: 'HermesBundled'
   }

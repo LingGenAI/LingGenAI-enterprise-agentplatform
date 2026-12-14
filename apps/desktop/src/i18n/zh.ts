@@ -229,7 +229,7 @@ export const zhOverrides = {
       cloudDownTitle: 'Nous Cloud 代理已宕机',
       cloudDownDescription:
         '此网关连接的 Nous 托管云代理正在返回服务器错误。无法在此处重启——请检查其状态、切换到本地网关或获取支持。',
-      cloudDownHint: '使用下方按钮打开 Nous Portal（查看实例状态与操作）或加入 Discord 获取支持。',
+      cloudDownHint: '使用下方按钮打开 LingGenAI 控制台（查看实例状态与操作）或加入 Discord 获取支持。',
       cloudDownCheckPortal: '查看 Portal 状态',
       cloudDownDiscord: '在 Discord 获取帮助',
       hideRecentLogs: '隐藏最近日志',
@@ -369,7 +369,7 @@ export const zhOverrides = {
     handoffLead: '在以下位置继续讨论:',
     links: {
       github: 'GitHub Issues',
-      portal: 'Nous Portal 支持',
+      portal: 'LingGenAI 控制台 支持',
       discord: 'Discord'
     }
   },
@@ -1894,7 +1894,7 @@ export const zhOverrides = {
         sessionRevoked: { title: '会话已登出', message: '你的会话已登出。请从“设置 → 网关”重新登录。' },
         cliBillingDisabled: {
           title: '远程支出已关闭',
-          message: '此账户的远程支出已关闭，账单管理员可在门户的 Hermes Agent 页面开启。'
+          message: '此账户的远程支出已关闭，账单管理员可在门户的 LingGenAI-enterprise-agent-platform 页面开启。'
         },
         roleRequired: {
           title: '需要管理员权限',
@@ -2023,13 +2023,13 @@ export const zhOverrides = {
       activeBackend: '当前后端',
       activeBackendHint: '这是你当前使用的后端',
       useBackend: '使用此后端',
-      nousIncluded: '包含在 Nous 订阅中；登录 Nous Portal 即可激活。',
-      nousAuthNeededTitle: '登录 Nous Portal',
-      nousAuthNeededMessage: provider => `已保存 ${provider}，但在登录 Nous Portal 之前不会激活。`,
+      nousIncluded: '包含在 Nous 订阅中；登录 LingGenAI 控制台 即可激活。',
+      nousAuthNeededTitle: '登录 LingGenAI 控制台',
+      nousAuthNeededMessage: provider => `已保存 ${provider}，但在登录 LingGenAI 控制台 之前不会激活。`,
       nousAuthSignIn: '登录',
-      nousAuthDoneTitle: '已连接 Nous Portal',
+      nousAuthDoneTitle: '已连接 LingGenAI 控制台',
       nousAuthDoneMessage: '订阅后端现已激活。',
-      nousAuthFailed: 'Nous Portal 登录未完成',
+      nousAuthFailed: 'LingGenAI 控制台 登录未完成',
       oauthAuthDoneTitle: provider => `已连接 ${provider}`,
       oauthAuthDoneMessage: '登录已完成，此后端现已可用。',
       oauthAuthFailed: provider => `${provider} 登录未完成`,
@@ -2697,8 +2697,8 @@ export const zhOverrides = {
       qrAlt: (platform: string) => `共享 ${platform} 机器人的二维码`,
       managed: '由 Team Gateway 管理',
       managedNote: (platform: string) => `此实例的消息由 Team Gateway 承载，因此网关每次启动都会关闭 ${platform} 的直连。若要与中继同时使用，请在网关环境中设置 GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS=true（直连会使实例无法缩容到零，并可能重复投递消息）。`,
-      managedIntro: '此代理的账号在 Nous Portal 中关联。',
-      openPortal: '在 Nous Portal 中关联账号',
+      managedIntro: '此代理的账号在 LingGenAI 控制台 中关联。',
+      openPortal: '在 LingGenAI 控制台 中关联账号',
       noNewAccount: (platform: string) =>
         `该代码已失效，且没有出现新账号。如果你的 ${platform} 账号不在列表中，请获取新代码后重试。`
     },
@@ -3539,7 +3539,7 @@ export const zhOverrides = {
       '/palette': '打开模糊搜索命令面板（也可使用 Ctrl+P）',
       '/usage': '显示 Token 用量与速率限制；`reset` 可兑换保留的 Codex 限额重置',
       '/platform': '暂停、恢复或列出故障的网关平台',
-      '/version': '显示 Hermes Agent 版本',
+      '/version': '显示 LingGenAI-enterprise-agent-platform 版本',
       '/debug': '调试报告（版本、配置键名、错误计数；不含日志文本）：先显示隐私声明；/debug upload 分享链接',
       '/model': '切换此会话的模型'
     },
@@ -4000,7 +4000,7 @@ export const zhOverrides = {
     applyRemote: '应用并重新连接',
     backToSetup: '返回',
     failedTitle: '安装失败',
-    settingUpTitle: '正在设置 Hermes Agent',
+    settingUpTitle: '正在设置 LingGenAI-enterprise-agent-platform',
     finishingTitle: '正在收尾',
     failedDesc:
       '某个安装步骤失败。在 Windows 上，如果另一个 Hermes CLI 或桌面实例正在运行，可能会出现这种情况。请停止正在运行的 Hermes 实例后重试。可查看下面的详情或 desktop 日志中的完整记录。',
