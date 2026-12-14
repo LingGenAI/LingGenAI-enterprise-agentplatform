@@ -44,6 +44,7 @@
 - IAM/RBAC 模型（2026-12-14，任务 2.2）：SQLite migration v2 增加组织状态、两级团队、用户、角色、权限及授权关系；初始化幂等播种平台超管、组织管理员、审计员、普通用户和 8 类权限点。自定义角色、用户团队及父子团队均强制组织边界，角色授权支持权限并集与撤销。控制面官方 runner 3 文件 15 项测试通过，Ruff、代码健康和 `git diff --check` 通过。
 - 更新与遥测端点关闭（2026-12-14，任务 1.4）：`hermes_cli/source_releases.py` 的 `_PUBLIC_BASE` 置空（私有通道归档 fail closed，不再回退 Nous CDN），`OFFICIAL_REPOSITORY` 指向产品仓库；`update_channel.py`、`update-channel-row.tsx`、`update-status.tsx`、`update-stop-remedy.ts` 的下载/说明链接指向自有 GitHub Releases；`electron-builder.config.cjs` 的默认发布仓库改为产品仓库；`system-proxy-env.ts` 从更新子进程主机白名单移除 Nous 资产域。遥测侧：`shared_metrics_send_config.py` 与 `config_defaults.py` 的默认端点为 ``""``（本地收集不受影响，未配置端点时不发送且不静默回退第三方），`setup.py`/`shared_metrics_consent.py`/桌面与 web i18n 文案改为「匿名使用统计 + 管理员配置接收端」。验证：`test_source_release_channels.py`、`test_shared_metrics_send_config.py`、`test_setup_telemetry.py` 共 72 项通过；桌面 updater/i18n/discovery 31 文件 266 项通过；desktop/web typecheck 通过。
 - 用户/Profile 生命周期（2026-12-14，任务 2.3）：`control_plane/profiles.py` 以 `HermesProfileAdapter` 单点封装 `hermes_cli.profiles`（创建无别名 Profile、冻结/恢复走 parked marker 并通知 multiplexer）；`ProfileLifecycle` 负责开通、绑定、冻结、恢复与移除，profile id 由不可变 user id 派生，冻结同时吊销该用户全部 session 且保留 Profile 数据，移除用户清空团队绑定且不可恢复。migration v3 增加 `sessions` 表。验证：`test_profiles.py` 3 项覆盖租户数据隔离、共享 default/已占用 Profile 拒绝、禁用用户绑定即冻结、仅吊销目标用户 session 与恢复路由；控制面 4 文件 18 项通过。
+- 认证与 SSO（2026-12-14，任务 2.4）：`control_plane/oidc.py` 为 OIDC 依赖方（授权 URL、code 换 token、PyJWT RS256/ES256 验签 + iss/aud/exp/nonce 校验，JWKS 与 token 交换走可注入 transport，生产默认 urllib + 10s timeout）；`control_plane/auth.py` 组合本地兜底登录（scrypt 慢哈希、可被管理员禁用、无效凭据与不存在用户同消息防枚举）与 SSO JIT（org_id/groups claim 映射组织与角色、按 subject upsert、首登自动建 Profile、组织不存在/禁用即拒绝、state 一次性且 10 分钟过期）；`control_plane/sessions.py` 负责签发（只存 SHA-256 摘要）、过期校验、刷新轮换、单点吊销与按用户强制下线（禁用用户后既有 session 立即失效）；migration v4 增加 `oidc_requests`；API：`/auth/local/login`、`/auth/oidc/login`、`/auth/oidc/callback`、`/auth/logout`、`/auth/refresh`、`/auth/me`。License 席位校验与审计事件分别归属任务 6.2/4.1，本步不预留空挂点。验证：`test_auth.py` 7 项（本地登录/禁用/过期刷新吊销/OIDC 全流程 JIT/重放与坏签名坏 nonce/未知组织/HTTP 全链），控制面 5 文件 25 项通过，ruff 与健康检查通过。另修复 pre-push 发现的架构 guard：企业 Profile 创建改走 `provision_profile` 唯一入口且不镜像启动 Profile 凭证（提交 `bc9e8d08db`）。
 - 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7。
 
 ## 阶段 1：品牌白标
@@ -58,7 +59,7 @@
 - [x] 2.1 创建 `control_plane` FastAPI 骨架、SQLite 迁移、配置和健康检查。_Requirements: R10.2, R10.4_
 - [x] 2.2 实现组织、团队、用户、角色、权限模型和内置角色。_Requirements: R3.1–R3.3_
 - [x] 2.3 实现用户与 Profile 的创建、绑定、冻结和恢复，并添加隔离集成测试。_Requirements: R3.4, R3.5_
-- [ ] 2.4 实现 OIDC SSO、claim 映射、JIT 开通、本地兜底登录和 session 管理。_Requirements: R4.1–R4.5_
+- [x] 2.4 实现 OIDC SSO、claim 映射、JIT 开通、本地兜底登录和 session 管理。_Requirements: R4.1–R4.5_
 
 ## 阶段 3：配额、计量与账单报表
 

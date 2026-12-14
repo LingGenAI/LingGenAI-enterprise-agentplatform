@@ -124,6 +124,30 @@ class ProfileLifecycle:
         self._adapter.create(user_id)
         return user_id
 
+    def ensure_profile(self, conn: sqlite3.Connection, user_id: str) -> str:
+        """Guarantee the user owns its derived Profile, creating it if missing.
+
+        Used when an existing directory user (created without a Profile) first
+        arrives through SSO JIT.
+        """
+
+        user = conn.execute(
+            "SELECT profile_id, status FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        if user is None:
+            raise ValueError("user must exist")
+        if user[0] is not None:
+            return user[0]
+        self._adapter.create(user_id)
+        conn.execute(
+            "UPDATE users SET profile_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (user_id, user_id),
+        )
+        if user[1] != "active":
+            self._adapter.freeze(user_id)
+        return user_id
+
     def bind_profile(
         self,
         conn: sqlite3.Connection,

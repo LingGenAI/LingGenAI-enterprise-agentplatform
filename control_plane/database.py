@@ -127,6 +127,20 @@ MIGRATIONS = (
             "CREATE INDEX idx_sessions_user ON sessions (user_id)",
         ),
     ),
+    Migration(
+        version=4,
+        name="oidc_login_requests",
+        statements=(
+            """
+            CREATE TABLE oidc_requests (
+                state TEXT PRIMARY KEY,
+                nonce TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

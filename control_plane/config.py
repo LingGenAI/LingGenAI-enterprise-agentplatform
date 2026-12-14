@@ -1,6 +1,6 @@
 """Validated configuration for the standalone control-plane service."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 PRODUCT_NAME = "LingGenAI-enterprise-agent-platform"
@@ -8,6 +8,48 @@ VERSION = "0.1.0"
 DEFAULT_DATABASE_PATH = Path("control_plane.db")
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
+DEFAULT_SESSION_TTL_SECONDS = 8 * 3600
+
+
+@dataclass(frozen=True, slots=True)
+class OIDCConfig:
+    """One enterprise IdP. Endpoints are explicit so no network discovery runs.
+
+    ``role_map`` maps an IdP group value to a control-plane role name (built-in
+    or org-local custom). Users whose groups match nothing get ``default_role``.
+    """
+
+    issuer: str
+    client_id: str
+    client_secret: str
+    redirect_uri: str
+    authorization_endpoint: str
+    token_endpoint: str
+    jwks_uri: str
+    scopes: tuple[str, ...] = ("openid", "profile", "email")
+    org_claim: str = "org_id"
+    groups_claim: str = "groups"
+    username_claim: str = "preferred_username"
+    role_map: dict[str, str] = field(default_factory=dict)
+    default_role: str = "user"
+
+    def __post_init__(self) -> None:
+        for name in (
+            "issuer",
+            "client_id",
+            "client_secret",
+            "redirect_uri",
+            "authorization_endpoint",
+            "token_endpoint",
+            "jwks_uri",
+        ):
+            if not str(getattr(self, name)).strip():
+                raise ValueError(f"oidc.{name} must not be empty")
+        for name in ("issuer", "authorization_endpoint", "token_endpoint", "jwks_uri"):
+            if not str(getattr(self, name)).startswith("https://"):
+                raise ValueError(f"oidc.{name} must use https")
+        if "openid" not in self.scopes:
+            raise ValueError("oidc.scopes must include openid")
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,6 +59,9 @@ class ControlPlaneConfig:
     database_path: str | Path = DEFAULT_DATABASE_PATH
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
+    local_login_enabled: bool = True
+    session_ttl_seconds: int = DEFAULT_SESSION_TTL_SECONDS
+    oidc: OIDCConfig | None = None
 
     def __post_init__(self) -> None:
         if not str(self.database_path).strip():
@@ -27,6 +72,12 @@ class ControlPlaneConfig:
             raise ValueError("port must be an integer")
         if not 1 <= self.port <= 65535:
             raise ValueError("port must be between 1 and 65535")
+        if isinstance(self.session_ttl_seconds, bool) or not isinstance(
+            self.session_ttl_seconds, int
+        ):
+            raise ValueError("session_ttl_seconds must be an integer")
+        if self.session_ttl_seconds <= 0:
+            raise ValueError("session_ttl_seconds must be positive")
 
         object.__setattr__(self, "database_path", Path(self.database_path))
         object.__setattr__(self, "host", self.host.strip())
@@ -36,7 +87,9 @@ __all__ = [
     "DEFAULT_DATABASE_PATH",
     "DEFAULT_HOST",
     "DEFAULT_PORT",
+    "DEFAULT_SESSION_TTL_SECONDS",
     "PRODUCT_NAME",
     "VERSION",
     "ControlPlaneConfig",
+    "OIDCConfig",
 ]
