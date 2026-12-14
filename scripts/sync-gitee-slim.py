@@ -17,7 +17,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SLIM_REF = "refs/heads/gitee-slim"
 
 
-def git(*args: str, check: bool = True, input_text: str | None = None) -> str:
+def git(*args: str, check: bool = True, input_text: str | None = None, timeout: int = 120) -> str:
     result = subprocess.run(
         ["git", *args],
         cwd=REPO_ROOT,
@@ -25,6 +25,7 @@ def git(*args: str, check: bool = True, input_text: str | None = None) -> str:
         input=input_text,
         text=True,
         capture_output=True,
+        timeout=timeout,
     )
     return result.stdout.strip()
 
@@ -76,7 +77,7 @@ def main() -> None:
         return
 
     git("update-ref", SLIM_REF, commit)
-    git("push", args.remote, f"{commit}:refs/heads/{args.branch}")
+    git("push", args.remote, f"{commit}:refs/heads/{args.branch}", timeout=1800)
     published = remote_head(args.remote, args.branch)
     if published != commit:
         raise SystemExit(f"error: {args.remote} {args.branch} is {published}, expected {commit}")
