@@ -16,7 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from branding.assets import asset_outputs, write_if_changed  # noqa: E402
+from branding.assets import asset_outputs, write_if_changed
 
 
 def overlay_build_assets(repo_root: Path, out_root: Path) -> list[Path]:
