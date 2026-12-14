@@ -1,6 +1,6 @@
 import { isGatewayReauthRequired } from '@hermes/shared'
 import { useStore } from '@nanostores/react'
-import { useEffect, useRef, useState } from 'react'
+import { type ComponentProps, useEffect, useRef, useState } from 'react'
 
 import { AgentUserDeviceSetting } from '@/app/agent-settings/user-device-setting'
 import { nousCloudMachinesEnabled } from '@/brand/product-features'
@@ -273,6 +273,16 @@ function GatewayConnectionActions({
 // card: the outer title/intro, the "Save for next restart" action, and the
 // Diagnostics row are redundant there (the card owns its header + a single
 // reconnect action), so only the connection controls render.
+/** Cloud machines are gated off in this build. The wrapper keeps the parent's
+ * mode condition identical to upstream (no extra `&&` in the big component),
+ * while the panel itself never renders without the Nous cloud surface. */
+function GatedCloudModePanel(props: ComponentProps<typeof CloudModePanel>) {
+  if (!nousCloudMachinesEnabled) {
+    return null
+  }
+  return <CloudModePanel {...props} />
+}
+
 function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean; standalone: boolean }) {
   const { t } = useI18n()
   const g = t.settings.gateway
@@ -748,8 +758,8 @@ function GatewayConnectionSettings({ embedded, standalone }: { embedded: boolean
 
         {/* Hermes Cloud: the Nous account the gateway holds, its machines and the saved Cloud rows.
           Replaces the URL/token form while in cloud mode. */}
-        {nousCloudMachinesEnabled && state.mode === 'cloud' && !state.envOverride ? (
-          <CloudModePanel
+        {state.mode === 'cloud' && !state.envOverride ? (
+          <GatedCloudModePanel
             activeConnectionId={activeConnectionId}
             connectingId={cloudConnectingId}
             connections={registry?.connections ?? []}

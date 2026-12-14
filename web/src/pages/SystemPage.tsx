@@ -263,9 +263,63 @@ function DebugShareButton({
   );
 }
 
+/** Nous Portal status/subscription card. Gated off in this build; extracted so
+ * the SystemPage body keeps one line for a surface it does not sell. */
+function PortalStatusSection({ portal }: { portal: PortalStatus | null }) {
+  if (!nousPortalEnabled) {
+    return null;
+  }
+  return (
+    <section className="flex flex-col gap-3">
+      <H2 variant="sm" className="flex items-center gap-2 text-muted-foreground">
+        <Globe className="h-4 w-4" /> LingGenAI Console
+      </H2>
+      <Card>
+        <CardContent className="flex flex-col gap-3 py-4">
+          <div className="flex items-center gap-3">
+            <Badge tone={portal?.logged_in ? "success" : "secondary"}>
+              {portal?.logged_in ? "logged in" : "not logged in"}
+            </Badge>
+            {portal?.provider && (
+              <span className="text-sm text-muted-foreground">
+                inference provider: {portal.provider}
+              </span>
+            )}
+            <a
+              href={portal?.subscription_url || "https://portal.nousresearch.com/manage-subscription"}
+              target="_blank"
+              rel="noreferrer"
+              className="ml-auto text-xs text-primary underline"
+            >
+              Manage subscription
+            </a>
+          </div>
+          {portal?.features && portal.features.length > 0 && (
+            <div className="flex flex-col gap-1 border-t border-border pt-3">
+              <span className="text-xs uppercase tracking-wider text-muted-foreground">
+                Tool Gateway routing
+              </span>
+              {portal.features.map((f) => (
+                <div key={f.label} className="flex items-center justify-between text-sm">
+                  <span>{f.label}</span>
+                  <span className="text-muted-foreground">{f.state}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {!portal?.logged_in && (
+            <p className="text-xs text-muted-foreground">
+              Log in with <span className="font-mono">hermes portal</span>.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
 export default function SystemPage() {
   const { toast, showToast } = useToast();
-
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [memory, setMemory] = useState<MemoryStatus | null>(null);
@@ -1084,53 +1138,7 @@ export default function SystemPage() {
       </section>
 
       {/* ── Portal ────────────────────────────────────────────────── */}
-      {nousPortalEnabled ? (
-        <section className="flex flex-col gap-3">
-          <H2 variant="sm" className="flex items-center gap-2 text-muted-foreground">
-            <Globe className="h-4 w-4" /> LingGenAI Console
-          </H2>
-          <Card>
-            <CardContent className="flex flex-col gap-3 py-4">
-              <div className="flex items-center gap-3">
-                <Badge tone={portal?.logged_in ? "success" : "secondary"}>
-                  {portal?.logged_in ? "logged in" : "not logged in"}
-                </Badge>
-                {portal?.provider && (
-                  <span className="text-sm text-muted-foreground">
-                    inference provider: {portal.provider}
-                  </span>
-                )}
-                <a
-                  href={portal?.subscription_url || "https://portal.nousresearch.com/manage-subscription"}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="ml-auto text-xs text-primary underline"
-                >
-                  Manage subscription
-                </a>
-              </div>
-              {portal?.features && portal.features.length > 0 && (
-                <div className="flex flex-col gap-1 border-t border-border pt-3">
-                  <span className="text-xs uppercase tracking-wider text-muted-foreground">
-                    Tool Gateway routing
-                  </span>
-                  {portal.features.map((f) => (
-                    <div key={f.label} className="flex items-center justify-between text-sm">
-                      <span>{f.label}</span>
-                      <span className="text-muted-foreground">{f.state}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {!portal?.logged_in && (
-                <p className="text-xs text-muted-foreground">
-                  Log in with <span className="font-mono">hermes portal</span>.
-                </p>
-              )}
-            </CardContent>
-          </Card>
-        </section>
-      ) : null}
+      <PortalStatusSection portal={portal} />
 
       {/* ── Curator ───────────────────────────────────────────────── */}
       <section className="flex flex-col gap-3">

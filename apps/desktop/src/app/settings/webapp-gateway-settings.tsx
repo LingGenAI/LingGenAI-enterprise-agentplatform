@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { type ReactNode, useEffect, useState } from 'react'
 
+import { nousCloudMachinesEnabled } from '@/brand/product-features'
 import { Button } from '@/components/ui/button'
 import type { DesktopConnectionsRegistry } from '@/global'
 import { useI18n } from '@/i18n'
@@ -10,7 +11,6 @@ import { notifyError } from '@/store/notifications'
 import { usePortalShell } from '@/store/shell-variant'
 import { clearAllSidebarSnapshots } from '@/store/sidebar-snapshot'
 
-import { nousCloudMachinesEnabled } from '@/brand/product-features'
 import { CloudModePanel } from './cloud-mode-panel'
 import { ConnectionsRegistrySection } from './connections-registry'
 import { type GatewayMode, GatewayModeSection } from './gateway-mode-section'
