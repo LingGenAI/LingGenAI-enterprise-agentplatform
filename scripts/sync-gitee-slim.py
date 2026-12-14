@@ -76,11 +76,11 @@ def main() -> None:
     if args.dry_run:
         return
 
-    git("update-ref", SLIM_REF, commit)
     git("push", args.remote, f"{commit}:refs/heads/{args.branch}", timeout=1800)
     published = remote_head(args.remote, args.branch)
     if published != commit:
         raise SystemExit(f"error: {args.remote} {args.branch} is {published}, expected {commit}")
+    git("update-ref", SLIM_REF, commit)
     print(f"ok: {args.remote}/{args.branch} at {commit}")
 
 
