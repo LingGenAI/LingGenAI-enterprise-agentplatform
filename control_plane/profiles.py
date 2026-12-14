@@ -14,8 +14,8 @@ import uuid
 from pathlib import Path
 
 from hermes_cli.gateway_multiplex_served import notify_multiplexer_profiles_changed
+from hermes_cli.profile_provision import ProfileCreateRequest, provision_profile
 from hermes_cli.profiles import (
-    create_profile,
     get_profile_dir,
     normalize_profile_name,
     parked_marker_path,
@@ -35,14 +35,21 @@ class HermesProfileAdapter:
 
     @staticmethod
     def create(profile_id: str) -> Path:
-        """Create an empty, independently owned profile with no shell alias."""
+        """Create an empty, independently owned profile with no shell alias.
 
-        return create_profile(
-            profile_id,
-            no_alias=True,
-            no_skills=True,
-            seed_model=False,
+        Goes through the single provisioning entry point; credentials are never
+        mirrored from the launch profile into an enterprise user's island.
+        """
+
+        result = provision_profile(
+            ProfileCreateRequest(
+                name=profile_id,
+                alias=False,
+                no_skills=True,
+                mirror_credentials=False,
+            )
         )
+        return result.path
 
     @staticmethod
     def path(profile_id: str) -> Path:
