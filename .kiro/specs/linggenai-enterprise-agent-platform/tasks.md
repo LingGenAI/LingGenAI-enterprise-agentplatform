@@ -21,16 +21,23 @@
 - 新增 `scripts/sync-remotes.sh` 作为可重复的双远端同步与一致性校验流程。
 - 待办（Gitee 配额）：Gitee 提示仓库历史体积 1412.74MB 超过 1024MB 配额，GC 前仅剩 3 次推送机会；Gitee GC 无 API（POST 返回 405），需在 <https://gitee.com/zhoujiarongs/zhou-enterprise-agent/settings#git-gc> 网页手动执行仓库 GC。后续版本规划应考虑精简历史或 Git LFS 策略。
 
+### 开发验证记录（2026-12-13）
+
+- 品牌资源：`branding.assets` 从确认源图重新生成 75 个图标、MSIX 资源和登录资源；`--check` 通过，品牌工具单元测试 8 项通过。
+- 控制面：FastAPI 应用、SQLite 迁移、配置校验、`/health` 和 `python -m control_plane` 启动入口完成；隔离单元测试 10 项通过。
+- 桌面构建：使用固定 Node 26 / pnpm 12 重建依赖后，`pnpm --filter hermes run build` 通过，渲染层与 Electron 产物生成成功。
+- 测试环境：仓库级 `scripts/run_tests.sh` 仍因 KittenTTS 的 GitHub 下载超时无法建立测试环境；以上测试使用系统 Python 3.13 + 独立 pytest 配置执行，未修改依赖锁或关闭安全策略。
+
 ## 阶段 1：品牌白标
 
-- [ ] 1.1 从确认的品牌源图生成全套图标、启动图和登录资源。_Requirements: R1.1_
+- [x] 1.1 从确认的品牌源图生成全套图标、启动图和登录资源。_Requirements: R1.1_
 - [ ] 1.2 实现 brand.yaml、构建期替换脚本、保留词扫描和精确豁免清单。_Requirements: R1.3, R1.5, R1.7_
 - [ ] 1.3 移除 Nous 登录页和 Portal 入口，将 OAuth Client 配置化并替换回调页。_Requirements: R1.2, R1.4_
 - [ ] 1.4 关闭 Nous 更新和遥测端点，将更新源指向自有 Releases。_Requirements: R9.6_
 
 ## 阶段 2：控制面骨架与 IAM/RBAC
 
-- [ ] 2.1 创建 `control_plane` FastAPI 骨架、SQLite 迁移、配置和健康检查。_Requirements: R10.2, R10.4_
+- [x] 2.1 创建 `control_plane` FastAPI 骨架、SQLite 迁移、配置和健康检查。_Requirements: R10.2, R10.4_
 - [ ] 2.2 实现组织、团队、用户、角色、权限模型和内置角色。_Requirements: R3.1–R3.3_
 - [ ] 2.3 实现用户与 Profile 的创建、绑定、冻结和恢复，并添加隔离集成测试。_Requirements: R3.4, R3.5_
 - [ ] 2.4 实现 OIDC SSO、claim 映射、JIT 开通、本地兜底登录和 session 管理。_Requirements: R4.1–R4.5_

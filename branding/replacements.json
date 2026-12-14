@@ -1,0 +1,29 @@
+{
+  "replacements": [
+    {
+      "old": "Hermes Agent",
+      "new": "LingGenAI-enterprise-agent-platform",
+      "paths": [
+        "apps/desktop/src/i18n/**/*.ts",
+        "apps/desktop/src/components/**/*.tsx",
+        "apps/desktop/src/app/**/*.tsx",
+        "web/src/**/*.tsx"
+      ]
+    },
+    {
+      "old": "<title>Hermes</title>",
+      "new": "<title>LingGenAI-enterprise-agent-platform</title>",
+      "paths": ["apps/desktop/index.html"]
+    },
+    {
+      "old": "https://github.com/NousResearch/hermes-agent/releases",
+      "new": "https://github.com/zhoujiarong139/zhou-enterprise-agent/releases",
+      "paths": ["apps/desktop/src/**/*.ts", "apps/desktop/src/**/*.tsx"]
+    },
+    {
+      "old": "NousResearch/hermes-agent",
+      "new": "zhoujiarong139/zhou-enterprise-agent",
+      "paths": ["apps/desktop/src/lib/update-notes.ts"]
+    }
+  ]
+}

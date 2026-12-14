@@ -1,0 +1,37 @@
+{
+  "scan_paths": [
+    "apps/desktop/src",
+    "apps/desktop/public",
+    "apps/desktop/electron",
+    "apps/desktop/package.json",
+    "apps/desktop/index.html",
+    "apps/desktop/electron-builder.config.cjs",
+    "apps/desktop/product-identity.cjs",
+    "web/src",
+    "web/public"
+  ],
+  "scan_excludes": [
+    "**/*.test.*",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/fixtures/**",
+    "**/*.d.ts",
+    "apps/desktop/src/types/**",
+    "apps/desktop/src/plugins/**",
+    "web/public/fonts/**",
+    "web/public/ds-assets/**"
+  ],
+  "reserved_terms": [
+    "Hermes Agent",
+    "Nous Portal",
+    "Connect with Nous",
+    "nous-girl"
+  ],
+  "allowlist": [
+    {
+      "path": "apps/desktop/src/lib/github-pr-links.ts",
+      "term": "NousResearch/hermes-agent",
+      "reason": "Upstream pull-request links remain valid compatibility inputs."
+    }
+  ]
+}
