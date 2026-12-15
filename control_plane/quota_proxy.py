@@ -9,6 +9,7 @@ streaming responses are refused explicitly rather than half-supported.
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import uuid
 from collections.abc import AsyncIterator, Callable
@@ -32,6 +33,8 @@ from .usage import extract_usage, record_usage
 
 Transport = Callable[[str, dict, dict[str, str]], dict]
 _UPSTREAM_TIMEOUT_SECONDS = 60
+
+logger = logging.getLogger(__name__)
 
 
 def urllib_transport(url: str, payload: dict, headers: dict[str, str]) -> dict:
@@ -154,21 +157,38 @@ class QuotaProxy:
         return decision.degrade_model
 
     def _settle(self, request_id: str, outcome: tuple | None) -> None:
-        """Always release the slot; meter only completed upstream responses."""
+        """Always release the slot; meter completed responses when possible.
 
-        with self._database.connect() as conn, conn:
-            if outcome is not None:
-                user_id, org_id, model, credential_id, response = outcome
-                record_usage(
-                    conn,
-                    request_id=request_id,
-                    org_id=org_id,
-                    user_id=user_id,
-                    model=model,
-                    summary=extract_usage(response),
-                    credential_id=credential_id,
-                )
-            end_request(conn, request_id)
+        Metering is fail-open with a loud reconciliation trail (R10.6, R5.7):
+        a storage error never drops a finished upstream response, but the gap is
+        logged and discoverable via ``usage.reconcile_credentials``. Admission
+        control itself stays fail-closed — a broken gate never forwards.
+        """
+
+        try:
+            with self._database.connect() as conn, conn:
+                if outcome is not None:
+                    user_id, org_id, model, credential_id, response = outcome
+                    try:
+                        record_usage(
+                            conn,
+                            request_id=request_id,
+                            org_id=org_id,
+                            user_id=user_id,
+                            model=model,
+                            summary=extract_usage(response),
+                            credential_id=credential_id,
+                        )
+                    except sqlite3.Error:
+                        logger.exception(
+                            "metering failed for request %s (credential %s); "
+                            "usage gap must be reconciled with the provider",
+                            request_id,
+                            credential_id,
+                        )
+                end_request(conn, request_id)
+        except sqlite3.Error:
+            logger.exception("failed to release in-flight slot for request %s", request_id)
 
 
 def create_proxy_app(

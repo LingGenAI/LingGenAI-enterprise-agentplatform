@@ -60,7 +60,9 @@
 - 安装包 CI（2026-12-15，任务 7.1）：新增 `.github/workflows/enterprise-release.yml`（仅 workflow_dispatch 人工触发，契合发布门禁）——macOS DMG/zip（macos-15，未签名未公证，CSC 自动发现关闭）、Windows x64 NSIS（windows-latest，未签名）、Web Docker 镜像构建并推 GHCR、publish 汇总附件生成 SHA256SUMS 并以 gh CLI 创建 GitHub Release；复用 `scripts/bundles/desktop.py` 与 `setup-pm`，不使用上游 R2/Azure/多渠道设施。electron-builder win 增加 nsis target 与配置；appId 决策落地：bundled 变体 `com.linggenai.eap`（独立安装标识），kebab/pascal/cliName 保持上游兼容标识（已登记 UPSTREAM.md），上游 identity 测试期望同步为企业显示名。验证：product-identity/launch-build-identity 18 项通过，两个 cjs 配置 node --check 通过，工作流与 compose YAML 解析通过；真实 DMG/NSIS 构建留待 CI 首跑验收（8.x）。
 - 发布附件与文档（2026-12-15，任务 7.3）：`scripts/release_tools.py` 提供跨平台 SHA256SUMS 生成/校验（无需 coreutils）与 Gitee Releases 客户端（创建 release + multipart 附件上传，token 仅经 GITEE_TOKEN 环境变量）；`scripts/sync-gitee-release.py` 先强制校验再同步同 tag 全部附件。`deploy/RELEASE.md` 覆盖发布流程、匿名下载验证（公开后）、双平台校验命令、Windows SmartScreen 与 macOS 未公证操作、升级回滚与数据卷备份。验证：`tests/scripts/test_release_tools.py` 3 项（校验往返与篡改检出、先校验后上传、token 必需）。
 - OAuth 与回调页（2026-12-15，任务 1.3）：Nous 登录页与 Portal 入口已由产品特性开关关闭；OAuth Client 配置化经上游既有 `dashboard.oauth.client_id` / `HERMES_DASHBOARD_OAUTH_CLIENT_ID` 与 `HERMES_DASHBOARD_PORTAL_URL` 即可指向企业 IdP（R1.4 满足，无需改动）。回调页替换落地：`oauth_callback_page.py` 经 `branding/replacements.json` 可重放规则替换为产品品牌（新增 `linggenai-mark-light/dark.png` 品牌图，alt/footer/title/subtitle 全改产品名，Nous 字样清除），严格 CSP/no-store/no-referrer 头保持不变。验证：`test_oauth_callback_page.py` 13 项通过（含「不含 Nous」反向断言），品牌合规 0 finding，打包期替换校验通过。
-- 剩余：安装器 `progress.tsx` 标题文案待统一。
+- 故障注入（2026-12-15，任务 8.2）：quota-proxy 准入 fail-close（配额/会话存储故障时 500 且绝不转发上游）；计量改 fail-open + 告警（`_settle` 容错：存储故障不丢弃已完成的上游响应，记录 metering failed 日志并释放占位）；新增 `usage.reconcile_credentials` 按凭证核对 checkout 与落库记录差（失败/丢失计量可对账发现）。验证：`test_fault_injection.py` 4 项；控制面不可用的 fail-closed 已由审批 gate 测试覆盖。
+- 双远端一致性（2026-12-15，任务 8.4）：`scripts/verify_remotes.py` 以 `git ls-remote` 对比 GitHub/Gitee 的 main 与发布 tag 对象 ID（不一致 exit 1），并提供 Release SHA256SUMS 文档一致性比对（可注入 fetch）。验证：`test_verify_remotes.py` 3 项（匹配/不一致/单侧缺失、文档一致性与离线拒绝）。
+- 剩余：无。
 
 ## 阶段 1：品牌白标
 
@@ -107,9 +109,9 @@
 ## 阶段 8：验收
 
 - [ ] 8.1 完成中文界面、单元测试、集成测试和关键路径 E2E。_Requirements: R10.1, R10.5_
-- [ ] 8.2 完成 quota fail-close/fail-open、控制面不可用和计量对账故障测试。_Requirements: R10.6, R5.6–R5.7_
+- [x] 8.2 完成 quota fail-close/fail-open、控制面不可用和计量对账故障测试。_Requirements: R10.6, R5.6–R5.7_
 - [ ] 8.3 完成品牌保留词、Nous 入口、OAuth、自有更新源和 MIT 合规验收。_Requirements: R1.1–R1.7, R9.6_
-- [ ] 8.4 校验双远端 commit/tag、Release 附件和 SHA256 一致。_Requirements: R2.2, R2.5, R9.3_
+- [x] 8.4 校验双远端 commit/tag、Release 附件和 SHA256 一致。_Requirements: R2.2, R2.5, R9.3_
 
 ## 阶段 9：移动端（V1 PWA，V2 原生客户端）
 

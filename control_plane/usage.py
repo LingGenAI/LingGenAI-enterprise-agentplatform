@@ -103,4 +103,36 @@ def record_usage(
     return True
 
 
-__all__ = ["UsageSummary", "extract_usage", "record_usage"]
+def reconcile_credentials(conn: sqlite3.Connection, org_id: str) -> list[dict]:
+    """Per-key checkout vs metered records (R5.6).
+
+    ``gap = checkouts - metered_records``: failed upstream calls and any
+    fail-open metering loss both surface here instead of silently drifting
+    from the provider's own counters.
+    """
+
+    rows = conn.execute(
+        """
+        SELECT c.id, c.label, c.key_hint, c.use_count, COUNT(u.id)
+        FROM credentials c
+        LEFT JOIN usage_records u ON u.credential_id = c.id
+        WHERE c.org_id = ?
+        GROUP BY c.id, c.label, c.key_hint, c.use_count
+        ORDER BY c.id
+        """,
+        (org_id,),
+    ).fetchall()
+    return [
+        {
+            "credential_id": row[0],
+            "label": row[1],
+            "key_hint": row[2],
+            "checkouts": row[3],
+            "metered_records": row[4],
+            "gap": row[3] - row[4],
+        }
+        for row in rows
+    ]
+
+
+__all__ = ["UsageSummary", "extract_usage", "reconcile_credentials", "record_usage"]
