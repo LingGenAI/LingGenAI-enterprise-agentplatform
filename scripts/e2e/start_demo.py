@@ -70,7 +70,7 @@ def start() -> None:
         stderr=subprocess.STDOUT,
         start_new_session=True,
     )
-    (STATE / "pids").write_text(f"{control.pid}\n{web.pid}\n")
+    (STATE / "pids").write_text(f"{control.pid}\n{web.pid}\n", encoding="utf-8")
     print(f"control_plane={control.pid} console={web.pid}")
     time.sleep(4)
 
