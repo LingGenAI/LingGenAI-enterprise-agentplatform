@@ -37,8 +37,8 @@ export function InstallPrompt() {
       type="button"
       data-testid="pwa-install"
       onClick={() => {
-        deferred.prompt();
-        deferred.userChoice.finally(() => setDeferred(null));
+        void deferred.prompt();
+        void deferred.userChoice.finally(() => setDeferred(null));
       }}
       style={{
         position: "fixed",
