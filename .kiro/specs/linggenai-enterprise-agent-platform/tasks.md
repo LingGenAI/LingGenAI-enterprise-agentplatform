@@ -54,6 +54,7 @@
 - 用户台（2026-12-15，任务 5.1）：复用 Hermes Web（D5），低侵入集成——`web/src/lib/control-plane.ts` 控制面客户端（地址取 `VITE_CONTROL_PLANE_URL` 或 localStorage，token 独立存取，401/网络错误分类）；`EnterpriseLoginPage`（LingGenAI 品牌 + 组织/用户名/密码本地登录 + OIDC SSO 跳转）；`UsagePage`（今日/本月卡片、生效配额策略表含当前值/上限、用量明细、估算用量提示、CSV 导出、登出）；`EnterpriseGate` 在入口层做登录门控（仅配置控制面时启用，未配置保持原生 dashboard），App.tsx 仅以表条目新增 `/usage` 路由与导航（不增 CC）；后端新增 `GET /quota/me` 返回个人适用策略与实时计数。界面默认中文，文案集中 `user-console-text.ts` 预留 i18n。验证：`control-plane.test.ts` 6 项 + `user-console.test.tsx` 8 项（jsdom，项目 createRoot/act 风格）共 14 项通过，控制面 12 文件 58 项通过，web typecheck 与生产构建通过（含两个新页面 chunk）。浏览器自动化本机不可用（无 Playwright MCP，browser-harness daemon 超时），未做浏览器端验证；手动验证：启动控制面后 `VITE_CONTROL_PLANE_URL=http://127.0.0.1:8000 pnpm --dir web run dev`，经 Hermes dashboard launch link 进入 `/login` 与 `/usage`。
 - 管理台（2026-12-15，任务 5.2）：新增 `apps/console`（React 19 + Vite 8 + TS 6 + react-router，workspace 包 `@linggenai/console`，全中文界面）——登录、组织、用户与团队、角色权限、配额策略、用量与账单报表、审计日志、审批中心、凭证池页面，License 导航位明确标注阶段 6 交付（不伪造数据）；`lib/permissions.ts` 为与后端 `rbac.py` 权限目录一致的前端模型（导航过滤 + 路由级 403）。后端补 `directory_api.py`：组织 CRUD/启停（platform_admin）、用户开通（ProfileLifecycle 建独立 Profile）/冻结恢复/角色分配、自定义角色、配额策略读写，全部带权限与组织边界校验并写审计；控制面加 CORS 中间件（Bearer 无 Cookie）。验证：`test_directory_api.py` 3 项（platform_admin 限定、开通/冻结/跨组织 404、角色与配额管理）+ console 8 项（client/权限模型），控制面 13 文件 61 项通过，console 与 web typecheck/构建通过。**Playwright 浏览器验证通过**（仓库内置 playwright 1.65 + 系统 Chrome）：登录 → 创建组织 Gamma → 8 个管理页渲染，无控制台错误（仅 favicon 404），截图在 scratch/qa-console-*.png。
 - 前后端权限校验（2026-12-15，任务 5.3）：后端 `test_permission_matrix.py` 5 项 × 12 个管理端点矩阵（普通用户全 403、auditor 仅审计可达、自定义角色精确授权、org_admin 不可触 platform_admin 专属、未认证 401）。前端 `App.test.tsx` 3 项（普通用户无导航 + /users 403 页、org_admin 无 License 入口、auditor 越页拒绝）。**修复测试暴露的真实缺陷**：路由原先只注册有权限项，无权限用户直达 URL 会落入重定向循环；改为全量注册 + `canVisit` 渲染 403 页，导航仍按权限隐藏。Playwright 无权限端到端：无角色账号 alice 登录后导航为空、直达 /users 显示「无访问权限」、其 token 直调后端 /users 返回 403，零控制台错误。验证：console 11 项通过，控制面 14 文件 66 项通过，typecheck 通过。
+- License 厂商签发（2026-12-15，任务 6.1）：`tools/license_issuer/`（厂商侧，台账与私钥不进客户交付物）——`document.py` 以 canonical JSON（sort_keys + 紧凑分隔符）+ Ed25519 签名，序列号 `LG-YYYYMMDD-8hex` 唯一；`ledger.py` SQLite 台账（serial_no 主键防重复登记）+ 按客户统计签发数量与席位 + CSV 导出；`cli.py` 子命令 `init`/`issue`/`verify`/`stats`/`export`（私钥文件 0600，离线验签仅需公钥）。验证：`test_license_issuer.py` 4 项（签发→离线验签、篡改 seats 验签失败、序列号唯一与客户聚合/CSV、参数校验与有效期窗口），ruff 与健康检查通过。
 - 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7。
 
 ## 阶段 1：品牌白标
@@ -89,7 +90,7 @@
 
 ## 阶段 6：License 商业化
 
-- [ ] 6.1 实现厂商侧 Ed25519 签发 CLI、唯一序列号、SQLite 台账、按客户统计和 CSV 导出。_Requirements: R8.1, R8.5, R8.6_
+- [x] 6.1 实现厂商侧 Ed25519 签发 CLI、唯一序列号、SQLite 台账、按客户统计和 CSV 导出。_Requirements: R8.1, R8.5, R8.6_
 - [ ] 6.2 实现产品侧本地校验、试用、宽限期、席位门控和离线吊销限制说明。_Requirements: R8.2–R8.4, R8.7_
 
 ## 阶段 7：打包与发布
