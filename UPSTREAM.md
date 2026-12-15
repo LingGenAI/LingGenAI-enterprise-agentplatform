@@ -51,7 +51,14 @@ not be pushed to NousResearch/hermes-agent.
 - `apps/desktop/electron-builder.config.cjs`: the Windows target list gains
   `nsis` plus an `nsis` block (per-user, optional install directory) so the
   enterprise channel ships an NSIS installer without a code-signing cert;
-  upstream MSIX/Store packaging is untouched.
+  upstream MSIX/Store packaging is untouched. The DMG `contents[0]` now carries
+  an explicit `.app` path.
+- `apps/desktop/scripts/run-electron-builder.mjs` and
+  `apps/desktop/scripts/prepare-packaging-tools.mjs`: `nsis` added to the
+  admitted/supported format lists.
+- `scripts/bundles/desktop.py`: the win32 target currently ships `zip` instead
+  of `msix` while the NSIS makensis `unterminated string` failure is being
+  root-caused (unsigned MSIX is not installable anyway).
 - `.github/workflows/enterprise-release.yml`: product-owned release pipeline
   (manual dispatch only) — macOS DMG/zip, Windows x64 NSIS, Web Docker image to
   GHCR, SHA256SUMS and a GitHub Release via `gh`. Reuses

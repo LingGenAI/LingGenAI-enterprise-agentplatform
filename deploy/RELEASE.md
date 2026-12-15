@@ -7,7 +7,7 @@
 
 1. 在 GitHub Actions 手动触发 **Enterprise Release** 工作流，输入标签 `vX.Y.Z`：
    - macOS DMG/zip（arm64，未签名未公证）
-   - Windows x64 NSIS 安装包（未签名）
+   - Windows x64 **zip**（免签名、解压即用；NSIS 安装器待修，见下节）
    - Web Docker 镜像（GHCR，`ghcr.io/<owner>/<repo>:<tag>` 与 `:latest`）
    - publish 作业汇总附件、生成 `SHA256SUMS` 并创建 GitHub Release。
 2. 校验附件清单后，将同一目录同步到 Gitee Releases（保持双远端一致）：
@@ -38,7 +38,11 @@ Get-FileHash -Algorithm SHA256 .\LingGenAI-enterprise-agent-platform-*-win-x64-s
 
 ## Windows SmartScreen 指引（未购买代码签名证书）
 
-首次运行 NSIS 安装包时 SmartScreen 可能提示「Windows 已保护你的电脑」：
+V1 Windows 以 **zip** 分发：下载解压后运行其中的可执行文件即可，无需安装向导。
+
+NSIS 安装器（`--win nsis`）当前在 makensis 阶段报 `unterminated string parsing line at
+<command line>:44`（命令行定义字符串解析失败），根因需在 Windows 环境逐参数定位；
+修复后 NSIS 安装包会恢复提供。届时若出现 SmartScreen「Windows 已保护你的电脑」：
 
 1. 先按上节核对安装包的 SHA256 与 Release 附件一致。
 2. 点击「更多信息」→「仍要运行」。

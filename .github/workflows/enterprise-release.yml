@@ -98,17 +98,14 @@ jobs:
           fetch-depth: 0
       - name: Set up the locked build toolchain
         uses: ./.github/actions/setup-pm
-      - name: Build the branded NSIS installer (unsigned; SmartScreen note in release docs)
-        env:
-          RELEASE_CLAIM_TAG: ${{ needs.prepare.outputs.claim_tag }}
-          RELEASE_CLAIM_OBJECT: ${{ needs.prepare.outputs.claim_object }}
+      - name: Build the branded Windows zip (unsigned; SmartScreen note in release docs)
         run: |
-          python3 -m scripts.bundles.desktop --variant bundled --tag "${{ inputs.tag }}" -- --win nsis --x64 --publish never
+          python3 -m scripts.bundles.desktop --variant bundled --tag "${{ inputs.tag }}" -- --win zip --x64 --publish never
       - name: Collect Windows artifacts
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/release"
-          find apps/desktop -maxdepth 3 -name '*setup.exe' -exec cp {} "$RUNNER_TEMP/release/" \;
+          find apps/desktop -maxdepth 3 \( -name '*.zip' -o -name '*setup.exe' \) -exec cp {} "$RUNNER_TEMP/release/" \;
           ls -la "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
@@ -157,4 +154,4 @@ jobs:
         run: |
           gh release create "${{ inputs.tag }}" dist/* \
             --title "LingGenAI-enterprise-agent-platform ${{ inputs.tag }}" \
-            --notes "品牌桌面安装包（macOS DMG / Windows x64 NSIS）与 Web Docker 镜像。SHA256SUMS 用于完整性校验。Windows 未签名：首次运行会出现 SmartScreen 提示，请核对 SHA256 后选择『仍要运行』。macOS 未公证：右键打开或按发布文档操作。升级与回滚见 deploy/README.md 与 deploy/RELEASE.md。"
+            --notes "品牌桌面安装包（macOS DMG/zip、Windows x64 zip）与 Web Docker 镜像。SHA256SUMS 用于完整性校验。Windows 以 zip 分发（免签名、解压即用）；NSIS 安装器在 makensis 阶段报 unterminated string，根因待修（见 deploy/RELEASE.md）。macOS 未公证：右键打开或按发布文档操作。升级与回滚见 deploy/README.md 与 deploy/RELEASE.md。"
