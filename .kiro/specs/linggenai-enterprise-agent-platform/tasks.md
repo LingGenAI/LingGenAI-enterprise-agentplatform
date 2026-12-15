@@ -64,6 +64,7 @@
 - 双远端一致性（2026-12-15，任务 8.4）：`scripts/verify_remotes.py` 以 `git ls-remote` 对比 GitHub/Gitee 的 main 与发布 tag 对象 ID（不一致 exit 1），并提供 Release SHA256SUMS 文档一致性比对（可注入 fetch）。验证：`test_verify_remotes.py` 3 项（匹配/不一致/单侧缺失、文档一致性与离线拒绝）。
 - 关键路径 E2E（2026-12-15，任务 8.1）：仓库化 `scripts/e2e/`（start_demo/seed_demo/stop_demo/acceptance.mjs），真实控制面 + 管理台 + 厂商签发工具闭环：登录 → 开通用户（独立 Profile）→ 配额策略 → 审批流定义 → 凭证 202 → 批准 → 执行 → 入库 → License 激活 → 审计哈希链完整 → 报表渲染，**9 步全过、零控制台错误**。E2E 暴露并修复两个真实缺陷：platform_admin 无法审批 org_admin 流（超管兜底放行 + 回归测试）、演示环境缺 `EAP_CREDENTIAL_ENCRYPTION_KEY`（启动器补齐并隔离 HERMES_HOME、禁 lazy installs）。`.e2e/` 已入 gitignore。
 - 合规验收（2026-12-15，任务 8.3）：`deploy/ACCEPTANCE.md` 记录实际证据——品牌扫描 0 finding、Nous 商业面开关关闭、OAuth 配置化与回调页品牌、更新源指向产品仓库且 `_PUBLIC_BASE=None`、MIT/NOTICE/UPSTREAM 归属在位、测试与 E2E 证据汇总。
+- PWA 基线（2026-12-15，任务 9.1）：`web/public/manifest.webmanifest`（产品名、zh-CN、standalone、192/512 图标含 maskable）+ `sw.js`（静态 cache-first、导航网络优先离线回退、`/api/` 与跨域请求不缓存鉴权数据）+ `InstallPrompt`（beforeinstallprompt → 安装到主屏幕，appinstalled 隐藏，不支持 PWA 的浏览器不显示入口）；index.html 默认中文与产品 title + PWA meta；main.tsx 生产注册 SW 并挂载 InstallPrompt。企业登录与 Profile 会话复用既有 EnterpriseGate/ProfileProvider，工具审批与通知沿用 dashboard 现有面。验证：InstallPrompt 2 项 + manifest 2 项通过，sw.js 语法校验通过，web typecheck 与生产构建通过。
 - 剩余：无。
 
 ## 阶段 1：品牌白标
@@ -119,7 +120,7 @@
 
 > V1 任务不阻塞基础版发布；V2 在基础版交付后启动，先完成技术路线决策再开发。
 
-- [ ] 9.1 实现移动端 PWA：Manifest、iOS 主屏幕全屏、安全区适配、移动端会话与审批交互。_Requirements: R11.1, R11.2_
+- [x] 9.1 实现移动端 PWA：Manifest、iOS 主屏幕全屏、安全区适配、移动端会话与审批交互。_Requirements: R11.1, R11.2_
 - [ ] 9.2 接入企业微信、钉钉、飞书等 IM 渠道，完成账号与 Profile 绑定和移动审批。_Requirements: R11.1, R7.1_
 - [ ] 9.3 完成 V2 技术路线决策：评估开源客户端改造与自研 iOS/Android 客户端的成本、许可与分发方式，输出决策记录。_Requirements: R11.3_
 - [ ] 9.4 实现自有客户端配对与 Device Access：复用 `hermes-mobile-app-connector` 配对接口和 `mobile_device` 工具集，覆盖 iOS 六类能力与逐设备授权撤销。_Requirements: R11.3, R11.6_
