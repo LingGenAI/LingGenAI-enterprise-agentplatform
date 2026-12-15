@@ -72,11 +72,9 @@ jobs:
         env:
           RELEASE_CLAIM_TAG: ${{ needs.prepare.outputs.claim_tag }}
           RELEASE_CLAIM_OBJECT: ${{ needs.prepare.outputs.claim_object }}
-          # 未采购 Apple 证书：关闭自动签名发现与公证（V1 发布说明记录边界）。
+          # 未采购 Apple 证书：关闭自动签名发现；CSC_LINK/APPLE_* 一律不设
+          # （空字符串会被 electron-builder 当成证书路径而报 not a file）。
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-          CSC_LINK: ''
-          APPLE_ID: ''
-          APPLE_APP_SPECIFIC_PASSWORD: ''
         run: |
           python3 -m scripts.bundles.desktop --variant bundled --tag "${{ inputs.tag }}" -- --mac dmg zip --publish never
       - name: Collect macOS artifacts
