@@ -39,8 +39,6 @@ export default function UsagePage() {
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
     try {
       const [quotaData, usageData] = await Promise.all([fetchMyQuota(), fetchMyUsage()]);
       setQuota(quotaData);
@@ -48,7 +46,7 @@ export default function UsagePage() {
     } catch (exc) {
       if (exc instanceof Error && "status" in exc && exc.status === 401) {
         clearControlPlaneSession();
-        navigate("/login", { replace: true });
+        void navigate("/login", { replace: true });
         return;
       }
       setError(exc instanceof Error ? exc.message : T.loadFailed);
@@ -57,18 +55,26 @@ export default function UsagePage() {
     }
   }, [navigate]);
 
+  const reload = useCallback(() => {
+    // Spinner/error resets live in the event handler, not synchronously in an effect.
+    setLoading(true);
+    setError("");
+    void load();
+  }, [load]);
+
   useEffect(() => {
     if (!controlPlaneToken()) {
-      navigate("/login", { replace: true });
+      void navigate("/login", { replace: true });
       return;
     }
-    void load();
+    // Schedule outside the synchronous effect path (oxlint set-state-in-effect).
+    void Promise.resolve().then(load);
   }, [load, navigate]);
 
   const signOut = useCallback(async () => {
     await logout().catch(() => undefined);
     clearControlPlaneSession();
-    navigate("/login", { replace: true });
+    void navigate("/login", { replace: true });
   }, [navigate]);
 
   if (!isControlPlaneConfigured()) {
@@ -93,7 +99,7 @@ export default function UsagePage() {
       {error && (
         <div role="alert" className="flex items-center gap-3 text-sm text-destructive">
           {error}
-          <Button ghost onClick={() => void load()}>{T.retry}</Button>
+          <Button ghost onClick={reload}>{T.retry}</Button>
         </div>
       )}
 

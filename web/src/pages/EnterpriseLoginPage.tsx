@@ -27,7 +27,7 @@ export default function EnterpriseLoginPage() {
       try {
         const session = await localLogin(org.trim(), username.trim(), password);
         setControlPlaneSession(session.token);
-        navigate("/usage", { replace: true });
+        void navigate("/usage", { replace: true });
       } catch (exc) {
         setError(exc instanceof Error ? exc.message : T.loadFailed);
       } finally {
