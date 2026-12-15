@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LingGenAI 移动端 V2 界面走查稿（未发布）</title>
+<style>
+  body { margin:0; background:#0f141c; color:#e6ecf4; font-family:"PingFang SC",system-ui,sans-serif; padding:32px; }
+  h1 { font-size:22px; } .note { color:#93a4bb; max-width:960px; }
+  .screens { display:flex; gap:24px; flex-wrap:wrap; margin-top:24px; }
+  .phone { width:280px; background:#0a1628; border:1px solid #24344a; border-radius:28px; padding:18px 14px; }
+  .phone h2 { font-size:15px; margin:4px 0 14px; color:#fff; }
+  .card { background:#101f33; border:1px solid #22314a; border-radius:12px; padding:12px; margin-bottom:10px; font-size:12px; }
+  .muted { color:#8fa3bd; font-size:11px; }
+  .btn { display:block; text-align:center; background:#3b82f6; color:#fff; border-radius:8px; padding:8px; font-size:12px; margin-top:8px; }
+  .btn.ghost { background:transparent; border:1px solid #3b82f6; }
+  .row { display:flex; justify-content:space-between; margin-top:4px; }
+  .tag { font-size:10px; background:#1c2f47; border-radius:6px; padding:1px 6px; color:#9fc0e8; }
+</style>
+</head>
+<body>
+  <h1>LingGenAI 移动端 V2 · 界面走查稿</h1>
+  <p class="note">状态：V2 规划示意，<strong>未发布、非可运行应用</strong>。V1 移动端仅交付 PWA 基线与 IM 渠道入口。</p>
+  <div class="screens">
+    <div class="phone">
+      <h2>1 · 企业登录</h2>
+      <div class="card">组织<br><span class="muted">Acme</span></div>
+      <div class="card">用户名 / 密码<br><span class="muted">企业账号或 SSO</span></div>
+      <div class="btn">登 录</div>
+      <div class="btn ghost">使用企业 SSO</div>
+    </div>
+    <div class="phone">
+      <h2>2 · 会话与审批</h2>
+      <div class="card">Profile 会话（个人岛）<br><span class="muted">复用 Hermes 会话，不另建聊天面</span></div>
+      <div class="card">高危命令审批<br><span class="tag">tool.high_risk</span>
+        <div class="row"><span class="muted">批准后才执行</span><span class="tag">once</span></div>
+      </div>
+      <div class="btn ghost">查看审批详情</div>
+    </div>
+    <div class="phone">
+      <h2>3 · 用量与配额</h2>
+      <div class="card"><div class="row"><span>今日 Token</span><strong>4,500</strong></div>
+        <div class="row"><span>本月请求</span><strong>40</strong></div></div>
+      <div class="card">配额策略<br><span class="muted">每日 1,000 Token · 当前 120</span></div>
+      <div class="btn ghost">导出 CSV</div>
+    </div>
+    <div class="phone">
+      <h2>4 · 设置与设备</h2>
+      <div class="card">Device Access 配对<br><span class="muted">HTTP 配对 → 推送唤醒 → 任务取回</span></div>
+      <div class="card">离线说明<br><span class="muted">不承诺后台常驻执行</span></div>
+      <div class="btn ghost">管理已配对设备</div>
+    </div>
+  </div>
+</body>
+</html>

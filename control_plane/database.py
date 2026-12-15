@@ -339,6 +339,48 @@ MIGRATIONS = (
             """,
         ),
     ),
+    Migration(
+        version=11,
+        name="device_access_pairing",
+        statements=(
+            """
+            CREATE TABLE devices (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                platform TEXT NOT NULL,
+                token_hash TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                paired_at TEXT NOT NULL,
+                last_seen_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            """
+            CREATE TABLE device_pairing_codes (
+                user_id TEXT NOT NULL,
+                code_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            """
+            CREATE TABLE device_tasks (
+                id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                ref_id TEXT,
+                summary TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                delivered_at TEXT
+            )
+            """,
+            "CREATE INDEX idx_devices_user ON devices (user_id)",
+            "CREATE INDEX idx_device_tasks_pending ON device_tasks (device_id, status)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

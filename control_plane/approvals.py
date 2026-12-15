@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from .audit import record_event
+from .push_relay import deliver_task_cards
 from .rbac import user_role_names
 
 _STATUS = ("pending", "approved", "rejected", "cancelled", "expired", "completed")
@@ -170,6 +171,14 @@ def decide(
         actor_id=approver_id,
         org_id=request.org_id,
         target=request_id,
+    )
+    # 通知申请人（R6.4/R11.5）：任务卡片入库，推送唤醒由部署方 sender 扩展。
+    deliver_task_cards(
+        conn,
+        user_id=request.requester_id,
+        kind="approval.result",
+        ref_id=request_id,
+        summary=f"审批{status}",
     )
     return status
 

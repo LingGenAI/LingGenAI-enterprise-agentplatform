@@ -19,6 +19,7 @@ from .bootstrap import ensure_initial_admin
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .database import Database
 from .directory_api import register_directory_routes
+from .device_api import register_device_routes
 from .http_common import authenticated_user as _authenticated_user
 from .http_common import bearer_token as _bearer_token
 from .license import LicenseError, LicenseService
@@ -120,6 +121,7 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
 
     register_admin_routes(application, database, settings)
     register_directory_routes(application, database, settings)
+    register_device_routes(application, database)
 
     @application.get("/health", response_model=None)
     def health() -> JSONResponse:
