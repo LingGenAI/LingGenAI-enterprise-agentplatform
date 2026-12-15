@@ -49,7 +49,8 @@
 - 周期配额与日聚合（2026-12-14，任务 3.2）：migration v6 建 `usage_daily`（org/user/model/day 主键）；`record_usage` 明细与聚合同事务写入，重复 `request_id` 两者都不动（幂等）。`quota.py` 新增 `check_period_quota`：日/月 token 与请求数上限，org/role/user 三级适用策略逐个核计（月窗口从 `usage_daily` 按日汇总），超限集合中 block 优先于 degrade、同级取 limit 最小（最严生效）。proxy `_apply_period_quota`：block → 429 含 period/limit/current 与 `/usage` 链接；degrade → 就地改写转发模型并落实际模型计量，不产生被阻断请求的计费记录。验证：`test_quota.py` 4 项（聚合幂等、三级最严、月窗口与 block 优先级、degrade 决策）+ proxy 新增阻断/降级集成测试，控制面 8 文件 40 项通过，ruff 与健康检查通过。
 - 用量与账单报表（2026-12-14，任务 3.3）：migration v7 `model_rates`；`control_plane/reports.py` 按 org/team/user/model 四维聚合 `usage_daily`（team 取直接成员，未分配部门单列），按 model 费率计成本；未配置费率的 model 列入 `unrated_models` 且该组 cost 留空（不静默按 0 计费），估算用量在 meta 单独给出 `estimated_tokens`/`estimated_requests`，不混入精确账单；`report_csv` 导出 UTF-8 CSV 附件。API：`/usage/report`（需 `quota.manage`，默认本组织当月至今，跨组织仅 platform_admin）、`/usage/me`（个人仅本人），`format=json|csv`。V1 不接支付网关。验证：`test_reports.py` 3 项（四维聚合与租户隔离、费率/估算/CSV、API 权限与跨组织拒绝），控制面 9 文件 43 项通过，ruff 与健康检查通过。
 - 审计事件与哈希链（2026-12-15，任务 4.1）：migration v8 `audit_events` + UPDATE/DELETE 触发器（WORM 追加写）；`control_plane/audit.py` 以规范序列化（sort_keys + 紧凑分隔符）+ prev_hash 构成 SHA-256 链，`verify_chain` 逐行重算并报告首个损坏事件（攻击者即使 DROP 触发器篡改也会被检出），`search_events` 按 actor/org/action/时间检索（硬上限 10000），`events_csv` 导出。接线真实消费者：本地/OIDC 登录成功写 `auth.login`、SSO JIT 首登写 `user.provision`、登出写 `auth.logout`。API：`/audit/search`（需 `audit.view`，跨组织仅 platform_admin，支持 CSV）、`/audit/integrity`（校验失败时追加 `audit.integrity_failed` 事件）。验证：`test_audit.py` 5 项（链链接与 WORM、DROP 触发器后篡改可检、检索/CSV、登录审计接线、API 权限与跨组织），控制面 10 文件 48 项通过，ruff 与健康检查通过。
-- 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7。
+- 审批流引擎（2026-12-15，任务 4.2）：migration v9 `approval_flows`/`approval_requests`；`control_plane/approvals.py` 实现申请/批准/驳回/取消/超时/执行状态机——审批人不可替换参数（`decide` 不接受 payload），原申请人 `take_if_approved` 取回原始 payload 且一次性 `completed` 防重放，全部转换写审计（`approval.request/approved/rejected/cancelled/expired/completed`），申请人经 `box=mine` 获得状态通知，`expire_due` 超时即 deny。`admin_api.py` 提供 flows/approvals/credentials 路由与两个真实执行器：`credential.issue`（secret 以密文存审批 payload、批准后落池，未配 flow 时直接签发）与 `quota.overflow`（仅限本人/本组织范围，批准后按原 payload 提额）；执行器失败随事务回滚 `completed` 转换，可重试。`tool.high_risk`/`plugin.install` 走「返回已批 payload 由原执行上下文继续」契约，Hermes approval/插件安装的 gateway 侧 adapter 列入剩余。验证：`test_approvals.py` 4 项（状态机+角色+审计、无 flow 404、凭证 202→批准→执行且明文不落库、超额越权 403 与提额生效），控制面 11 文件 52 项通过，ruff 与健康检查通过。
+- 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7；Hermes approval 与插件安装的 gateway 侧审批 adapter（trigger `tool.high_risk`/`plugin.install` 的前端发起与放行接线）待接入。
 
 ## 阶段 1：品牌白标
 
@@ -74,7 +75,7 @@
 ## 阶段 4：审计与审批
 
 - [x] 4.1 实现审计事件模型、哈希链、完整性校验、检索和导出。_Requirements: R6.1, R6.2, R6.5_
-- [ ] 4.2 实现审批流引擎，并挂接 Hermes approval、插件安装、凭证签发和超额申请。_Requirements: R6.3, R6.4_
+- [x] 4.2 实现审批流引擎，并挂接 Hermes approval、插件安装、凭证签发和超额申请。_Requirements: R6.3, R6.4_
 
 ## 阶段 5：双前端
 

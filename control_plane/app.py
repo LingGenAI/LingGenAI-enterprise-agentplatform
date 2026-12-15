@@ -10,10 +10,13 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
+from .admin_api import register_admin_routes
 from .auth import AuthError, AuthService
 from .audit import events_csv, record_event, search_events, verify_chain
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .database import Database
+from .http_common import authenticated_user as _authenticated_user
+from .http_common import bearer_token as _bearer_token
 from .rbac import has_permission, user_role_names
 from .reports import report_csv, usage_report
 from .sessions import refresh_session, revoke_session, verify_session
@@ -50,24 +53,8 @@ def _session_payload(issued) -> dict[str, str]:
     }
 
 
-def _bearer_token(authorization: str | None) -> str:
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="missing bearer token")
-    token = authorization.removeprefix("Bearer ").strip()
-    if not token:
-        raise HTTPException(status_code=401, detail="missing bearer token")
-    return token
-
-
 def _as_http_error(exc: AuthError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=str(exc))
-
-
-def _authenticated_user(conn, authorization: str | None) -> tuple:
-    row = verify_session(conn, _bearer_token(authorization))
-    if row is None:
-        raise HTTPException(status_code=401, detail="unknown or expired session")
-    return row
 
 
 def _report_response(report, fmt: str):
@@ -107,6 +94,8 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
     application.state.control_plane_config = settings
     application.state.database = database
     application.state.auth = auth
+
+    register_admin_routes(application, database, settings)
 
     @application.get("/health", response_model=None)
     def health() -> JSONResponse:

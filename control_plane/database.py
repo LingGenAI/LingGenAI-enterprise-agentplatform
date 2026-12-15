@@ -277,6 +277,42 @@ MIGRATIONS = (
             """,
         ),
     ),
+    Migration(
+        version=9,
+        name="approval_workflows",
+        statements=(
+            """
+            CREATE TABLE approval_flows (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                trigger TEXT NOT NULL,
+                approver_role TEXT NOT NULL,
+                timeout_seconds INTEGER NOT NULL DEFAULT 86400,
+                timeout_action TEXT NOT NULL DEFAULT 'deny',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, trigger)
+            )
+            """,
+            """
+            CREATE TABLE approval_requests (
+                id TEXT PRIMARY KEY,
+                flow_id TEXT NOT NULL REFERENCES approval_flows(id),
+                org_id TEXT NOT NULL,
+                requester_id TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                decided_by TEXT,
+                decided_at TEXT,
+                expires_at TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            "CREATE INDEX idx_approval_flows_trigger ON approval_flows (org_id, trigger)",
+            "CREATE INDEX idx_approval_requests_status ON approval_requests (status)",
+            "CREATE INDEX idx_approval_requests_requester ON approval_requests (requester_id)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """
