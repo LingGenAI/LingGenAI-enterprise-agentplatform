@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from control_plane import Database
-from control_plane.quota import check_period_quota, upsert_policy
+from control_plane.quota import check_period_quota, quota_status, upsert_policy
 from control_plane.rbac import assign_role, create_organization, create_user
 from control_plane.usage import UsageSummary, record_usage
 
@@ -118,6 +118,27 @@ def test_month_window_and_block_priority_over_degrade(database: Database) -> Non
         )
         final = check_period_quota(conn, user_id, now=now)
         assert final is not None and final.action == "block"
+
+
+def test_quota_status_reports_policies_and_personal_counters(database: Database) -> None:
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme")
+        user_id = create_user(conn, org_id, "alice")
+        now = datetime.now(UTC)
+        upsert_policy(conn, scope="user", scope_id=user_id, period="day", token_limit=1000)
+        upsert_policy(conn, scope="org", scope_id=org_id, period="concurrent", concurrency_limit=5)
+        record_usage(
+            conn, request_id="r1", org_id=org_id, user_id=user_id, model="gpt",
+            summary=_summary(120, 80), ts=now,
+        )
+        status = quota_status(conn, user_id, now=now)
+
+    assert status["today"] == {"tokens": 200, "requests": 1}
+    assert status["month"]["tokens"] == 200
+    day_policy = next(p for p in status["policies"] if p["period"] == "day")
+    assert day_policy["current_tokens"] == 200 and day_policy["token_limit"] == 1000
+    concurrent = next(p for p in status["policies"] if p["period"] == "concurrent")
+    assert concurrent["concurrency_limit"] == 5 and concurrent["current_concurrency"] == 0
 
 
 def test_degrade_decision_carries_target_model(database: Database) -> None:

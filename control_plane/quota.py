@@ -225,6 +225,53 @@ def check_period_quota(
     return min(blocking or violations, key=lambda item: item.limit)
 
 
+def quota_status(conn: sqlite3.Connection, user_id: str, *, now: datetime | None = None) -> dict:
+    """Everything the user console needs: applicable policies + live counters."""
+
+    moment = now or datetime.now(UTC)
+    rows = conn.execute(
+        """
+        SELECT p.scope, p.scope_id, p.period, p.token_limit, p.request_limit,
+               p.concurrency_limit, p.overflow_action, p.degrade_model
+        FROM quota_policies p
+        WHERE
+            (p.scope = 'org' AND p.scope_id = (SELECT org_id FROM users WHERE id = ?))
+            OR (p.scope = 'user' AND p.scope_id = ?)
+            OR (p.scope = 'role' AND p.scope_id IN (
+                SELECT role_id FROM user_roles WHERE user_id = ?
+            ))
+        ORDER BY p.scope, p.period
+        """,
+        (user_id, user_id, user_id),
+    ).fetchall()
+    policies = []
+    for scope, scope_id, period, token_limit, request_limit, conc, action, degrade in rows:
+        entry = {
+            "scope": scope,
+            "scope_id": scope_id,
+            "period": period,
+            "token_limit": token_limit,
+            "request_limit": request_limit,
+            "concurrency_limit": conc,
+            "overflow_action": action,
+            "degrade_model": degrade,
+        }
+        if period in ("day", "month"):
+            tokens, requests = _period_usage(conn, scope, scope_id, period, moment)
+            entry["current_tokens"] = tokens
+            entry["current_requests"] = requests
+        if conc is not None:
+            entry["current_concurrency"] = _current_usage(conn, scope, scope_id)
+        policies.append(entry)
+    day_tokens, day_requests = _period_usage(conn, "user", user_id, "day", moment)
+    month_tokens, month_requests = _period_usage(conn, "user", user_id, "month", moment)
+    return {
+        "policies": policies,
+        "today": {"tokens": day_tokens, "requests": day_requests},
+        "month": {"tokens": month_tokens, "requests": month_requests},
+    }
+
+
 def begin_request(
     conn: sqlite3.Connection,
     *,
@@ -264,5 +311,6 @@ __all__ = [
     "check_period_quota",
     "clear_inflight",
     "end_request",
+    "quota_status",
     "upsert_policy",
 ]

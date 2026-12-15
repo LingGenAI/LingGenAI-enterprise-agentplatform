@@ -17,6 +17,7 @@ from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .database import Database
 from .http_common import authenticated_user as _authenticated_user
 from .http_common import bearer_token as _bearer_token
+from .quota import quota_status
 from .rbac import has_permission, user_role_names
 from .reports import report_csv, usage_report
 from .sessions import refresh_session, revoke_session, verify_session
@@ -291,6 +292,12 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
             "checked": result.checked,
             "broken_event_id": result.broken_event_id,
         }
+
+    @application.get("/quota/me")
+    def quota_me_api(authorization: str | None = Header(default=None)) -> dict:
+        with database.connect() as conn:
+            actor = _authenticated_user(conn, authorization)
+            return quota_status(conn, actor[1])
 
     return application
 

@@ -10,6 +10,7 @@ import { ThemeProvider } from "./themes";
 import { HERMES_BASE_PATH } from "./lib/api";
 import { adoptLaunchSession } from "./lib/launch-session";
 import { LaunchLinkRequired } from "./components/LaunchLinkRequired";
+import { EnterpriseGate } from "./components/EnterpriseGate";
 import { startChunkLoadRecovery } from "./lib/chunk-load-recovery";
 
 // Before the first render, so the first lazy route is covered too. The dev
@@ -32,7 +33,9 @@ createRoot(document.getElementById("root")!).render(
           <SystemActionsProvider>
             {/* Above App, so its plugin loader follows the selected profile. */}
             <ProfileProvider>
-              <App />
+              <EnterpriseGate>
+                <App />
+              </EnterpriseGate>
             </ProfileProvider>
           </SystemActionsProvider>
         </ThemeProvider>
