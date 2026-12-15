@@ -172,6 +172,22 @@ def register_admin_routes(
                 raise HTTPException(status_code=400, detail="box must be mine or inbox")
             return {"requests": [asdict(item) for item in requests]}
 
+    @application.get("/approvals/{request_id}")
+    def approval_detail(
+        request_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            expire_due(conn)
+            try:
+                request = get_request(conn, request_id)
+            except ApprovalError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+            if request.requester_id != actor[1]:
+                _require(conn, actor[1], "approvals.handle")
+            return asdict(request)
+
     @application.post("/approvals", status_code=201)
     def create_approval(
         body: ApprovalCreate,

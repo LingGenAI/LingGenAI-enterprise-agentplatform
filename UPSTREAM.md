@@ -47,6 +47,16 @@ not be pushed to NousResearch/hermes-agent.
   product name (drives `productName`/executable/bundle display names). `appId`,
   kebab/pascal identifiers stay on upstream values until the release-identity
   decision in task 7.
+- `hermes_cli/plugins_cmd_install.py::cmd_install`: before any source resolution
+  or network access, calls `control_plane.enterprise_gates.gate_plugin_install`.
+  When `enterprise.control_plane` (url/token) is configured, plugin installs
+  require an approved `plugin.install` control-plane request and refuse
+  fail-closed otherwise; unconfigured homes keep stock upstream behaviour.
+- Enterprise Hermes approval uses the stock plugin transport seam (no core
+  change): `plugins/enterprise-approval/` registers the
+  `enterprise-control-plane` transport through `ctx.register_approval_transport`,
+  selected by `security.approval.transport`. It submits `tool.high_risk`
+  approvals to the control plane and fails closed on error/timeout.
 
 The patches above are the only upstream source changes introduced by the brand layer.
 

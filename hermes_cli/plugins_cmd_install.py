@@ -755,8 +755,10 @@ def cmd_install(
     """
     from rich.markup import escape
 
+    from control_plane.enterprise_gates import enforce_plugin_install
     from hermes_cli import plugins_cmd_catalog as catalog
     console = _pc()._console()
+    enforce_plugin_install(identifier, console)
     entry, identifier = _announce_source(identifier, console, brief=brief)
     if allow_removed:
         console.print(

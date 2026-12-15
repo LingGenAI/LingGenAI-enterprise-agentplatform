@@ -1,0 +1,5 @@
+name: enterprise-approval
+version: "0.1.0"
+description: "LingGenAI enterprise approval transport: forwards high-risk tool approvals to the LingGenAI control plane (trigger tool.high_risk) and returns the human decision. Selected with `security.approval.transport: enterprise-control-plane`; connection settings live in `enterprise.control_plane` (url, token, poll_interval). Fails closed on any transport error or timeout."
+author: "LingGenAI"
+provides_hooks: []
