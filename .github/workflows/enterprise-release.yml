@@ -99,6 +99,9 @@ jobs:
       - name: Set up the locked build toolchain
         uses: ./.github/actions/setup-pm
       - name: Build the branded Windows zip (unsigned; SmartScreen note in release docs)
+        env:
+          RELEASE_CLAIM_TAG: ${{ needs.prepare.outputs.claim_tag }}
+          RELEASE_CLAIM_OBJECT: ${{ needs.prepare.outputs.claim_object }}
         run: |
           python3 -m scripts.bundles.desktop --variant bundled --tag "${{ inputs.tag }}" -- --win zip --x64 --publish never
       - name: Collect Windows artifacts
@@ -135,12 +138,15 @@ jobs:
 
   publish:
     name: 汇总附件、SHA256SUMS 并创建 Release
+    # macOS 成功即发布（Windows 失败不阻塞下载页面），附件按实际存在的取。
+    if: always() && needs.desktop-macos.result == 'success'
     needs: [desktop-macos, desktop-windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
         with:
           path: dist
+          pattern: release-*
           merge-multiple: true
       - name: Generate SHA256SUMS
         run: |
