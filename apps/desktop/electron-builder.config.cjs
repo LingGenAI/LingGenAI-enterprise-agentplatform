@@ -267,7 +267,9 @@ module.exports = {
       {
         x: 253,
         y: 238,
-        type: 'file'
+        type: 'file',
+        // 显式 .app 路径：缺省时 electron-builder 会把目录当文件而报 not a file。
+        path: `release/mac-arm64/${displayName}.app`
       },
       {
         x: 512,
