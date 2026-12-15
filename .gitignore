@@ -102,6 +102,7 @@ hermes_cli/web_dist/
 .web_ui_build.lock
 apps/desktop/build/
 apps/desktop/dist/
+apps/console/dist/
 apps/desktop/dist-webapp/
 .dist-webapp-build-*
 
