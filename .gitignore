@@ -103,6 +103,7 @@ hermes_cli/web_dist/
 apps/desktop/build/
 apps/desktop/dist/
 apps/console/dist/
+.e2e/
 apps/desktop/dist-webapp/
 .dist-webapp-build-*
 

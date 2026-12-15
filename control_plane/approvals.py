@@ -136,7 +136,9 @@ def _require_approver(conn: sqlite3.Connection, request: ApprovalRequest, approv
         "SELECT approver_role FROM approval_flows WHERE id = ?",
         (request.flow_id,),
     ).fetchone()
-    if flow[0] not in user_role_names(conn, approver_id):
+    roles = user_role_names(conn, approver_id)
+    # 平台超管兜底可处理任何审批流；其他角色必须精确匹配 flow 的审批角色。
+    if flow[0] not in roles and "platform_admin" not in roles:
         raise ApprovalError("approver role required", status_code=403)
 
 

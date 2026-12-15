@@ -87,6 +87,24 @@ def test_engine_transitions_immutable_payload_and_audit(database: Database) -> N
             assert expected in actions
 
 
+def test_platform_admin_can_decide_any_flow(database: Database) -> None:
+    """平台超管兜底审批权限（E2E 暴露：严格角色匹配曾拒绝超管）。"""
+
+    with database.connect() as conn, conn:
+        ids = _users(conn)
+        root = create_user(conn, ids["org"], "root")
+        assign_role(conn, root, "builtin:platform_admin")
+        define_flow(
+            conn, org_id=ids["org"], name="签发", trigger="credential.issue",
+            approver_role="org_admin",
+        )
+        request = request_approval(
+            conn, org_id=ids["org"], trigger="credential.issue",
+            requester_id=ids["alice"], payload={},
+        )
+        assert decide(conn, request.id, approver_id=root, approved=True) == "approved"
+
+
 def test_missing_flow_is_a_404(database: Database) -> None:
     with database.connect() as conn, conn:
         ids = _users(conn)
