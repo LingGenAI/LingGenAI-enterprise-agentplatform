@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
 import { fetchMe, getToken, logout, type SessionInfo } from "@/lib/api";
-import { canVisit, visibleNav } from "@/lib/permissions";
+import { canVisit, visibleNav, NAV_ENTRIES } from "@/lib/permissions";
 import LoginPage from "@/pages/LoginPage";
 import OrgsPage from "@/pages/OrgsPage";
 import UsersPage from "@/pages/UsersPage";
@@ -91,7 +91,8 @@ export default function App() {
 
       <main className="console-main">
         <Routes>
-          {visibleNav(session.roles).map((entry) => (
+          {/* 全量注册路由：无权限直达显示 403 页，而非重定向循环；导航仍按权限隐藏。 */}
+          {NAV_ENTRIES.map((entry) => (
             <Route
               key={entry.path}
               path={entry.path}
