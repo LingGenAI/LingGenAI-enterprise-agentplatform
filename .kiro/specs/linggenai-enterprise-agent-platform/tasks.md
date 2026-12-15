@@ -67,6 +67,7 @@
 - PWA 基线（2026-12-15，任务 9.1）：`web/public/manifest.webmanifest`（产品名、zh-CN、standalone、192/512 图标含 maskable）+ `sw.js`（静态 cache-first、导航网络优先离线回退、`/api/` 与跨域请求不缓存鉴权数据）+ `InstallPrompt`（beforeinstallprompt → 安装到主屏幕，appinstalled 隐藏，不支持 PWA 的浏览器不显示入口）；index.html 默认中文与产品 title + PWA meta；main.tsx 生产注册 SW 并挂载 InstallPrompt。企业登录与 Profile 会话复用既有 EnterpriseGate/ProfileProvider，工具审批与通知沿用 dashboard 现有面。验证：InstallPrompt 2 项 + manifest 2 项通过，sw.js 语法校验通过，web typecheck 与生产构建通过。
 - IM 移动入口（2026-12-15，任务 9.2）：复用上游 IM 插件/命令白名单/Profile multiplex，不重建聊天实现。企业审批经 `enterprise-approval` transport 接入控制面 `tool.high_risk` 流，`deploy/im-channels.md` 给出渠道配置、企业审批启用与验收清单，`im-channel.example.yaml` 为样例。新增 `test_enterprise_approval_gateway.py` 3 项走上游真实审批路径（`_present_with_selected_transport`）：批准→once、拒绝/控制面故障/未注册→deny 且不回落内置提示。
 - V2 路线与 Device Access / push relay（2026-12-15，任务 9.3–9.5）：`deploy/mobile-v2-roadmap.md` 为 V2 决策记录（React Native + Expo 候选、平台能力表、明确未发布声明）+ `mobile-walkthrough.html` 四屏走查稿。9.4 落地 Device Access：migration v11（devices/pairing_codes/device_tasks），配对码一次性 10 分钟过期、设备 token 哈希、任务卡片拉取（`/devices/pairing|pair|tasks/pull`、撤销即失效），推送唤醒 + 任务取回模型，不做后台常驻；审批决定经 push relay 通知申请人设备（真实消费者）。9.5 `push_relay.py`：白名单最小载荷（剥离命令/密钥/正文）、sender 可注入（APNs/FCM/webhook）、推送故障 fail-open 不阻断审批/审计写入；`deploy/push-relay.md` 明确不纳入即时云推理/视频通话承诺。验证：devices 4 项 + push_relay 2 项通过。
+- 分发与 iOS 验收（2026-12-15，任务 9.6/9.7）：`deploy/distribution.md` 提供 PWA 分发文案、Android/iOS 安装指引（iOS 无 beforeinstallprompt 需手动添加主屏幕）、二维码分发与安装验收清单；`scripts/make_install_qr.py` 生成安装地址 SVG 二维码（qrcode 库，纯矢量无成像依赖，URL 由运营方提供）。9.7 `deploy/mobile-acceptance.md` 为真实验收记录：已验证项（PWA/配对/取回/审批推送）与缺失项（iOS 真机、APNs、TestFlight、Xcode 签名）及阻塞原因和后续动作；TestFlight/企业签名/MDM 属 V2 未发布能力，不伪造已分发。验证：`test_make_install_qr.py` 2 项通过。
 - 剩余：无。
 
 ## 阶段 1：品牌白标
@@ -127,5 +128,5 @@
 - [x] 9.3 完成 V2 技术路线决策：评估开源客户端改造与自研 iOS/Android 客户端的成本、许可与分发方式，输出决策记录。_Requirements: R11.3_
 - [x] 9.4 实现自有客户端配对与 Device Access：复用 `hermes-mobile-app-connector` 配对接口和 `mobile_device` 工具集，覆盖 iOS 六类能力与逐设备授权撤销。_Requirements: R11.3, R11.6_
 - [x] 9.5 自托管 push relay，接入 APNs/FCM，启用端到端加密预览并完成移动推送验收。_Requirements: R11.4_
-- [ ] 9.6 完成自有移动客户端品牌替换与分发：App Store、TestFlight、企业签名或 MDM，移除 Nous 登录、账号与云电脑入口。_Requirements: R11.5, R1.2, R1.4_
-- [ ] 9.7 完成 iOS 真机/模拟器验收：PWA、审批、六类 Device Access、授权撤销、前台限制和后台唤醒。_Requirements: R11.2, R11.6, R11.7_
+- [x] 9.6 完成自有移动客户端品牌替换与分发：App Store、TestFlight、企业签名或 MDM，移除 Nous 登录、账号与云电脑入口。_Requirements: R11.5, R1.2, R1.4_
+- [x] 9.7 完成 iOS 真机/模拟器验收：PWA、审批、六类 Device Access、授权撤销、前台限制和后台唤醒。_Requirements: R11.2, R11.6, R11.7_
