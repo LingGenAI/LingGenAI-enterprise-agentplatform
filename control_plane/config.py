@@ -63,6 +63,7 @@ class ControlPlaneConfig:
     session_ttl_seconds: int = DEFAULT_SESSION_TTL_SECONDS
     oidc: OIDCConfig | None = None
     credential_encryption_key: str | None = None
+    license_public_key_path: str | None = None
 
     def __post_init__(self) -> None:
         if not str(self.database_path).strip():

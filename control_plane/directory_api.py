@@ -15,6 +15,7 @@ from .audit import record_event
 from .config import ControlPlaneConfig
 from .database import Database
 from .http_common import authenticated_user
+from .license import LicenseError
 from .profiles import ProfileLifecycle
 from .quota import upsert_policy
 from .rbac import (
@@ -186,6 +187,7 @@ def register_directory_routes(
             actor = authenticated_user(conn, authorization)
             _require(conn, actor[1], "users.manage")
             try:
+                application.state.license.enforce_provision(conn)
                 user_id = lifecycle.provision_user(
                     conn,
                     actor[5],
@@ -194,6 +196,8 @@ def register_directory_routes(
                     team_id=body.team_id,
                     password_hash=hash_password(body.password) if body.password else None,
                 )
+            except LicenseError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
             except (ValueError, KeyError, RuntimeError) as exc:
                 raise _domain_error(exc) from exc
             record_event(

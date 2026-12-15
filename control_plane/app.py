@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,12 +14,13 @@ from pydantic import BaseModel
 
 from .admin_api import register_admin_routes
 from .auth import AuthError, AuthService
-from .directory_api import register_directory_routes
 from .audit import events_csv, record_event, search_events, verify_chain
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .database import Database
+from .directory_api import register_directory_routes
 from .http_common import authenticated_user as _authenticated_user
 from .http_common import bearer_token as _bearer_token
+from .license import LicenseError, LicenseService
 from .quota import quota_status
 from .rbac import has_permission, user_role_names
 from .reports import report_csv, usage_report
@@ -56,7 +58,7 @@ def _session_payload(issued) -> dict[str, str]:
     }
 
 
-def _as_http_error(exc: AuthError) -> HTTPException:
+def _as_http_error(exc: AuthError | LicenseError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=str(exc))
 
 
@@ -82,7 +84,13 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
 
     settings = ControlPlaneConfig() if config is None else config
     database = Database(settings.database_path)
-    auth = AuthService(settings)
+    license_key = (
+        Path(settings.license_public_key_path).read_bytes()
+        if settings.license_public_key_path and Path(settings.license_public_key_path).is_file()
+        else None
+    )
+    license_service = LicenseService(license_key)
+    auth = AuthService(settings, license_service=license_service)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -97,6 +105,7 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
     application.state.control_plane_config = settings
     application.state.database = database
     application.state.auth = auth
+    application.state.license = license_service
 
     # 双前端（用户台/管理台）跨源调用控制面；Bearer 方案不使用 Cookie。
     application.add_middleware(
@@ -130,7 +139,7 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
                     username=request.username,
                     password=request.password,
                 )
-            except AuthError as exc:
+            except (AuthError, LicenseError) as exc:
                 raise _as_http_error(exc) from exc
             return _session_payload(issued)
 
@@ -148,7 +157,7 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
         with database.connect() as conn, conn:
             try:
                 issued = auth.complete_oidc(conn, code=code, state=state)
-            except AuthError as exc:
+            except (AuthError, LicenseError) as exc:
                 raise _as_http_error(exc) from exc
             return _session_payload(issued)
 
@@ -309,6 +318,29 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
         with database.connect() as conn:
             actor = _authenticated_user(conn, authorization)
             return quota_status(conn, actor[1])
+
+    @application.get("/license/status")
+    def license_status_api(authorization: str | None = Header(default=None)) -> dict:
+        with database.connect() as conn, conn:
+            actor = _authenticated_user(conn, authorization)
+            if not has_permission(conn, actor[1], "license.manage"):
+                raise HTTPException(status_code=403, detail="license.manage is required")
+            return asdict(license_service.status(conn))
+
+    @application.post("/license/activate")
+    def license_activate_api(
+        payload: dict,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = _authenticated_user(conn, authorization)
+            if not has_permission(conn, actor[1], "license.manage"):
+                raise HTTPException(status_code=403, detail="license.manage is required")
+            try:
+                document = license_service.activate(conn, payload)
+            except LicenseError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+            return {"serial_no": document.serial_no, "seats": document.seats}
 
     return application
 

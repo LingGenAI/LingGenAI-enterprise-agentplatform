@@ -55,6 +55,7 @@
 - 管理台（2026-12-15，任务 5.2）：新增 `apps/console`（React 19 + Vite 8 + TS 6 + react-router，workspace 包 `@linggenai/console`，全中文界面）——登录、组织、用户与团队、角色权限、配额策略、用量与账单报表、审计日志、审批中心、凭证池页面，License 导航位明确标注阶段 6 交付（不伪造数据）；`lib/permissions.ts` 为与后端 `rbac.py` 权限目录一致的前端模型（导航过滤 + 路由级 403）。后端补 `directory_api.py`：组织 CRUD/启停（platform_admin）、用户开通（ProfileLifecycle 建独立 Profile）/冻结恢复/角色分配、自定义角色、配额策略读写，全部带权限与组织边界校验并写审计；控制面加 CORS 中间件（Bearer 无 Cookie）。验证：`test_directory_api.py` 3 项（platform_admin 限定、开通/冻结/跨组织 404、角色与配额管理）+ console 8 项（client/权限模型），控制面 13 文件 61 项通过，console 与 web typecheck/构建通过。**Playwright 浏览器验证通过**（仓库内置 playwright 1.65 + 系统 Chrome）：登录 → 创建组织 Gamma → 8 个管理页渲染，无控制台错误（仅 favicon 404），截图在 scratch/qa-console-*.png。
 - 前后端权限校验（2026-12-15，任务 5.3）：后端 `test_permission_matrix.py` 5 项 × 12 个管理端点矩阵（普通用户全 403、auditor 仅审计可达、自定义角色精确授权、org_admin 不可触 platform_admin 专属、未认证 401）。前端 `App.test.tsx` 3 项（普通用户无导航 + /users 403 页、org_admin 无 License 入口、auditor 越页拒绝）。**修复测试暴露的真实缺陷**：路由原先只注册有权限项，无权限用户直达 URL 会落入重定向循环；改为全量注册 + `canVisit` 渲染 403 页，导航仍按权限隐藏。Playwright 无权限端到端：无角色账号 alice 登录后导航为空、直达 /users 显示「无访问权限」、其 token 直调后端 /users 返回 403，零控制台错误。验证：console 11 项通过，控制面 14 文件 66 项通过，typecheck 通过。
 - License 厂商签发（2026-12-15，任务 6.1）：`tools/license_issuer/`（厂商侧，台账与私钥不进客户交付物）——`document.py` 以 canonical JSON（sort_keys + 紧凑分隔符）+ Ed25519 签名，序列号 `LG-YYYYMMDD-8hex` 唯一；`ledger.py` SQLite 台账（serial_no 主键防重复登记）+ 按客户统计签发数量与席位 + CSV 导出；`cli.py` 子命令 `init`/`issue`/`verify`/`stats`/`export`（私钥文件 0600，离线验签仅需公钥）。验证：`test_license_issuer.py` 4 项（签发→离线验签、篡改 seats 验签失败、序列号唯一与客户聚合/CSV、参数校验与有效期窗口），ruff 与健康检查通过。
+- License 产品侧（2026-12-15，任务 6.2）：migration v10 `licenses`/`app_state`；`control_plane/license.py` 离线 Ed25519 验签激活（复用 6.1 文档校验），阶段机 trial（无许可按安装日 30 天、5 席位）/active/grace（过期后 7 天宽限，可登录但提示续期）/expired（登录与开通拒绝）；席位门控 `enforce_provision` 接 SSO JIT 与管理台开通（已有用户登录不受席位影响），`enforce_login` 接本地/OIDC 登录；API `/license/activate`、`/license/status`（license.manage）；管理台 License 页落地真实状态/激活/席位视图与离线吊销边界说明（R8.7：离线许可不可实时吊销，约束来自到期日与席位，超宽限自动停用）。验证：`test_license.py` 5 项（激活+审计、篡改/未配置拒绝、试用与过期、宽限与席位、登录与开通端到端），并修复同秒激活顺序缺陷（改 rowid 单调）；控制面 15 文件 71 项通过，console typecheck 通过。
 - 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7。
 
 ## 阶段 1：品牌白标
@@ -91,7 +92,7 @@
 ## 阶段 6：License 商业化
 
 - [x] 6.1 实现厂商侧 Ed25519 签发 CLI、唯一序列号、SQLite 台账、按客户统计和 CSV 导出。_Requirements: R8.1, R8.5, R8.6_
-- [ ] 6.2 实现产品侧本地校验、试用、宽限期、席位门控和离线吊销限制说明。_Requirements: R8.2–R8.4, R8.7_
+- [x] 6.2 实现产品侧本地校验、试用、宽限期、席位门控和离线吊销限制说明。_Requirements: R8.2–R8.4, R8.7_
 
 ## 阶段 7：打包与发布
 

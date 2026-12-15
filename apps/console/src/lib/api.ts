@@ -142,6 +142,21 @@ export const createCredential = (input: { provider: string; label: string; secre
 export const setCredentialStatus = (id: string, status: string) =>
   api("POST", `/credentials/${id}/status`, { status });
 
+export const licenseStatus = () => api<LicenseState>("GET", "/license/status");
+export const activateLicense = (document: Record<string, unknown>) =>
+  api<{ serial_no: string; seats: number }>("POST", "/license/activate", document);
+
+export interface LicenseState {
+  phase: string;
+  seats: number;
+  active_users: number;
+  serial_no: string | null;
+  customer: string | null;
+  expires_at: string | null;
+  grace_until: string | null;
+  detail: string;
+}
+
 export interface Org {
   id: string;
   name: string;

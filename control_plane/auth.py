@@ -16,6 +16,7 @@ import jwt
 
 from .config import ControlPlaneConfig, OIDCConfig
 from .audit import record_event
+from .license import LicenseService
 from .oidc import (
     HttpGet,
     HttpPost,
@@ -48,9 +49,12 @@ class AuthService:
         self,
         config: ControlPlaneConfig,
         lifecycle: ProfileLifecycle | None = None,
+        license_service: LicenseService | None = None,
     ) -> None:
         self._config = config
         self._lifecycle = lifecycle or ProfileLifecycle()
+        self._license = license_service or LicenseService(None)
+        self._license = license_service or LicenseService(None)
 
     # --- Local fallback (R4.3) ----------------------------------------------
 
@@ -67,6 +71,8 @@ class AuthService:
                 "local password login is disabled by the administrator",
                 status_code=403,
             )
+        self._license.enforce_login(conn)
+        self._license.enforce_login(conn)
         user = conn.execute(
             """
             SELECT u.id, u.password_hash, u.status, u.org_id
@@ -114,6 +120,7 @@ class AuthService:
         http_get: HttpGet = urllib_get,
     ) -> IssuedSession:
         oidc = self._require_oidc()
+        self._license.enforce_login(conn)
         nonce = self._consume_oidc_request(conn, state)
         try:
             id_token = exchange_code(oidc, code, http_post)
@@ -178,6 +185,7 @@ class AuthService:
             if existing[2] is None:
                 self._lifecycle.ensure_profile(conn, user_id)
         else:
+            self._license.enforce_provision(conn)
             user_id = self._lifecycle.provision_user(
                 conn,
                 identity.org_id,

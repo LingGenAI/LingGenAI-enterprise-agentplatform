@@ -313,6 +313,32 @@ MIGRATIONS = (
             "CREATE INDEX idx_approval_requests_requester ON approval_requests (requester_id)",
         ),
     ),
+    Migration(
+        version=10,
+        name="offline_licenses",
+        statements=(
+            """
+            CREATE TABLE licenses (
+                id TEXT PRIMARY KEY,
+                serial_no TEXT UNIQUE NOT NULL,
+                customer TEXT NOT NULL,
+                seats INTEGER NOT NULL,
+                edition TEXT NOT NULL,
+                issued_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                signature TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            """
+            CREATE TABLE app_state (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+            """,
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """
