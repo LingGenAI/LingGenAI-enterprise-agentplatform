@@ -35,9 +35,18 @@ jobs:
           git config user.name "linggenai-release"
           git config user.email "release@linggenai.local"
           CLAIM="rc.1-${{ inputs.tag }}"
+          HEAD_SHA="$(git rev-parse HEAD)"
           for TAG in "${{ inputs.tag }}" "$CLAIM"; do
             if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
-              echo "tag $TAG already exists"
+              EXISTING="$(git rev-parse "refs/tags/$TAG^{commit}")"
+              if [ "$EXISTING" != "$HEAD_SHA" ]; then
+                # 仅未发布的开发 tag 允许重指到当前 HEAD；已发布 tag 绝不可变。
+                echo "retargeting unpublished tag $TAG to $HEAD_SHA"
+                git push origin ":refs/tags/$TAG"
+                git tag -d "$TAG"
+                git tag -a "$TAG" -m "LingGenAI-enterprise-agent-platform $TAG"
+                git push origin "refs/tags/$TAG"
+              fi
             else
               git tag -a "$TAG" -m "LingGenAI-enterprise-agent-platform $TAG"
               git push origin "refs/tags/$TAG"
