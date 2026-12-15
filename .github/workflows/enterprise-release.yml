@@ -19,23 +19,33 @@ env:
 
 jobs:
   prepare:
-    name: 创建并校验发布 tag
+    name: 创建并校验发布 tag 与 claim tag
     runs-on: ubuntu-latest
+    outputs:
+      claim_tag: ${{ steps.claim.outputs.claim_tag }}
+      claim_object: ${{ steps.claim.outputs.claim_object }}
     steps:
       - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
         with:
           fetch-depth: 0
-      - name: Create and push the annotated release tag when absent
+      - id: claim
+        name: Create and push the release tag plus its stable claim tag
         run: |
           set -euo pipefail
-          if git rev-parse "refs/tags/${{ inputs.tag }}" >/dev/null 2>&1; then
-            echo "tag ${{ inputs.tag }} already exists"
-          else
-            git config user.name "linggenai-release"
-            git config user.email "release@linggenai.local"
-            git tag -a "${{ inputs.tag }}" -m "LingGenAI-enterprise-agent-platform ${{ inputs.tag }}"
-            git push origin "refs/tags/${{ inputs.tag }}"
-          fi
+          git config user.name "linggenai-release"
+          git config user.email "release@linggenai.local"
+          CLAIM="rc.1-${{ inputs.tag }}"
+          for TAG in "${{ inputs.tag }}" "$CLAIM"; do
+            if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
+              echo "tag $TAG already exists"
+            else
+              git tag -a "$TAG" -m "LingGenAI-enterprise-agent-platform $TAG"
+              git push origin "refs/tags/$TAG"
+            fi
+          done
+          # 上游 stable 打包需要：claim tag（rc.N-vX.Y.Z）及其 annotated tag 对象。
+          echo "claim_tag=$CLAIM" >> "$GITHUB_OUTPUT"
+          echo "claim_object=$(git rev-parse "refs/tags/$CLAIM")" >> "$GITHUB_OUTPUT"
           git rev-parse "refs/tags/${{ inputs.tag }}^{commit}"
 
   desktop-macos:
@@ -51,6 +61,8 @@ jobs:
         uses: ./.github/actions/setup-pm
       - name: Build the branded DMG/zip (unsigned, notarization disabled)
         env:
+          RELEASE_CLAIM_TAG: ${{ needs.prepare.outputs.claim_tag }}
+          RELEASE_CLAIM_OBJECT: ${{ needs.prepare.outputs.claim_object }}
           # 未采购 Apple 证书：关闭自动签名发现与公证（V1 发布说明记录边界）。
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           CSC_LINK: ''
@@ -80,6 +92,9 @@ jobs:
       - name: Set up the locked build toolchain
         uses: ./.github/actions/setup-pm
       - name: Build the branded NSIS installer (unsigned; SmartScreen note in release docs)
+        env:
+          RELEASE_CLAIM_TAG: ${{ needs.prepare.outputs.claim_tag }}
+          RELEASE_CLAIM_OBJECT: ${{ needs.prepare.outputs.claim_object }}
         run: |
           python3 -m scripts.bundles.desktop --variant bundled --tag "${{ inputs.tag }}" -- --win nsis --x64 --publish never
       - name: Collect Windows artifacts
