@@ -12,6 +12,7 @@
         "apps/bootstrap-installer/src/components/wing.tsx",
         "apps/desktop/electron/main.ts",
         "apps/desktop/electron/source-migration-guard.ts",
+        "apps/bootstrap-installer/src/routes/progress.tsx",
         "web/src/**/*.tsx",
         "web/src/**/*.ts"
       ]
@@ -107,6 +108,26 @@
       "old": "nous-girl-white.png",
       "new": "linggenai-mark-dark.png",
       "paths": ["hermes_cli/oauth_callback_page.py"]
+    },
+    {
+      "old": "Updating Hermes",
+      "new": "Updating LingGenAI-enterprise-agent-platform",
+      "paths": ["apps/bootstrap-installer/src/routes/progress.tsx"]
+    },
+    {
+      "old": "Hermes is updating to the latest version",
+      "new": "LingGenAI-enterprise-agent-platform is updating to the latest version",
+      "paths": ["apps/bootstrap-installer/src/routes/progress.tsx"]
+    },
+    {
+      "old": "The Hermes installer",
+      "new": "The LingGenAI-enterprise-agent-platform installer",
+      "paths": ["apps/bootstrap-installer/src/routes/progress.tsx"]
+    },
+    {
+      "old": "Hermes installer",
+      "new": "LingGenAI installer",
+      "paths": ["apps/bootstrap-installer/src-tauri/src/lib.rs"]
     }
   ]
 }
