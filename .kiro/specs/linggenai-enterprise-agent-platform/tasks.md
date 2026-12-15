@@ -58,6 +58,7 @@
 - License 产品侧（2026-12-15，任务 6.2）：migration v10 `licenses`/`app_state`；`control_plane/license.py` 离线 Ed25519 验签激活（复用 6.1 文档校验），阶段机 trial（无许可按安装日 30 天、5 席位）/active/grace（过期后 7 天宽限，可登录但提示续期）/expired（登录与开通拒绝）；席位门控 `enforce_provision` 接 SSO JIT 与管理台开通（已有用户登录不受席位影响），`enforce_login` 接本地/OIDC 登录；API `/license/activate`、`/license/status`（license.manage）；管理台 License 页落地真实状态/激活/席位视图与离线吊销边界说明（R8.7：离线许可不可实时吊销，约束来自到期日与席位，超宽限自动停用）。验证：`test_license.py` 5 项（激活+审计、篡改/未配置拒绝、试用与过期、宽限与席位、登录与开通端到端），并修复同秒激活顺序缺陷（改 rowid 单调）；控制面 15 文件 71 项通过，console typecheck 通过。
 - Docker Compose 部署（2026-12-15，任务 7.2）：`deploy/docker-compose.yml` 共用上游镜像启动控制面（uvicorn `control_plane.app:app`，8000，含 /health 健康检查与 start_period）与用户台（Hermes dashboard 9119，`depends_on: service_healthy`），共享 `eap-data` 卷。`ControlPlaneConfig.from_env()` 支持 `EAP_DATABASE_PATH/HOST/PORT/LOCAL_LOGIN_ENABLED/SESSION_TTL_SECONDS/CREDENTIAL_ENCRYPTION_KEY/LICENSE_PUBLIC_KEY_PATH/OIDC_*`（密钥仅经环境注入）；新增 `bootstrap.py` 首启幂等创建平台超管（`EAP_BOOTSTRAP_*`，未设密码时仅首启日志打印一次性密码），解决全新部署无法登录的缺口。附 `deploy/README.md`（部署/环境变量/企业集成配置/升级回滚）与 `.env.example`。验证：`test_bootstrap.py` 2 项（首建幂等与角色、from_env 默认与全覆盖），控制面 16 文件 73 项通过，`docker compose config` 静态校验通过。
 - 安装包 CI（2026-12-15，任务 7.1）：新增 `.github/workflows/enterprise-release.yml`（仅 workflow_dispatch 人工触发，契合发布门禁）——macOS DMG/zip（macos-15，未签名未公证，CSC 自动发现关闭）、Windows x64 NSIS（windows-latest，未签名）、Web Docker 镜像构建并推 GHCR、publish 汇总附件生成 SHA256SUMS 并以 gh CLI 创建 GitHub Release；复用 `scripts/bundles/desktop.py` 与 `setup-pm`，不使用上游 R2/Azure/多渠道设施。electron-builder win 增加 nsis target 与配置；appId 决策落地：bundled 变体 `com.linggenai.eap`（独立安装标识），kebab/pascal/cliName 保持上游兼容标识（已登记 UPSTREAM.md），上游 identity 测试期望同步为企业显示名。验证：product-identity/launch-build-identity 18 项通过，两个 cjs 配置 node --check 通过，工作流与 compose YAML 解析通过；真实 DMG/NSIS 构建留待 CI 首跑验收（8.x）。
+- 发布附件与文档（2026-12-15，任务 7.3）：`scripts/release_tools.py` 提供跨平台 SHA256SUMS 生成/校验（无需 coreutils）与 Gitee Releases 客户端（创建 release + multipart 附件上传，token 仅经 GITEE_TOKEN 环境变量）；`scripts/sync-gitee-release.py` 先强制校验再同步同 tag 全部附件。`deploy/RELEASE.md` 覆盖发布流程、匿名下载验证（公开后）、双平台校验命令、Windows SmartScreen 与 macOS 未公证操作、升级回滚与数据卷备份。验证：`tests/scripts/test_release_tools.py` 3 项（校验往返与篡改检出、先校验后上传、token 必需）。
 - 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一。
 
 ## 阶段 1：品牌白标
@@ -100,7 +101,7 @@
 
 - [x] 7.1 配置 macOS DMG 和 Windows x64 安装包 CI，复用上游矩阵并替换品牌与发布通道。_Requirements: R9.1_
 - [x] 7.2 提供 Web 端 Docker Compose 一键部署和健康检查。_Requirements: R9.2_
-- [ ] 7.3 发布 Gitee/GitHub Releases 附件、SHA256SUMS、升级回滚文档和 Windows SmartScreen 指引。_Requirements: R9.3–R9.5_
+- [x] 7.3 发布 Gitee/GitHub Releases 附件、SHA256SUMS、升级回滚文档和 Windows SmartScreen 指引。_Requirements: R9.3–R9.5_
 
 ## 阶段 8：验收
 
