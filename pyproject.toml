@@ -741,6 +741,8 @@ include = [
   "cron",
   "cron.*",
   "acp_adapter",
+  "control_plane",
+  "control_plane.*",
   "plugins",
   "plugins.*",
   "providers",
