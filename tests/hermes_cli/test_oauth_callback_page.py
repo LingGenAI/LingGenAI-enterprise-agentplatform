@@ -37,7 +37,7 @@ def _fetch_loopback(handler_cls, path: str) -> tuple[int, dict[str, str], str]:
         server.server_close()
 
 
-def test_render_oauth_callback_page_includes_nous_girl_card_and_themes():
+def test_render_oauth_callback_page_includes_brand_card_and_themes():
     html_text = render_oauth_callback_page(
         heading="Google AI Ultra connected.",
         pill="Google AI Ultra plan",
@@ -47,12 +47,13 @@ def test_render_oauth_callback_page_includes_nous_girl_card_and_themes():
     assert '<meta name="color-scheme" content="light dark">' in html_text
     assert '<meta name="referrer" content="no-referrer">' in html_text
     assert "<h1>Google AI Ultra connected.</h1>" in html_text
-    assert "You can close this tab and return to Hermes Agent." in html_text
+    assert "You can close this tab and return to LingGenAI-enterprise-agent-platform." in html_text
     assert "<span>Google AI Ultra plan</span>" in html_text
-    assert '<span class="brand">Hermes Agent</span>' in html_text
-    assert "<span>Nous Research</span>" in html_text
+    assert '<span class="brand">LingGenAI-enterprise-agent-platform</span>' in html_text
+    assert "<span>LingGenAI</span>" in html_text
+    assert "Nous" not in html_text
     assert 'class="card status-success"' in html_text
-    # Packaged light + dark Nous Girl artwork embedded via zero-JS <picture>
+    # Packaged light + dark product artwork embedded via zero-JS <picture>
     assert "<picture>" in html_text
     assert '(prefers-color-scheme: dark)' in html_text
     assert "data:image/png;base64," in html_text
@@ -131,7 +132,7 @@ def test_render_provider_callback_page_avoids_claiming_connected_before_exchange
     html_text = render_provider_callback_page("Google AI Ultra plan")
 
     assert "<h1>Authorization received.</h1>" in html_text
-    assert "Return to Hermes Agent to confirm sign-in completed." in html_text
+    assert "Return to LingGenAI-enterprise-agent-platform to confirm sign-in completed." in html_text
     assert "connected." not in html_text.lower()
     assert "<span>Google AI Ultra plan</span>" in html_text
 

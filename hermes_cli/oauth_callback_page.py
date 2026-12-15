@@ -3,7 +3,7 @@
 Every browser-based sign-in callback (provider PKCE/DPoP, Codex/OpenRouter
 loopback, MCP OAuth, and remote gateway connections) lands the user on a
 short-lived tab. This module renders one self-contained, script-free page
-matching the Hermes Agent / Nous Research Portal visual language (light + dark
+matching the LingGenAI-enterprise-agent-platform / LingGenAI Portal visual language (light + dark
 via ``prefers-color-scheme``) and attaches strict no-referrer / no-store / CSP
 headers so callback query parameters (``code`` / ``state``) never leak.
 """
@@ -194,7 +194,7 @@ p.subtitle {
 def _load_brand_data_uris() -> tuple[str | None, str | None]:
     """Return ``(light_png_data_uri, dark_png_data_uri)`` from packaged assets."""
     uris: list[str | None] = []
-    for filename in ("nous-girl-black.png", "nous-girl-white.png"):
+    for filename in ("linggenai-mark-light.png", "linggenai-mark-dark.png"):
         asset_path = _ASSETS_DIR / filename
         try:
             raw = asset_path.read_bytes()
@@ -219,7 +219,7 @@ def _render_brand_mark() -> str:
     return (
         '<div class="hero">'
         f'<picture>{dark_source}'
-        f'<img src="{fallback}" alt="Nous Research" width="84" height="84" draggable="false">'
+        f'<img src="{fallback}" alt="LingGenAI" width="84" height="84" draggable="false">'
         "</picture>"
         '<span class="hero-line" aria-hidden="true"></span>'
         "</div>"
@@ -233,7 +233,7 @@ def _normalize_status(status: str) -> str:
 def render_oauth_callback_page(
     *,
     heading: str,
-    subtitle: str = "You can close this tab and return to Hermes Agent.",
+    subtitle: str = "You can close this tab and return to LingGenAI-enterprise-agent-platform.",
     status: str = "success",
     pill: str | None = None,
     title: str | None = None,
@@ -242,7 +242,7 @@ def render_oauth_callback_page(
     safe_status = _normalize_status(status)
     safe_heading = html.escape(heading, quote=True)
     safe_subtitle = html.escape(subtitle, quote=True)
-    safe_title = html.escape(title or f"{heading.rstrip('.')} — Hermes Agent", quote=True)
+    safe_title = html.escape(title or f"{heading.rstrip('.')} — LingGenAI-enterprise-agent-platform", quote=True)
     pill_html = ""
     if pill and pill.strip():
         safe_pill = html.escape(pill.strip(), quote=True)
@@ -272,8 +272,8 @@ def render_oauth_callback_page(
         f'<p class="subtitle">{safe_subtitle}</p>\n'
         f"{pill_html}\n"
         '<footer class="foot">'
-        '<span class="brand">Hermes Agent</span>'
-        "<span>Nous Research</span>"
+        '<span class="brand">LingGenAI-enterprise-agent-platform</span>'
+        "<span>LingGenAI</span>"
         "</footer>\n"
         "</main>\n"
         "</body>\n"
@@ -292,25 +292,25 @@ def render_provider_callback_page(
     if error == "access_denied":
         return render_oauth_callback_page(
             heading="Sign-in canceled.",
-            subtitle="You can close this tab and try again from Hermes Agent.",
+            subtitle="You can close this tab and try again from LingGenAI-enterprise-agent-platform.",
             status="canceled",
             pill=label,
-            title=title_override or f"{label} sign-in canceled — Hermes Agent",
+            title=title_override or f"{label} sign-in canceled — LingGenAI-enterprise-agent-platform",
         )
     if error:
         return render_oauth_callback_page(
             heading="Sign-in did not complete.",
-            subtitle="Return to Hermes Agent for details and try again.",
+            subtitle="Return to LingGenAI-enterprise-agent-platform for details and try again.",
             status="error",
             pill=label,
-            title=title_override or f"{label} authorization failed — Hermes Agent",
+            title=title_override or f"{label} authorization failed — LingGenAI-enterprise-agent-platform",
         )
     return render_oauth_callback_page(
         heading="Authorization received.",
-        subtitle="Return to Hermes Agent to confirm sign-in completed. You can close this tab.",
+        subtitle="Return to LingGenAI-enterprise-agent-platform to confirm sign-in completed. You can close this tab.",
         status="success",
         pill=label,
-        title=title_override or f"{label} authorization received — Hermes Agent",
+        title=title_override or f"{label} authorization received — LingGenAI-enterprise-agent-platform",
     )
 
 

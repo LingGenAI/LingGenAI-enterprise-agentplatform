@@ -59,13 +59,14 @@
 - Docker Compose 部署（2026-12-15，任务 7.2）：`deploy/docker-compose.yml` 共用上游镜像启动控制面（uvicorn `control_plane.app:app`，8000，含 /health 健康检查与 start_period）与用户台（Hermes dashboard 9119，`depends_on: service_healthy`），共享 `eap-data` 卷。`ControlPlaneConfig.from_env()` 支持 `EAP_DATABASE_PATH/HOST/PORT/LOCAL_LOGIN_ENABLED/SESSION_TTL_SECONDS/CREDENTIAL_ENCRYPTION_KEY/LICENSE_PUBLIC_KEY_PATH/OIDC_*`（密钥仅经环境注入）；新增 `bootstrap.py` 首启幂等创建平台超管（`EAP_BOOTSTRAP_*`，未设密码时仅首启日志打印一次性密码），解决全新部署无法登录的缺口。附 `deploy/README.md`（部署/环境变量/企业集成配置/升级回滚）与 `.env.example`。验证：`test_bootstrap.py` 2 项（首建幂等与角色、from_env 默认与全覆盖），控制面 16 文件 73 项通过，`docker compose config` 静态校验通过。
 - 安装包 CI（2026-12-15，任务 7.1）：新增 `.github/workflows/enterprise-release.yml`（仅 workflow_dispatch 人工触发，契合发布门禁）——macOS DMG/zip（macos-15，未签名未公证，CSC 自动发现关闭）、Windows x64 NSIS（windows-latest，未签名）、Web Docker 镜像构建并推 GHCR、publish 汇总附件生成 SHA256SUMS 并以 gh CLI 创建 GitHub Release；复用 `scripts/bundles/desktop.py` 与 `setup-pm`，不使用上游 R2/Azure/多渠道设施。electron-builder win 增加 nsis target 与配置；appId 决策落地：bundled 变体 `com.linggenai.eap`（独立安装标识），kebab/pascal/cliName 保持上游兼容标识（已登记 UPSTREAM.md），上游 identity 测试期望同步为企业显示名。验证：product-identity/launch-build-identity 18 项通过，两个 cjs 配置 node --check 通过，工作流与 compose YAML 解析通过；真实 DMG/NSIS 构建留待 CI 首跑验收（8.x）。
 - 发布附件与文档（2026-12-15，任务 7.3）：`scripts/release_tools.py` 提供跨平台 SHA256SUMS 生成/校验（无需 coreutils）与 Gitee Releases 客户端（创建 release + multipart 附件上传，token 仅经 GITEE_TOKEN 环境变量）；`scripts/sync-gitee-release.py` 先强制校验再同步同 tag 全部附件。`deploy/RELEASE.md` 覆盖发布流程、匿名下载验证（公开后）、双平台校验命令、Windows SmartScreen 与 macOS 未公证操作、升级回滚与数据卷备份。验证：`tests/scripts/test_release_tools.py` 3 项（校验往返与篡改检出、先校验后上传、token 必需）。
-- 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一。
+- OAuth 与回调页（2026-12-15，任务 1.3）：Nous 登录页与 Portal 入口已由产品特性开关关闭；OAuth Client 配置化经上游既有 `dashboard.oauth.client_id` / `HERMES_DASHBOARD_OAUTH_CLIENT_ID` 与 `HERMES_DASHBOARD_PORTAL_URL` 即可指向企业 IdP（R1.4 满足，无需改动）。回调页替换落地：`oauth_callback_page.py` 经 `branding/replacements.json` 可重放规则替换为产品品牌（新增 `linggenai-mark-light/dark.png` 品牌图，alt/footer/title/subtitle 全改产品名，Nous 字样清除），严格 CSP/no-store/no-referrer 头保持不变。验证：`test_oauth_callback_page.py` 13 项通过（含「不含 Nous」反向断言），品牌合规 0 finding，打包期替换校验通过。
+- 剩余：安装器 `progress.tsx` 标题文案待统一。
 
 ## 阶段 1：品牌白标
 
 - [x] 1.1 从确认的品牌源图生成全套图标、启动图和登录资源。_Requirements: R1.1_
 - [x] 1.2 实现 brand.yaml、构建期替换脚本、保留词扫描和精确豁免清单。_Requirements: R1.3, R1.5, R1.7_
-- [ ] 1.3 移除 Nous 登录页和 Portal 入口，将 OAuth Client 配置化并替换回调页。_Requirements: R1.2, R1.4_
+- [x] 1.3 移除 Nous 登录页和 Portal 入口，将 OAuth Client 配置化并替换回调页。_Requirements: R1.2, R1.4_
 - [x] 1.4 关闭 Nous 更新和遥测端点，将更新源指向自有 Releases。_Requirements: R9.6_
 
 ## 阶段 2：控制面骨架与 IAM/RBAC

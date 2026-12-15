@@ -87,6 +87,26 @@
       "old": "NousResearch/hermes-agent",
       "new": "zhoujiarong139/zhou-enterprise-agent",
       "paths": ["apps/desktop/src/lib/update-notes.ts"]
+    },
+    {
+      "old": "Hermes Agent",
+      "new": "LingGenAI-enterprise-agent-platform",
+      "paths": ["hermes_cli/oauth_callback_page.py"]
+    },
+    {
+      "old": "Nous Research",
+      "new": "LingGenAI",
+      "paths": ["hermes_cli/oauth_callback_page.py"]
+    },
+    {
+      "old": "nous-girl-black.png",
+      "new": "linggenai-mark-light.png",
+      "paths": ["hermes_cli/oauth_callback_page.py"]
+    },
+    {
+      "old": "nous-girl-white.png",
+      "new": "linggenai-mark-dark.png",
+      "paths": ["hermes_cli/oauth_callback_page.py"]
     }
   ]
 }
