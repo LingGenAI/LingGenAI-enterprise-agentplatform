@@ -1,0 +1,15 @@
+# IM 移动入口配置样例：放入对应 Profile 的 config.yaml 后重启 gateway。
+# 说明见 deploy/im-channels.md。token 属于会话凭证，请按密钥管理下发。
+enterprise:
+  control_plane:
+    url: http://control-plane:8000
+    token: ""
+    poll_interval: 2
+    timeout_seconds: 3600
+
+security:
+  approval:
+    transport: enterprise-control-plane
+
+gateway:
+  multiplex_profiles: true
