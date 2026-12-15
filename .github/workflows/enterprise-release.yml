@@ -102,6 +102,8 @@ jobs:
         env:
           RELEASE_CLAIM_TAG: ${{ needs.prepare.outputs.claim_tag }}
           RELEASE_CLAIM_OBJECT: ${{ needs.prepare.outputs.claim_object }}
+          # electron-builder 即使 --publish never 也会解析 github publish 配置。
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 -m scripts.bundles.desktop --variant bundled --tag "${{ inputs.tag }}" -- --win zip --x64 --publish never
       - name: Collect Windows artifacts
@@ -159,5 +161,6 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${{ inputs.tag }}" dist/* \
+            --repo "${{ github.repository }}" \
             --title "LingGenAI-enterprise-agent-platform ${{ inputs.tag }}" \
-            --notes "品牌桌面安装包（macOS DMG/zip、Windows x64 zip）与 Web Docker 镜像。SHA256SUMS 用于完整性校验。Windows 以 zip 分发（免签名、解压即用）；NSIS 安装器在 makensis 阶段报 unterminated string，根因待修（见 deploy/RELEASE.md）。macOS 未公证：右键打开或按发布文档操作。升级与回滚见 deploy/README.md 与 deploy/RELEASE.md。"
+            --notes "品牌桌面安装包（macOS DMG/zip、Windows x64 zip）与 Web Docker 镜像。附件文件名中的 HermesBundled 是内部构建标识，安装后应用显示为 LingGenAI-enterprise-agent-platform。SHA256SUMS 用于完整性校验。Windows 以 zip 分发（免签名、解压即用）；NSIS 安装器在 makensis 阶段报 unterminated string，根因待修（见 deploy/RELEASE.md）。macOS 未公证：右键打开或按发布文档操作。升级与回滚见 deploy/README.md 与 deploy/RELEASE.md。"
