@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '发布标签（vX.Y.Z，如 v1.0.0）'
+        description: '发布标签（vX.Y.Z，如 v0.1.0）'
         required: true
         type: string
 
@@ -18,11 +18,35 @@ env:
   HERMES_PAYLOAD_TAG: ${{ inputs.tag }}
 
 jobs:
+  prepare:
+    name: 创建并校验发布 tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
+        with:
+          fetch-depth: 0
+      - name: Create and push the annotated release tag when absent
+        run: |
+          set -euo pipefail
+          if git rev-parse "refs/tags/${{ inputs.tag }}" >/dev/null 2>&1; then
+            echo "tag ${{ inputs.tag }} already exists"
+          else
+            git config user.name "linggenai-release"
+            git config user.email "release@linggenai.local"
+            git tag -a "${{ inputs.tag }}" -m "LingGenAI-enterprise-agent-platform ${{ inputs.tag }}"
+            git push origin "refs/tags/${{ inputs.tag }}"
+          fi
+          git rev-parse "refs/tags/${{ inputs.tag }}^{commit}"
+
   desktop-macos:
     name: macOS DMG（arm64）
+    needs: prepare
     runs-on: macos-15
     steps:
       - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
       - name: Set up the locked build toolchain
         uses: ./.github/actions/setup-pm
       - name: Build the branded DMG/zip (unsigned, notarization disabled)
@@ -46,9 +70,13 @@ jobs:
 
   desktop-windows:
     name: Windows x64 NSIS
+    needs: prepare
     runs-on: windows-latest
     steps:
       - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
       - name: Set up the locked build toolchain
         uses: ./.github/actions/setup-pm
       - name: Build the branded NSIS installer (unsigned; SmartScreen note in release docs)
@@ -67,13 +95,14 @@ jobs:
 
   web-image:
     name: Web Docker 镜像（控制面 + 用户台）
+    needs: prepare
     runs-on: ubuntu-latest
     steps:
       - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@4d04d5f948f62e18c7e6106fb5f01f75f1c0e010  # v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3
       - name: Log in to GHCR
-        uses: docker/login-action@e50c1b04a06d572ad9d59a9e3b59f16dbf945f81  # v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9  # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -106,4 +135,4 @@ jobs:
         run: |
           gh release create "${{ inputs.tag }}" dist/* \
             --title "LingGenAI-enterprise-agent-platform ${{ inputs.tag }}" \
-            --notes "品牌桌面安装包（macOS DMG / Windows x64 NSIS）与 Web Docker 镜像。SHA256SUMS 用于完整性校验。Windows 未签名：首次运行会出现 SmartScreen 提示，请核对 SHA256 后选择『仍要运行』。macOS 未公证：右键打开或按发布文档操作。升级与回滚见 deploy/README.md。"
+            --notes "品牌桌面安装包（macOS DMG / Windows x64 NSIS）与 Web Docker 镜像。SHA256SUMS 用于完整性校验。Windows 未签名：首次运行会出现 SmartScreen 提示，请核对 SHA256 后选择『仍要运行』。macOS 未公证：右键打开或按发布文档操作。升级与回滚见 deploy/README.md 与 deploy/RELEASE.md。"
