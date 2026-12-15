@@ -1,5 +1,9 @@
 """Validated configuration for the standalone control-plane service."""
 
+from __future__ import annotations
+
+import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -85,6 +89,41 @@ class ControlPlaneConfig:
 
         object.__setattr__(self, "database_path", Path(self.database_path))
         object.__setattr__(self, "host", self.host.strip())
+
+    @classmethod
+    def from_env(cls) -> ControlPlaneConfig:
+        """Container/deployment settings from EAP_* environment variables.
+
+        Secrets (credential key, OIDC client secret) only ever arrive via the
+        environment; nothing here is written to logs or config files.
+        """
+
+        oidc = None
+        if os.environ.get("EAP_OIDC_ISSUER"):
+            role_map = json.loads(os.environ.get("EAP_OIDC_ROLE_MAP", "{}"))
+            oidc = OIDCConfig(
+                issuer=os.environ["EAP_OIDC_ISSUER"],
+                client_id=os.environ.get("EAP_OIDC_CLIENT_ID", ""),
+                client_secret=os.environ.get("EAP_OIDC_CLIENT_SECRET", ""),
+                redirect_uri=os.environ.get("EAP_OIDC_REDIRECT_URI", ""),
+                authorization_endpoint=os.environ.get("EAP_OIDC_AUTHORIZATION_ENDPOINT", ""),
+                token_endpoint=os.environ.get("EAP_OIDC_TOKEN_ENDPOINT", ""),
+                jwks_uri=os.environ.get("EAP_OIDC_JWKS_URI", ""),
+                role_map=role_map,
+            )
+        return cls(
+            database_path=os.environ.get("EAP_DATABASE_PATH", DEFAULT_DATABASE_PATH),
+            host=os.environ.get("EAP_HOST", DEFAULT_HOST),
+            port=int(os.environ.get("EAP_PORT", DEFAULT_PORT)),
+            local_login_enabled=os.environ.get("EAP_LOCAL_LOGIN_ENABLED", "true").lower()
+            not in ("0", "false", "no"),
+            session_ttl_seconds=int(
+                os.environ.get("EAP_SESSION_TTL_SECONDS", DEFAULT_SESSION_TTL_SECONDS)
+            ),
+            oidc=oidc,
+            credential_encryption_key=os.environ.get("EAP_CREDENTIAL_ENCRYPTION_KEY"),
+            license_public_key_path=os.environ.get("EAP_LICENSE_PUBLIC_KEY_PATH"),
+        )
 
 
 __all__ = [

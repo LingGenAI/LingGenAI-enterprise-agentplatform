@@ -245,7 +245,7 @@ def test_oidc_jit_provisions_profile_maps_roles_and_is_idempotent(
     again = _complete(service, database, signing_key, state2, _claims(_oidc_config(), nonce2))
     assert again.user_id == user[0]
     with database.connect() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM users WHERE subject IS NOT NULL").fetchone()[0] == 1
 
 
 def test_oidc_rejects_replayed_state_bad_nonce_bad_signature_and_unknown_org(

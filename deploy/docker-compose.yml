@@ -1,0 +1,69 @@
+# LingGenAI 企业智能体平台：控制面 + 用户台（Hermes dashboard）一键部署。
+# 两个服务共用同一镜像；/opt/data 卷同时承载 Hermes 用户状态与控制面 SQLite。
+name: linggenai-eap
+
+services:
+  control-plane:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: linggenai/eap:latest
+    working_dir: /opt/data
+    command:
+      - /opt/hermes/.venv/bin/python
+      - -m
+      - uvicorn
+      - control_plane.app:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    environment:
+      EAP_DATABASE_PATH: /opt/data/control_plane.db
+      EAP_HOST: 0.0.0.0
+      EAP_PORT: "8000"
+      EAP_CREDENTIAL_ENCRYPTION_KEY: ${EAP_CREDENTIAL_ENCRYPTION_KEY:?请在 .env 中设置}
+      EAP_LICENSE_PUBLIC_KEY_PATH: /opt/data/vendor-public.pem
+      EAP_LOCAL_LOGIN_ENABLED: ${EAP_LOCAL_LOGIN_ENABLED:-true}
+      EAP_SESSION_TTL_SECONDS: ${EAP_SESSION_TTL_SECONDS:-28800}
+      EAP_BOOTSTRAP_ORG: ${EAP_BOOTSTRAP_ORG:-默认组织}
+      EAP_BOOTSTRAP_ADMIN_USERNAME: ${EAP_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      EAP_BOOTSTRAP_ADMIN_PASSWORD: ${EAP_BOOTSTRAP_ADMIN_PASSWORD:-}
+      EAP_OIDC_ISSUER: ${EAP_OIDC_ISSUER:-}
+      EAP_OIDC_CLIENT_ID: ${EAP_OIDC_CLIENT_ID:-}
+      EAP_OIDC_CLIENT_SECRET: ${EAP_OIDC_CLIENT_SECRET:-}
+      EAP_OIDC_REDIRECT_URI: ${EAP_OIDC_REDIRECT_URI:-}
+      EAP_OIDC_AUTHORIZATION_ENDPOINT: ${EAP_OIDC_AUTHORIZATION_ENDPOINT:-}
+      EAP_OIDC_TOKEN_ENDPOINT: ${EAP_OIDC_TOKEN_ENDPOINT:-}
+      EAP_OIDC_JWKS_URI: ${EAP_OIDC_JWKS_URI:-}
+      EAP_OIDC_ROLE_MAP: ${EAP_OIDC_ROLE_MAP:-}
+    volumes:
+      - eap-data:/opt/data
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - /opt/hermes/.venv/bin/python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  web:
+    image: linggenai/eap:latest
+    command: ["dashboard", "--host", "0.0.0.0", "--port", "9119"]
+    volumes:
+      - eap-data:/opt/data
+    ports:
+      - "9119:9119"
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  eap-data:

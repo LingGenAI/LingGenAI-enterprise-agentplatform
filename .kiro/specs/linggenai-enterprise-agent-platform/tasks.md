@@ -56,6 +56,7 @@
 - 前后端权限校验（2026-12-15，任务 5.3）：后端 `test_permission_matrix.py` 5 项 × 12 个管理端点矩阵（普通用户全 403、auditor 仅审计可达、自定义角色精确授权、org_admin 不可触 platform_admin 专属、未认证 401）。前端 `App.test.tsx` 3 项（普通用户无导航 + /users 403 页、org_admin 无 License 入口、auditor 越页拒绝）。**修复测试暴露的真实缺陷**：路由原先只注册有权限项，无权限用户直达 URL 会落入重定向循环；改为全量注册 + `canVisit` 渲染 403 页，导航仍按权限隐藏。Playwright 无权限端到端：无角色账号 alice 登录后导航为空、直达 /users 显示「无访问权限」、其 token 直调后端 /users 返回 403，零控制台错误。验证：console 11 项通过，控制面 14 文件 66 项通过，typecheck 通过。
 - License 厂商签发（2026-12-15，任务 6.1）：`tools/license_issuer/`（厂商侧，台账与私钥不进客户交付物）——`document.py` 以 canonical JSON（sort_keys + 紧凑分隔符）+ Ed25519 签名，序列号 `LG-YYYYMMDD-8hex` 唯一；`ledger.py` SQLite 台账（serial_no 主键防重复登记）+ 按客户统计签发数量与席位 + CSV 导出；`cli.py` 子命令 `init`/`issue`/`verify`/`stats`/`export`（私钥文件 0600，离线验签仅需公钥）。验证：`test_license_issuer.py` 4 项（签发→离线验签、篡改 seats 验签失败、序列号唯一与客户聚合/CSV、参数校验与有效期窗口），ruff 与健康检查通过。
 - License 产品侧（2026-12-15，任务 6.2）：migration v10 `licenses`/`app_state`；`control_plane/license.py` 离线 Ed25519 验签激活（复用 6.1 文档校验），阶段机 trial（无许可按安装日 30 天、5 席位）/active/grace（过期后 7 天宽限，可登录但提示续期）/expired（登录与开通拒绝）；席位门控 `enforce_provision` 接 SSO JIT 与管理台开通（已有用户登录不受席位影响），`enforce_login` 接本地/OIDC 登录；API `/license/activate`、`/license/status`（license.manage）；管理台 License 页落地真实状态/激活/席位视图与离线吊销边界说明（R8.7：离线许可不可实时吊销，约束来自到期日与席位，超宽限自动停用）。验证：`test_license.py` 5 项（激活+审计、篡改/未配置拒绝、试用与过期、宽限与席位、登录与开通端到端），并修复同秒激活顺序缺陷（改 rowid 单调）；控制面 15 文件 71 项通过，console typecheck 通过。
+- Docker Compose 部署（2026-12-15，任务 7.2）：`deploy/docker-compose.yml` 共用上游镜像启动控制面（uvicorn `control_plane.app:app`，8000，含 /health 健康检查与 start_period）与用户台（Hermes dashboard 9119，`depends_on: service_healthy`），共享 `eap-data` 卷。`ControlPlaneConfig.from_env()` 支持 `EAP_DATABASE_PATH/HOST/PORT/LOCAL_LOGIN_ENABLED/SESSION_TTL_SECONDS/CREDENTIAL_ENCRYPTION_KEY/LICENSE_PUBLIC_KEY_PATH/OIDC_*`（密钥仅经环境注入）；新增 `bootstrap.py` 首启幂等创建平台超管（`EAP_BOOTSTRAP_*`，未设密码时仅首启日志打印一次性密码），解决全新部署无法登录的缺口。附 `deploy/README.md`（部署/环境变量/企业集成配置/升级回滚）与 `.env.example`。验证：`test_bootstrap.py` 2 项（首建幂等与角色、from_env 默认与全覆盖），控制面 16 文件 73 项通过，`docker compose config` 静态校验通过。
 - 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7。
 
 ## 阶段 1：品牌白标
@@ -97,7 +98,7 @@
 ## 阶段 7：打包与发布
 
 - [ ] 7.1 配置 macOS DMG 和 Windows x64 安装包 CI，复用上游矩阵并替换品牌与发布通道。_Requirements: R9.1_
-- [ ] 7.2 提供 Web 端 Docker Compose 一键部署和健康检查。_Requirements: R9.2_
+- [x] 7.2 提供 Web 端 Docker Compose 一键部署和健康检查。_Requirements: R9.2_
 - [ ] 7.3 发布 Gitee/GitHub Releases 附件、SHA256SUMS、升级回滚文档和 Windows SmartScreen 指引。_Requirements: R9.3–R9.5_
 
 ## 阶段 8：验收

@@ -61,7 +61,7 @@ def test_org_management_is_platform_admin_only(api) -> None:
         admin_orgs = client.get("/orgs", headers=_auth(tokens, "admin")).json()["organizations"]
         assert [org["id"] for org in admin_orgs] == ["org-acme"]
         root_orgs = client.get("/orgs", headers=_auth(tokens, "root")).json()["organizations"]
-        assert {org["name"] for org in root_orgs} == {"Acme", "Beta", "Gamma"}
+        assert {"Acme", "Beta", "Gamma"} <= {org["name"] for org in root_orgs}
 
 
 def test_user_provisioning_freeze_and_cross_org_guard(api) -> None:

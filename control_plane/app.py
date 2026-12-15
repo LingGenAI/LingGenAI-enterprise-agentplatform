@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from .admin_api import register_admin_routes
 from .auth import AuthError, AuthService
 from .audit import events_csv, record_event, search_events, verify_chain
+from .bootstrap import ensure_initial_admin
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .database import Database
 from .directory_api import register_directory_routes
@@ -82,7 +83,7 @@ def _default_range(start: str | None, end: str | None) -> tuple[str, str]:
 def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
     """Build an application without opening the database until startup."""
 
-    settings = ControlPlaneConfig() if config is None else config
+    settings = ControlPlaneConfig.from_env() if config is None else config
     database = Database(settings.database_path)
     license_key = (
         Path(settings.license_public_key_path).read_bytes()
@@ -95,6 +96,8 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         database.initialize()
+        with database.connect() as conn, conn:
+            ensure_initial_admin(conn)
         yield
 
     application = FastAPI(
