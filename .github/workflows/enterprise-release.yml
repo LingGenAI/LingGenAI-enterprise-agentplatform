@@ -1,0 +1,109 @@
+name: Enterprise Release
+
+# 企业版发布：复用上游打包脚本与 setup-pm 工具链，但走自有 Releases 通道，
+# 不使用上游 R2 CAS / Azure 签名 / 多渠道基础设施。发布只由人工触发（发布门禁）。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发布标签（vX.Y.Z，如 v1.0.0）'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  HERMES_PAYLOAD_TAG: ${{ inputs.tag }}
+
+jobs:
+  desktop-macos:
+    name: macOS DMG（arm64）
+    runs-on: macos-15
+    steps:
+      - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
+      - name: Set up the locked build toolchain
+        uses: ./.github/actions/setup-pm
+      - name: Build the branded DMG/zip (unsigned, notarization disabled)
+        env:
+          # 未采购 Apple 证书：关闭自动签名发现与公证（V1 发布说明记录边界）。
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_LINK: ''
+          APPLE_ID: ''
+          APPLE_APP_SPECIFIC_PASSWORD: ''
+        run: |
+          python3 -m scripts.bundles.desktop --variant bundled --tag "${{ inputs.tag }}" -- --mac dmg zip --publish never
+      - name: Collect macOS artifacts
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          find apps/desktop -maxdepth 3 \( -name '*.dmg' -o -name '*.zip' \) -exec cp {} "$RUNNER_TEMP/release/" \;
+          ls -la "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: release-darwin-arm64
+          path: ${{ runner.temp }}/release
+
+  desktop-windows:
+    name: Windows x64 NSIS
+    runs-on: windows-latest
+    steps:
+      - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
+      - name: Set up the locked build toolchain
+        uses: ./.github/actions/setup-pm
+      - name: Build the branded NSIS installer (unsigned; SmartScreen note in release docs)
+        run: |
+          python3 -m scripts.bundles.desktop --variant bundled --tag "${{ inputs.tag }}" -- --win nsis --x64 --publish never
+      - name: Collect Windows artifacts
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          find apps/desktop -maxdepth 3 -name '*setup.exe' -exec cp {} "$RUNNER_TEMP/release/" \;
+          ls -la "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: release-win32-x64
+          path: ${{ runner.temp }}/release
+
+  web-image:
+    name: Web Docker 镜像（控制面 + 用户台）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@4d04d5f948f62e18c7e6106fb5f01f75f1c0e010  # v3
+      - name: Log in to GHCR
+        uses: docker/login-action@e50c1b04a06d572ad9d59a9e3b59f16dbf945f81  # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push the image
+        run: |
+          IMAGE="ghcr.io/${{ github.repository }}"
+          docker build -t "$IMAGE:${{ inputs.tag }}" -t "$IMAGE:latest" .
+          docker push "$IMAGE:${{ inputs.tag }}"
+          docker push "$IMAGE:latest"
+
+  publish:
+    name: 汇总附件、SHA256SUMS 并创建 Release
+    needs: [desktop-macos, desktop-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate SHA256SUMS
+        run: |
+          cd dist
+          ls -la
+          sha256sum ./* > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create the GitHub Release with all attachments
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ inputs.tag }}" dist/* \
+            --title "LingGenAI-enterprise-agent-platform ${{ inputs.tag }}" \
+            --notes "品牌桌面安装包（macOS DMG / Windows x64 NSIS）与 Web Docker 镜像。SHA256SUMS 用于完整性校验。Windows 未签名：首次运行会出现 SmartScreen 提示，请核对 SHA256 后选择『仍要运行』。macOS 未公证：右键打开或按发布文档操作。升级与回滚见 deploy/README.md。"

@@ -44,9 +44,19 @@ not be pushed to NousResearch/hermes-agent.
   and web System/Auth surfaces branch on them. Upstream code stays intact so an
   upgrade only re-applies the switch file; `?tab=billing` deep links redirect.
 - `apps/desktop/product-identity.cjs`: the bundled variant display name is the
-  product name (drives `productName`/executable/bundle display names). `appId`,
-  kebab/pascal identifiers stay on upstream values until the release-identity
-  decision in task 7.
+  product name (drives `productName`/executable/bundle display names). Task 7
+  decision: the bundled variant's `appId` is now `com.linggenai.eap` (an
+  independent install identity, no coexistence clash with upstream Hermes);
+  kebab/pascal/cliName stay on upstream values as compatibility identifiers.
+- `apps/desktop/electron-builder.config.cjs`: the Windows target list gains
+  `nsis` plus an `nsis` block (per-user, optional install directory) so the
+  enterprise channel ships an NSIS installer without a code-signing cert;
+  upstream MSIX/Store packaging is untouched.
+- `.github/workflows/enterprise-release.yml`: product-owned release pipeline
+  (manual dispatch only) — macOS DMG/zip, Windows x64 NSIS, Web Docker image to
+  GHCR, SHA256SUMS and a GitHub Release via `gh`. Reuses
+  `scripts/bundles/desktop.py` and `.github/actions/setup-pm`; none of the
+  upstream R2/Azure/multi-channel infrastructure is used.
 - `hermes_cli/plugins_cmd_install.py::cmd_install`: before any source resolution
   or network access, calls `control_plane.enterprise_gates.gate_plugin_install`.
   When `enterprise.control_plane` (url/token) is configured, plugin installs

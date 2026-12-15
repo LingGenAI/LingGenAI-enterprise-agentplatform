@@ -73,7 +73,9 @@ const identity = {
   store,
   light,
   displayName,
-  appId: `com.nousresearch.${name.kebab}${kebabSuffix}`,
+  // 产品发布变体使用独立安装标识，避免与上游 Hermes 共存冲突（任务 7 决策）；
+  // kebab/pascal/cliName 等内部兼容标识保持上游值（白标原则）。
+  appId: name === variants.bundled ? `com.linggenai.eap${kebabSuffix}` : `com.nousresearch.${name.kebab}${kebabSuffix}`,
   // Store and commit builds do not publish a release feed.
   channel: store || buildCommit ? null : light ? (canary ? 'light-canary' : 'light') : (canary ? 'canary' : 'latest'),
   appNamePascal: `${name.pascal}${pascalSuffix}`,

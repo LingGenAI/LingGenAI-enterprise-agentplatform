@@ -280,7 +280,7 @@ module.exports = {
   win: {
     executableName: windowsExecutableName,
     legalTrademarks: displayName,
-    target: ['msix'],
+    target: ['msix', 'nsis'],
     // The updaters' relaunch waiter is PowerShell run outside the package. The
     // sealed payload's snapshot omits scripts/, so it ships as a resource
     // (RELAUNCH_WAITER_SCRIPT in electron/updater/relaunch-waiter.ts).
@@ -290,6 +290,13 @@ module.exports = {
       ...(autoUpdateFeed ? [{ from: 'build/Update.appinstaller', to: 'Update.appinstaller' }] : [])
     ],
     ...windowsSigning()
+  },
+  nsis: {
+    // 企业 V1 Windows 安装包：NSIS 无需代码签名证书（SmartScreen 提示见发布文档）。
+    oneClick: false,
+    perMachine: false,
+    allowToChangeInstallationDirectory: true,
+    artifactName: displayName + '-${version}-win-x64-setup.exe'
   },
   msix: {
     // A store build uses the Partner Center packaging identity (the Store
