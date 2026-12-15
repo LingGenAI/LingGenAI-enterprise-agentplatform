@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from .auth import AuthError, AuthService
+from .audit import events_csv, record_event, search_events, verify_chain
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .database import Database
 from .rbac import has_permission, user_role_names
@@ -154,8 +155,11 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
     def logout(authorization: str | None = Header(default=None)) -> dict[str, bool]:
         token = _bearer_token(authorization)
         with database.connect() as conn, conn:
-            if not revoke_session(conn, token):
+            row = verify_session(conn, token)
+            if row is None:
                 raise HTTPException(status_code=401, detail="unknown or expired session")
+            revoke_session(conn, token)
+            record_event(conn, action="auth.logout", actor_id=row[1], org_id=row[5])
             return {"revoked": True}
 
     @application.post("/auth/refresh")
@@ -240,6 +244,64 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
         return _report_response(report, format)
+
+    @application.get("/audit/search")
+    def audit_search_api(
+        actor_id: str | None = None,
+        org_id: str | None = None,
+        action: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        format: str = "json",
+        authorization: str | None = Header(default=None),
+    ):
+        with database.connect() as conn:
+            actor = _authenticated_user(conn, authorization)
+            if not has_permission(conn, actor[1], "audit.view"):
+                raise HTTPException(status_code=403, detail="audit.view is required")
+            target_org = org_id or actor[5]
+            if target_org != actor[5] and "platform_admin" not in user_role_names(
+                conn, actor[1]
+            ):
+                raise HTTPException(status_code=403, detail="cross-organization audit is platform-admin only")
+            events = search_events(
+                conn,
+                actor_id=actor_id,
+                org_id=target_org,
+                action=action,
+                start=start,
+                end=end,
+            )
+        if format == "csv":
+            return PlainTextResponse(
+                events_csv(events),
+                media_type="text/csv; charset=utf-8",
+                headers={"Content-Disposition": 'attachment; filename="audit-events.csv"'},
+            )
+        if format != "json":
+            raise HTTPException(status_code=400, detail="format must be json or csv")
+        return {"events": events, "count": len(events)}
+
+    @application.get("/audit/integrity")
+    def audit_integrity_api(authorization: str | None = Header(default=None)):
+        with database.connect() as conn, conn:
+            actor = _authenticated_user(conn, authorization)
+            if not has_permission(conn, actor[1], "audit.view"):
+                raise HTTPException(status_code=403, detail="audit.view is required")
+            result = verify_chain(conn)
+            if not result.ok:
+                record_event(
+                    conn,
+                    action="audit.integrity_failed",
+                    actor_id=actor[1],
+                    org_id=actor[5],
+                    target=result.broken_event_id,
+                )
+        return {
+            "ok": result.ok,
+            "checked": result.checked,
+            "broken_event_id": result.broken_event_id,
+        }
 
     return application
 

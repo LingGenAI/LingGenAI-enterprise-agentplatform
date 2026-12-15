@@ -48,6 +48,7 @@
 - quota-proxy 与凭证池（2026-12-14，任务 3.1）：migration v5 建 `quota_policies`/`credentials`/`usage_records`/`inflight_requests`。`control_plane/credentials.py`：Fernet 加密存储（密钥来自配置 `credential_encryption_key`，密文不落列表/日志，仅留末 4 位 key_hint），LRU 多 key 轮换 + `use_count`/`last_used_at` 供 provider 侧对账。`control_plane/quota.py`：org/role/user 三级最严并发判定 + inflight 占位生命周期（启动清空残留）。`control_plane/quota_proxy.py`：独立 FastAPI 应用 `POST /v1/chat/completions`——session 鉴权（不信任客户端自报身份）→ 输入校验 → 并发超限 429（含 `/usage` 指引）→ 凭证 checkout → 转发（可注入 transport，生产 urllib 60s timeout）→ `usage.py` 明细幂等落库（`request_id` 唯一防重试重复记账；provider 未返回 usage 时 `usage_source=estimated, estimated=1`，不伪装精确账单）；流式明确 501 而非半支持；上游失败释放占位且不记账。验证：`test_credentials.py` 3 项 + `test_quota_proxy.py` 7 项，控制面 7 文件 35 项通过，ruff 通过。剩余：日/月 token 与请求数周期判定、日聚合、降级归 3.2；报表/CSV 归 3.3；流式结算与 fail-open 告警归 8.2。
 - 周期配额与日聚合（2026-12-14，任务 3.2）：migration v6 建 `usage_daily`（org/user/model/day 主键）；`record_usage` 明细与聚合同事务写入，重复 `request_id` 两者都不动（幂等）。`quota.py` 新增 `check_period_quota`：日/月 token 与请求数上限，org/role/user 三级适用策略逐个核计（月窗口从 `usage_daily` 按日汇总），超限集合中 block 优先于 degrade、同级取 limit 最小（最严生效）。proxy `_apply_period_quota`：block → 429 含 period/limit/current 与 `/usage` 链接；degrade → 就地改写转发模型并落实际模型计量，不产生被阻断请求的计费记录。验证：`test_quota.py` 4 项（聚合幂等、三级最严、月窗口与 block 优先级、degrade 决策）+ proxy 新增阻断/降级集成测试，控制面 8 文件 40 项通过，ruff 与健康检查通过。
 - 用量与账单报表（2026-12-14，任务 3.3）：migration v7 `model_rates`；`control_plane/reports.py` 按 org/team/user/model 四维聚合 `usage_daily`（team 取直接成员，未分配部门单列），按 model 费率计成本；未配置费率的 model 列入 `unrated_models` 且该组 cost 留空（不静默按 0 计费），估算用量在 meta 单独给出 `estimated_tokens`/`estimated_requests`，不混入精确账单；`report_csv` 导出 UTF-8 CSV 附件。API：`/usage/report`（需 `quota.manage`，默认本组织当月至今，跨组织仅 platform_admin）、`/usage/me`（个人仅本人），`format=json|csv`。V1 不接支付网关。验证：`test_reports.py` 3 项（四维聚合与租户隔离、费率/估算/CSV、API 权限与跨组织拒绝），控制面 9 文件 43 项通过，ruff 与健康检查通过。
+- 审计事件与哈希链（2026-12-15，任务 4.1）：migration v8 `audit_events` + UPDATE/DELETE 触发器（WORM 追加写）；`control_plane/audit.py` 以规范序列化（sort_keys + 紧凑分隔符）+ prev_hash 构成 SHA-256 链，`verify_chain` 逐行重算并报告首个损坏事件（攻击者即使 DROP 触发器篡改也会被检出），`search_events` 按 actor/org/action/时间检索（硬上限 10000），`events_csv` 导出。接线真实消费者：本地/OIDC 登录成功写 `auth.login`、SSO JIT 首登写 `user.provision`、登出写 `auth.logout`。API：`/audit/search`（需 `audit.view`，跨组织仅 platform_admin，支持 CSV）、`/audit/integrity`（校验失败时追加 `audit.integrity_failed` 事件）。验证：`test_audit.py` 5 项（链链接与 WORM、DROP 触发器后篡改可检、检索/CSV、登录审计接线、API 权限与跨组织），控制面 10 文件 48 项通过，ruff 与健康检查通过。
 - 剩余：OAuth Client 配置化与回调页替换（R1.4）未完成；安装器 `progress.tsx` 标题文案待统一；`appId`/pascal 内部标识统一并入任务 7。
 
 ## 阶段 1：品牌白标
@@ -72,7 +73,7 @@
 
 ## 阶段 4：审计与审批
 
-- [ ] 4.1 实现审计事件模型、哈希链、完整性校验、检索和导出。_Requirements: R6.1, R6.2, R6.5_
+- [x] 4.1 实现审计事件模型、哈希链、完整性校验、检索和导出。_Requirements: R6.1, R6.2, R6.5_
 - [ ] 4.2 实现审批流引擎，并挂接 Hermes approval、插件安装、凭证签发和超额申请。_Requirements: R6.3, R6.4_
 
 ## 阶段 5：双前端

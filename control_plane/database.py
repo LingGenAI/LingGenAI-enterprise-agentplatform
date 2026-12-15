@@ -245,6 +245,38 @@ MIGRATIONS = (
             """,
         ),
     ),
+    Migration(
+        version=8,
+        name="append_only_audit_events",
+        statements=(
+            """
+            CREATE TABLE audit_events (
+                id TEXT PRIMARY KEY,
+                ts TEXT NOT NULL,
+                actor_id TEXT,
+                org_id TEXT,
+                action TEXT NOT NULL,
+                target TEXT,
+                detail_json TEXT NOT NULL DEFAULT '{}',
+                prev_hash TEXT NOT NULL,
+                hash TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            "CREATE INDEX idx_audit_ts ON audit_events (ts)",
+            "CREATE INDEX idx_audit_actor ON audit_events (actor_id)",
+            "CREATE INDEX idx_audit_org ON audit_events (org_id)",
+            "CREATE INDEX idx_audit_action ON audit_events (action)",
+            """
+            CREATE TRIGGER audit_events_no_update BEFORE UPDATE ON audit_events
+            BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END
+            """,
+            """
+            CREATE TRIGGER audit_events_no_delete BEFORE DELETE ON audit_events
+            BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END
+            """,
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

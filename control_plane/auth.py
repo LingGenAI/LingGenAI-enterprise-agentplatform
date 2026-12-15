@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 import jwt
 
 from .config import ControlPlaneConfig, OIDCConfig
+from .audit import record_event
 from .oidc import (
     HttpGet,
     HttpPost,
@@ -68,7 +69,7 @@ class AuthService:
             )
         user = conn.execute(
             """
-            SELECT u.id, u.password_hash, u.status
+            SELECT u.id, u.password_hash, u.status, u.org_id
             FROM users u JOIN organizations o ON o.id = u.org_id
             WHERE o.name = ? AND u.username = ?
             """,
@@ -78,7 +79,15 @@ class AuthService:
             raise AuthError("invalid organization, username or password", status_code=401)
         if user[2] != "active":
             raise AuthError("user is not active", status_code=403)
-        return self._issue(conn, user[0], idp="local")
+        issued = self._issue(conn, user[0], idp="local")
+        record_event(
+            conn,
+            action="auth.login",
+            actor_id=user[0],
+            org_id=user[3],
+            detail={"idp": "local"},
+        )
+        return issued
 
     # --- OIDC SSO (R4.1, R4.4) ----------------------------------------------
 
@@ -114,7 +123,15 @@ class AuthService:
             raise AuthError("OIDC token validation failed", status_code=401) from exc
         identity = map_claims(oidc, claims)
         user_id = self._upsert_sso_user(conn, identity)
-        return self._issue(conn, user_id, idp="oidc")
+        issued = self._issue(conn, user_id, idp="oidc")
+        record_event(
+            conn,
+            action="auth.login",
+            actor_id=user_id,
+            org_id=identity.org_id,
+            detail={"idp": "oidc"},
+        )
+        return issued
 
     def _require_oidc(self) -> OIDCConfig:
         if self._config.oidc is None:
@@ -166,6 +183,14 @@ class AuthService:
                 identity.org_id,
                 identity.username,
                 subject=identity.subject,
+            )
+            record_event(
+                conn,
+                action="user.provision",
+                actor_id=user_id,
+                org_id=identity.org_id,
+                target=user_id,
+                detail={"source": "oidc-jit"},
             )
         for role_name in sorted(identity.roles):
             self._assign_named_role(conn, user_id, identity.org_id, role_name)
