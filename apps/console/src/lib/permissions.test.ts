@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { canVisit, hasPermission, isPlatformAdmin, visibleNav } from "./permissions";
+
+describe("console permission model", () => {
+  it("unions permissions across roles", () => {
+    expect(hasPermission(["user"], "agent.use")).toBe(true);
+    expect(hasPermission(["user"], "users.manage")).toBe(false);
+    expect(hasPermission(["user", "auditor"], "audit.view")).toBe(true);
+    expect(hasPermission([], "agent.use")).toBe(false);
+  });
+
+  it("filters navigation by role and platform-only entries", () => {
+    const userNav = visibleNav(["user"]);
+    expect(userNav).toHaveLength(0);
+
+    const auditorNav = visibleNav(["auditor"]);
+    expect(auditorNav.map((entry) => entry.path)).toEqual(["/audit"]);
+
+    const orgAdminNav = visibleNav(["org_admin"]);
+    expect(orgAdminNav.map((entry) => entry.path)).not.toContain("/license");
+    expect(orgAdminNav.map((entry) => entry.path)).toContain("/users");
+
+    const platformNav = visibleNav(["platform_admin"]);
+    expect(platformNav.map((entry) => entry.path)).toContain("/license");
+  });
+
+  it("denies route visits without the required permission", () => {
+    expect(canVisit(["user"], "/users")).toBe(false);
+    expect(canVisit(["org_admin"], "/users")).toBe(true);
+    expect(canVisit(["org_admin"], "/license")).toBe(false);
+    expect(canVisit(["platform_admin"], "/license")).toBe(true);
+    expect(canVisit(["user"], "/unknown")).toBe(true);
+  });
+
+  it("recognizes platform admins", () => {
+    expect(isPlatformAdmin(["platform_admin"])).toBe(true);
+    expect(isPlatformAdmin(["org_admin"])).toBe(false);
+  });
+});

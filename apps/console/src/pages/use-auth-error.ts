@@ -1,0 +1,22 @@
+import { useCallback, useState } from "react";
+import { ApiError } from "@/lib/api";
+
+/** 页面级操作包装：统一错误呈现，401 时回登录页。 */
+export function useAuthError() {
+  const [error, setError] = useState("");
+
+  const run = useCallback(async (action: () => Promise<unknown>) => {
+    setError("");
+    try {
+      await action();
+    } catch (exc) {
+      if (exc instanceof ApiError && exc.status === 401) {
+        window.location.assign("/login");
+        return;
+      }
+      setError(exc instanceof Error ? exc.message : "操作失败");
+    }
+  }, []);
+
+  return { error, run };
+}

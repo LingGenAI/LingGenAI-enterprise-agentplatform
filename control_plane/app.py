@@ -7,11 +7,13 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from .admin_api import register_admin_routes
 from .auth import AuthError, AuthService
+from .directory_api import register_directory_routes
 from .audit import events_csv, record_event, search_events, verify_chain
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .database import Database
@@ -96,7 +98,16 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
     application.state.database = database
     application.state.auth = auth
 
+    # 双前端（用户台/管理台）跨源调用控制面；Bearer 方案不使用 Cookie。
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
     register_admin_routes(application, database, settings)
+    register_directory_routes(application, database, settings)
 
     @application.get("/health", response_model=None)
     def health() -> JSONResponse:

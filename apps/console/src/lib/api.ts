@@ -1,0 +1,226 @@
+/** LingGenAI 管理台控制面客户端：统一鉴权、错误与端点类型。 */
+
+const TOKEN_KEY = "eap-console-token";
+const URL_KEY = "eap-control-plane-url";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function baseUrl(): string {
+  const injected = (import.meta.env?.VITE_CONTROL_PLANE_URL ?? "") as string;
+  if (injected) return injected.replace(/\/$/, "");
+  try {
+    return (localStorage.getItem(URL_KEY) ?? "").replace(/\/$/, "");
+  } catch {
+    return "";
+  }
+}
+
+export function getToken(): string {
+  try {
+    return localStorage.getItem(TOKEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setToken(token: string): void {
+  try {
+    localStorage.setItem(TOKEN_KEY, token);
+  } catch {
+    /* localStorage 不可用时仅保内存会话由页面自行处理 */
+  }
+}
+
+export function clearToken(): void {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+type FetchLike = typeof fetch;
+
+export async function api<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  fetchImpl?: FetchLike,
+): Promise<T> {
+  const doFetch = fetchImpl ?? fetch;
+  const token = getToken();
+  let response: Response;
+  try {
+    response = await doFetch(`${baseUrl()}${path}`, {
+      method,
+      headers: {
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+  } catch {
+    throw new ApiError(0, "控制面服务不可达，请检查网络或联系管理员");
+  }
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      (typeof detail?.detail === "string" && detail.detail) || `请求失败（${response.status}）`,
+    );
+  }
+  return (await response.json()) as T;
+}
+
+export interface SessionInfo {
+  user_id: string;
+  username: string;
+  org_id: string;
+  idp: string;
+  roles: string[];
+}
+
+export const loginLocal = (org: string, username: string, password: string) =>
+  api<{ token: string }>("POST", "/auth/local/login", { org, username, password });
+export const fetchMe = () => api<SessionInfo>("GET", "/auth/me");
+export const logout = () => api<{ revoked: boolean }>("POST", "/auth/logout", {});
+
+export const listOrgs = () => api<{ organizations: Org[] }>("GET", "/orgs");
+export const createOrg = (name: string) => api("POST", "/orgs", { name });
+export const setOrgStatus = (id: string, status: string) =>
+  api("POST", `/orgs/${id}/status`, { status });
+
+export const listUsers = () => api<{ users: ConsoleUser[] }>("GET", "/users");
+export const createUser = (input: { username: string; password?: string; team_id?: string }) =>
+  api("POST", "/users", input);
+export const setUserStatus = (id: string, status: string) =>
+  api("POST", `/users/${id}/status`, { status });
+export const assignRole = (userId: string, role: string, action: "assign" | "revoke") =>
+  api("POST", `/users/${userId}/roles`, { role, action });
+
+export const listRoles = () => api<{ roles: Role[] }>("GET", "/roles");
+export const createRole = (name: string, permissions: string[]) =>
+  api("POST", "/roles", { name, permissions });
+
+export const listPolicies = () => api<{ policies: QuotaPolicy[] }>("GET", "/quota/policies");
+export const savePolicy = (policy: QuotaPolicy) => api("POST", "/quota/policies", policy);
+
+export const usageReport = (scope: string, start: string, end: string) =>
+  api<UsageReport>("GET", `/usage/report?scope=${scope}&start=${start}&end=${end}`);
+
+export const searchAudit = (params: Record<string, string>) =>
+  api<{ events: AuditEvent[]; count: number }>(
+    "GET",
+    `/audit/search?${new URLSearchParams(params)}`,
+  );
+export const auditIntegrity = () =>
+  api<{ ok: boolean; checked: number; broken_event_id: string | null }>("GET", "/audit/integrity");
+
+export const listApprovals = (box: "mine" | "inbox") =>
+  api<{ requests: ApprovalItem[] }>("GET", `/approvals?box=${box}`);
+export const decideApproval = (id: string, approved: boolean) =>
+  api("POST", `/approvals/${id}/decision`, { approved });
+export const executeApproval = (id: string) => api("POST", `/approvals/${id}/execute`, {});
+export const cancelApproval = (id: string) => api("POST", `/approvals/${id}/cancel`, {});
+export const defineFlow = (input: {
+  name: string;
+  trigger: string;
+  approver_role: string;
+  timeout_seconds?: number;
+}) => api("POST", "/approvals/flows", input);
+
+export const listCredentials = () => api<{ credentials: CredentialItem[] }>("GET", "/credentials");
+export const createCredential = (input: { provider: string; label: string; secret: string }) =>
+  api("POST", "/credentials", input);
+export const setCredentialStatus = (id: string, status: string) =>
+  api("POST", `/credentials/${id}/status`, { status });
+
+export interface Org {
+  id: string;
+  name: string;
+  status: string;
+}
+
+export interface ConsoleUser {
+  id: string;
+  username: string;
+  status: string;
+  team_id: string | null;
+  profile_id: string | null;
+  roles: string[];
+}
+
+export interface Role {
+  id: string;
+  name: string;
+  builtin: boolean;
+  org_id: string | null;
+  permissions: string[];
+}
+
+export interface QuotaPolicy {
+  scope: string;
+  scope_id: string;
+  period: string;
+  token_limit: number | null;
+  request_limit: number | null;
+  concurrency_limit: number | null;
+  overflow_action: string;
+  degrade_model: string | null;
+}
+
+export interface UsageRow {
+  key: string;
+  label: string;
+  input_tokens: number;
+  output_tokens: number;
+  requests: number;
+  tool_calls: number;
+  cost: number | null;
+}
+
+export interface UsageReport {
+  rows: UsageRow[];
+  unrated_models: string[];
+  estimated_tokens: number;
+  estimated_requests: number;
+  currency: string;
+}
+
+export interface AuditEvent {
+  id: string;
+  ts: string;
+  actor_id: string | null;
+  org_id: string | null;
+  action: string;
+  target: string | null;
+  detail: Record<string, unknown>;
+  hash: string;
+}
+
+export interface ApprovalItem {
+  id: string;
+  flow_id: string;
+  org_id: string;
+  requester_id: string;
+  payload: Record<string, unknown>;
+  status: string;
+  expires_at: string;
+}
+
+export interface CredentialItem {
+  id: string;
+  label: string;
+  provider: string;
+  key_hint: string;
+  status: string;
+  use_count: number;
+  last_used_at: string | null;
+}
