@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "verify":
-        data = json.loads(Path(args.file).read_text(encoding="utf-8"))
+        data = json.loads(Path(args.file).read_text(encoding="utf-8-sig"))
         document = verify_signed_dict(data, _load_public(args.public_key))
         print(json.dumps(document.payload(), ensure_ascii=False, indent=2))
         print("验签通过")
