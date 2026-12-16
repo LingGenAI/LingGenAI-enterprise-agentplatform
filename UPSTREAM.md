@@ -83,6 +83,17 @@ not be pushed to NousResearch/hermes-agent.
 
 The patches above are the only upstream source changes introduced by the brand layer.
 
+## Removed Upstream Automation
+
+- `.github/workflows/`: the upstream CI matrix (56 workflows — CI, CodeQL, Nix,
+  Docker publish, stable/canary releases, desktop release bundles, install-E2E,
+  plugin catalog, PM bundle, lint autofix, etc.) has been removed. Those
+  workflows depend on Nous R2/Azure/private-runner infrastructure and repo
+  secrets the product does not have, so they failed on every push and notified
+  the owner. Only `enterprise-release.yml` (manual dispatch, product-owned
+  channels) remains. Re-adding any of them requires an explicit decision and the
+  matching infrastructure.
+
 ## Upgrade Procedure
 
 1. Fetch upstream tags and inspect the release notes and diff.
