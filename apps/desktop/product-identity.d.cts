@@ -11,6 +11,9 @@ interface ProductIdentity {
   appNamePascal: string
   /** Artifact prefix stays compatible with release archive consumers. */
   artifactNamePascal: string
+  /** Release download filename prefix (e.g. "LingGenAI-EAP-Bundled"); never used
+   *  for appId, userData or MSIX identity, so renaming it cannot move install state. */
+  releaseArtifactPascal: string
   /** Windows GUI executable stem; not the payload CLI launcher path. */
   windowsExecutableName: string
   /** Exposed payload CLI command. */

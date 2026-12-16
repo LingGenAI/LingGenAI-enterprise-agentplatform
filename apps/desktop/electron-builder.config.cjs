@@ -23,6 +23,7 @@ const {
   appId,
   appNamePascal,
   artifactNamePascal,
+  releaseArtifactPascal,
   windowsExecutableName,
   channel,
   msixAppIdWithOrg,
@@ -119,7 +120,9 @@ module.exports = {
   // A store build is archived, never served to a feed — prefix its artifact
   // so it can't collide with the out-of-store MSIX of the same tag/arch, and
   // the release pipeline can keep the two apart.
-  artifactName: `${store ? 'Store-' : ''}${artifactNamePascal}-${artifactVersionPattern}-\${os}-\${arch}.\${ext}`,
+  // Release filenames use `releaseArtifactPascal` so the shipped download reads
+  // as the product; `artifactNamePascal` stays for archive-consumer compatibility.
+  artifactName: `${store ? 'Store-' : ''}${releaseArtifactPascal}-${artifactVersionPattern}-\${os}-\${arch}.\${ext}`,
   icon: 'assets/icon',
   // The electron-updater feed. CI builds set CLOUDFLARE_R2_PUBLIC_URL (the R2
   // public bucket / custom domain) and publish there — the feed yml, blockmaps

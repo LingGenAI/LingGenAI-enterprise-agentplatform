@@ -18,7 +18,11 @@ const variants = {
   bundled: {
     display: 'LingGenAI-enterprise-agent-platform',
     kebab: 'hermes-bundled',
-    pascal: 'HermesBundled'
+    pascal: 'HermesBundled',
+    // 面向客户的下载文件名前缀（LingGenAI-EAP-Bundled-x.y.z-…）独立于内部
+    // 兼容标识：appNamePascal/artifactNamePascal 驱动 appId、userData 与 MSIX
+    // 身份，改动会破坏既有安装的隔离，故只换发布产物名（白标原则）。
+    releaseArtifactPascal: 'LingGenAI-EAP-Bundled'
   }
 }
 
@@ -80,6 +84,8 @@ const identity = {
   channel: store || buildCommit ? null : light ? (canary ? 'light-canary' : 'light') : (canary ? 'canary' : 'latest'),
   appNamePascal: `${name.pascal}${pascalSuffix}`,
   artifactNamePascal: name.pascal,
+  // Release download filenames only; internal identity fields stay upstream-compatible.
+  releaseArtifactPascal: name.releaseArtifactPascal || name.pascal,
   windowsExecutableName: kebabSuffix ? cliName : displayName,
   cliName,
   msixAppIdWithOrg: `NousResearch.${name.pascal}${pascalSuffix}`,
