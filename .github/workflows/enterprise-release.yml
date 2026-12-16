@@ -133,7 +133,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push the image
         run: |
-          IMAGE="ghcr.io/${{ github.repository }}"
+          # Docker 标签必须全小写，github.repository 含大写（LingGenAI）。
+          REPO_LOWER=$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          IMAGE="ghcr.io/$REPO_LOWER"
           docker build -t "$IMAGE:${{ inputs.tag }}" -t "$IMAGE:latest" .
           docker push "$IMAGE:${{ inputs.tag }}"
           docker push "$IMAGE:latest"
@@ -141,7 +143,9 @@ jobs:
   publish:
     name: 汇总附件、SHA256SUMS 并创建 Release
     # macOS 成功即发布（Windows 失败不阻塞下载页面），附件按实际存在的取。
-    if: always() && needs.desktop-macos.result == 'success'
+    # 任一桌面产物成功即发布（GitHub 托管 macOS runner 容量不足不应阻塞 Windows 交付）；
+    # macOS 缺附件可后补。
+    if: always() && (needs.desktop-macos.result == 'success' || needs.desktop-windows.result == 'success')
     needs: [desktop-macos, desktop-windows]
     runs-on: ubuntu-latest
     steps:
