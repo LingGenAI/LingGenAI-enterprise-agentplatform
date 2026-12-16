@@ -212,8 +212,8 @@ test('packaging isolates boot metadata and executable names without renaming rel
   // Release filenames carry the product prefix without touching boot metadata:
   // `artifactNamePascal` still drives appId/userData/MSIX identity.
   assert.equal(stableIdentity.artifactNamePascal, 'HermesBundled')
-  assert.equal(stableIdentity.releaseArtifactPascal, 'LingGentAI-EAP-Bundled')
-  assert.equal(stable.artifactName?.startsWith('LingGentAI-EAP-Bundled-'), true)
+  assert.equal(stableIdentity.releaseArtifactPascal, 'LingGenAI-EAP-Bundled')
+  assert.equal(stable.artifactName?.startsWith('LingGenAI-EAP-Bundled-'), true)
   assert.equal(stable.extraMetadata.productName || pkg.productName, pkg.productName)
 
   process.env.HERMES_PAYLOAD_TAG = 'v0.28.0'
@@ -253,7 +253,7 @@ test('packaging isolates boot metadata and executable names without renaming rel
     assert.equal(
       config.artifactName,
       build === 'canary'
-        ? 'LingGentAI-EAP-Bundled-0.28.0_canary.20260818T000000Z-${os}-${arch}.${ext}'
+        ? 'LingGenAI-EAP-Bundled-0.28.0_canary.20260818T000000Z-${os}-${arch}.${ext}'
         : stable.artifactName
     )
     assert.equal(config.msix.customManifestPath, 'build/msix-manifest.xml')
@@ -280,7 +280,7 @@ test('packaging isolates boot metadata and executable names without renaming rel
   process.env.HERMES_PAYLOAD_TAG = 'commit.20260818T000000Z-v0.28.0'
   process.env.HERMES_BUILD_COMMIT = 'abcdef1234567890abcdef1234567890abcdef12'
   process.env.HERMES_PAYLOAD_VERSION = '0.28.0+commit.20260818T000000Z'
-  assert.equal(load().artifactName, 'LingGentAI-EAP-Bundled-0.28.0_commit.20260818T000000Z-${os}-${arch}.${ext}')
+  assert.equal(load().artifactName, 'LingGenAI-EAP-Bundled-0.28.0_commit.20260818T000000Z-${os}-${arch}.${ext}')
 })
 
 test('store inherits the bundled app identity (shared userData) but swaps the MSIX packaging identity', async (): Promise<void> => {
