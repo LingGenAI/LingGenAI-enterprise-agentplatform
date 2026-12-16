@@ -4,7 +4,7 @@ import { api, type SharedMetricsConsent } from "@/lib/api";
 import { useProfileScope } from "@/contexts/useProfileScope";
 import { useI18n } from "@/i18n";
 
-const DOCS_URL = "https://github.com/zhoujiarong139/zhou-enterprise-agent";
+const DOCS_URL = "https://github.com/LingGenAI/zhou-enterprise-agent";
 const STORAGE_KEY = "sharedMetricsOfferDismissed";
 
 /**

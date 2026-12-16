@@ -11,7 +11,7 @@ LingGenAI-enterprise-agent-platform 是基于 Hermes Agent（MIT，基线 v1.0.2
 | 上游基线 | NousResearch/hermes-agent v1.0.2，提交 `750c82d8c6ea29fe0d431cd71d4baef86692eb64` |
 | 产品名 | `LingGenAI-enterprise-agent-platform` |
 | 仓库名 | GitHub `zhou-enterprise-agent`；Gitee `LingGenAI-EAP` |
-| GitHub 仓库 | `https://github.com/zhoujiarong139/zhou-enterprise-agent`（完整上游历史） |
+| GitHub 仓库 | `https://github.com/LingGenAI/zhou-enterprise-agent`（完整上游历史） |
 | Gitee 仓库 | `https://gitee.com/zhoujiarongs/LingGenAI-EAP`（产品快照历史） |
 | 计费边界 | V1 仅计量和账单报表，不接支付网关 |
 | License | 离线 Ed25519 签名文件，无厂商联网验证，签发数量按客户统计 |

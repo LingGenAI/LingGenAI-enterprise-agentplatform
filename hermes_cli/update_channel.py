@@ -48,7 +48,7 @@ CHANNEL_MAIN = "main"
 CHANNEL_STABLE = "stable"
 CHANNEL_CANARY = "canary"
 
-_PRODUCT_RELEASES_URL = "https://github.com/zhoujiarong139/zhou-enterprise-agent/releases"
+_PRODUCT_RELEASES_URL = "https://github.com/LingGenAI/zhou-enterprise-agent/releases"
 _DESKTOP_CANARY_DOWNLOADS_URL = _PRODUCT_RELEASES_URL
 _DESKTOP_STORE_CANARY_DOCS_URL = _PRODUCT_RELEASES_URL
 _DESKTOP_STABLE_DOWNLOADS_URL = _PRODUCT_RELEASES_URL

@@ -35,9 +35,9 @@ import {
 import { ListRow, Pill } from './primitives'
 
 // Product downloads live on our own Releases, not the upstream Nous asset host.
-export const CANARY_DOWNLOADS_URL = 'https://github.com/zhoujiarong139/zhou-enterprise-agent/releases'
-export const CANARY_DOCS_URL = 'https://github.com/zhoujiarong139/zhou-enterprise-agent/releases'
-export const STABLE_DOWNLOADS_URL = 'https://github.com/zhoujiarong139/zhou-enterprise-agent/releases'
+export const CANARY_DOWNLOADS_URL = 'https://github.com/LingGenAI/zhou-enterprise-agent/releases'
+export const CANARY_DOCS_URL = 'https://github.com/LingGenAI/zhou-enterprise-agent/releases'
+export const STABLE_DOWNLOADS_URL = 'https://github.com/LingGenAI/zhou-enterprise-agent/releases'
 
 interface SourceUpdateChannelRowProps {
   saved: SourceUpdateChannel

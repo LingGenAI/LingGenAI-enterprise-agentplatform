@@ -33,7 +33,7 @@ OFFER_CHOICES = (
     ("No thanks", False, False),
 )
 _NO_THANKS = len(OFFER_CHOICES) - 1
-DOCS_URL = "https://github.com/zhoujiarong139/zhou-enterprise-agent"
+DOCS_URL = "https://github.com/LingGenAI/zhou-enterprise-agent"
 _OFFER_DESCRIPTION = "\n".join((
     "Shared metrics are bounded counters: activity, outcomes, error classes (with a",
     "fixed-list reason when a memory write, compression, update or install fails),",

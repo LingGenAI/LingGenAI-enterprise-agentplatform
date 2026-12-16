@@ -18,7 +18,11 @@ from hermes_platform.resolver.git import resolve_usable_git
 # Product patch (LingGenAI EAP): this product's own repository is an official
 # origin for its installs. The upstream slug stays so an install carried over
 # from before the fork still migrates.
-_OFFICIAL_ORIGIN_SLUGS = frozenset({"nousresearch/hermes-agent", "zhoujiarong139/zhou-enterprise-agent"})
+_OFFICIAL_ORIGIN_SLUGS = frozenset({
+    "nousresearch/hermes-agent",
+    "zhoujiarong139/zhou-enterprise-agent",  # 转移前 slug，保留以兼容既有安装
+    "linggenai/zhou-enterprise-agent",
+})
 _SEMVER_RE = re.compile(
     r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
     r"(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$"

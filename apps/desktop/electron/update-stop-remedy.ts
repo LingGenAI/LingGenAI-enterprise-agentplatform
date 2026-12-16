@@ -7,7 +7,7 @@ import path from 'node:path'
 const STOP_CLASS_TOKEN = /^[a-z][a-z0-9_]{0,39}$/
 
 // Product patch (LingGenAI EAP): releases live on our own GitHub Releases.
-const UPDATES_GUIDE = 'https://github.com/zhoujiarong139/zhou-enterprise-agent/releases'
+const UPDATES_GUIDE = 'https://github.com/LingGenAI/zhou-enterprise-agent/releases'
 
 export interface UpdateStop {
   stopClass: string

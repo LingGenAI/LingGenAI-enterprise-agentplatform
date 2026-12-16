@@ -17,7 +17,7 @@ not be pushed to NousResearch/hermes-agent.
 - GitHub repository: `zhou-enterprise-agent` (full upstream history).
 - Gitee repository: `LingGenAI-EAP` (slim product snapshot history).
 
-- GitHub: `https://github.com/zhoujiarong139/zhou-enterprise-agent.git`
+- GitHub: `https://github.com/LingGenAI/zhou-enterprise-agent.git`
 - Gitee: `https://gitee.com/zhoujiarongs/LingGenAI-EAP.git`
 
 ## Modification Layers

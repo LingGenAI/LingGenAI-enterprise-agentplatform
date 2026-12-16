@@ -17,11 +17,11 @@
 - `pnpm install --frozen-lockfile` 通过：8 个 workspace、1108 个包，锁文件供应链策略检查通过且无漂移。
 - `pnpm --filter hermes run build` 通过，桌面渲染层和 Electron 产物生成于 `apps/desktop/dist/`。
 - Python 环境初始化尚未通过：`source ./activate` 在解析 `defusedxml==0.7.1` 时因软件包索引缺少上传时间而触发上游 release-age 校验。已分别尝试显式 `UV_INDEX_URL=https://pypi.org/simple`、同时设置 `UV_DEFAULT_INDEX` 并排除 pip 配置，仍为同一错误；未关闭安全校验、未改动依赖锁。
-- GitHub 产品仓库已创建并推送 `main`：`zhoujiarong139/zhou-enterprise-agent`。
+- GitHub 产品仓库已创建并推送 `main`：`LingGenAI/zhou-enterprise-agent`。
 - Gitee 旧仓库 `zhoujiarongs/zhou-enterprise-agent` 历史体积 1413.8MB，超过 1024MB 配额；已执行网页 GC，历史仍超限，停止作为产品镜像。
 - 新建 Gitee 精简仓库 `zhoujiarongs/LingGenAI-EAP`（`https://gitee.com/zhoujiarongs/LingGenAI-EAP`）。
 - 首个 Gitee 快照根提交为 `cc349e0894a9ec28731237e71f5d5b37aeac3896`，`git rev-list --parents` 确认无上游父提交；后续文档快照为 `784496ce511f4c1312cb6df1ad09d6fd13e47d47`（父提交 `cc349e0894a9`），快照按线性增长。
-- GitHub 完整历史产品仓库保持在 `zhoujiarong139/zhou-enterprise-agent`（仅用于产品提交，不推送上游）；最新产品提交以 `origin/main` 为准。
+- GitHub 完整历史产品仓库保持在 `LingGenAI/zhou-enterprise-agent`（仅用于产品提交，不推送上游）；最新产品提交以 `origin/main` 为准。
 - 新增 `scripts/sync-gitee-slim.py`，将产品树发布为线性快照；`scripts/sync-remotes.sh` 改为 GitHub 全历史 + Gitee 精简快照的一致性校验。
 - Gitee 公开可见性说明：Gitee 要求账号完成 2FA 或绑定可靠第三方帐号后才能发布公开内容；这不影响当前私有开发。`LingGenAI-EAP` 在开发验证期间保持私有，公开切换推迟到开发验收完成并获得用户明确批准之后。
 
