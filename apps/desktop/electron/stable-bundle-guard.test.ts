@@ -84,7 +84,7 @@ describe('isStableBundledStamp and isStableBundledDesktop', () => {
             displayName: 'Hermes Agent PR123',
             appId: 'com.nousresearch.hermes-agent.pr123',
             appNamePascal: 'HermesAgentPR123',
-            artifactNamePascal: 'HermesBundledPR123',
+            artifactNamePascal: 'LingGenBundledPR123',
             cliName: 'hermes-pr123',
             windowsExecutableName: 'HermesAgentPR123.exe',
             msixAppIdWithOrg: 'NousResearch.HermesAgentPR123'

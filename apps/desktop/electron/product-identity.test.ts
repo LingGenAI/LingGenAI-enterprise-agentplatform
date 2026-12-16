@@ -211,7 +211,7 @@ test('packaging isolates boot metadata and executable names without renaming rel
   const stable: PackagingConfiguration = load()
   // Release filenames carry the product prefix without touching boot metadata:
   // `artifactNamePascal` still drives appId/userData/MSIX identity.
-  assert.equal(stableIdentity.artifactNamePascal, 'HermesBundled')
+  assert.equal(stableIdentity.artifactNamePascal, 'LingGenBundled')
   assert.equal(stableIdentity.releaseArtifactPascal, 'LingGenAI-EAP-Bundled')
   assert.equal(stable.artifactName?.startsWith('LingGenAI-EAP-Bundled-'), true)
   assert.equal(stable.extraMetadata.productName || pkg.productName, pkg.productName)

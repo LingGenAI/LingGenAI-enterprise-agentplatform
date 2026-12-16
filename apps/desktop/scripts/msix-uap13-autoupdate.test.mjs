@@ -39,9 +39,9 @@ function makeFixture({ store = false, light = false, canary = false, tag = 'v0.2
     `module.exports = ${JSON.stringify({
       store,
       light,
-      appNamePascal: `HermesBundled${pascalSuffix}`,
-      artifactNamePascal: 'HermesBundled',
-      msixAppIdWithOrg: `NousResearch.HermesBundled${pascalSuffix}`
+      appNamePascal: `LingGenBundled${pascalSuffix}`,
+      artifactNamePascal: 'LingGenBundled',
+      msixAppIdWithOrg: `NousResearch.LingGenBundled${pascalSuffix}`
     })}\n`
   )
   fs.writeFileSync(path.join(app, 'package.json'), JSON.stringify({ name: 'hermes', version: '0.27.1' }))
@@ -75,13 +75,13 @@ const assets = 'https://hermes-assets.nousresearch.com'
 // Stable promotion points its feed at the receipt-bound archive copy of the bundle; canary
 // publication keeps its copy beside the feed (scripts/bundles/release_artifacts.py).
 test.each([
-  ['v0.27.1', 'rc.2-v0.27.1', false, 'NousResearch.HermesBundled',
-    'releases/win32/stable/stable.appinstaller', version => `releases/tag/rc.2-v0.27.1/HermesBundled-${version}-win.msixbundle`],
+  ['v0.27.1', 'rc.2-v0.27.1', false, 'NousResearch.LingGenBundled',
+    'releases/win32/stable/stable.appinstaller', version => `releases/tag/rc.2-v0.27.1/LingGenBundled-${version}-win.msixbundle`],
   // No archive ref: the bundle stages under the payload tag, as the workflow's handoff stage does.
-  ['v0.27.1', '', false, 'NousResearch.HermesBundled',
-    'releases/win32/stable/stable.appinstaller', version => `releases/tag/v0.27.1/HermesBundled-${version}-win.msixbundle`],
-  ['canary.20260907T001800Z-v0.27.1', '', true, 'NousResearch.HermesBundledCanary',
-    'releases/win32/canary/canary.appinstaller', version => `releases/win32/canary/HermesBundled-${version}-win.msixbundle`]
+  ['v0.27.1', '', false, 'NousResearch.LingGenBundled',
+    'releases/win32/stable/stable.appinstaller', version => `releases/tag/v0.27.1/LingGenBundled-${version}-win.msixbundle`],
+  ['canary.20260907T001800Z-v0.27.1', '', true, 'NousResearch.LingGenBundledCanary',
+    'releases/win32/canary/canary.appinstaller', version => `releases/win32/canary/LingGenBundled-${version}-win.msixbundle`]
 ])(
   'sideload release manifest %s (archive "%s") embeds uap13:AutoUpdate and the descriptor its promotion publishes',
   (tag, archive, canary, expectedIdentity, feed, bundle) => {

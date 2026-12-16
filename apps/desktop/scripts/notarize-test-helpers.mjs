@@ -47,8 +47,8 @@ export async function createBuilderFixture(
   Object.assign(packager.platformSpecificBuildOptions, platformOptions)
   packager.codeSigningInfo = { value: Promise.resolve({ keychainFile: effectiveKeychain }) }
 
-  const dmgPath = path.join(outDir, 'HermesBundled-1.2.3-mac-arm64.dmg')
-  const zipPath = path.join(outDir, 'HermesBundled-1.2.3-mac-arm64.zip')
+  const dmgPath = path.join(outDir, 'LingGenBundled-1.2.3-mac-arm64.dmg')
+  const zipPath = path.join(outDir, 'LingGenBundled-1.2.3-mac-arm64.zip')
   fs.writeFileSync(dmgPath, preStapleBytes)
   fs.writeFileSync(zipPath, Buffer.from('signed-app-zip-bytes'))
 

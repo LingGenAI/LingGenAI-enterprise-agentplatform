@@ -46,8 +46,14 @@ not be pushed to NousResearch/hermes-agent.
 - `apps/desktop/product-identity.cjs`: the bundled variant display name is the
   product name (drives `productName`/executable/bundle display names). Task 7
   decision: the bundled variant's `appId` is now `com.linggenai.eap` (an
-  independent install identity, no coexistence clash with upstream Hermes);
-  kebab/pascal/cliName stay on upstream values as compatibility identifiers.
+  independent install identity, no coexistence clash with upstream Hermes) and
+  its internal `pascal` identity is `LingGenBundled` (appNamePascal,
+  artifactNamePascal, MSIX identity and userData follow it). Release download
+  filenames use the separate `releaseArtifactPascal` (`LingGenAI-EAP-Bundled`).
+  Upstream variants (default/light/store layer) keep their upstream identifiers.
+  The upstream release tooling under `scripts/releases/`, `scripts/bundles/release_artifacts.py`,
+  `scripts/render-builds-table.py` and the upstream smoke workflow still reference
+  `HermesBundled`; the enterprise release path does not use them (exempt by design).
 - `apps/desktop/electron-builder.config.cjs`: the Windows target list gains
   `nsis` plus an `nsis` block (per-user, optional install directory) so the
   enterprise channel ships an NSIS installer without a code-signing cert;

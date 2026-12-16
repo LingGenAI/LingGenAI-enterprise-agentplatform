@@ -226,7 +226,7 @@ test('canary single-pass rejects waiting zip target if cancellationToken cancels
   )
 
   const zipHold = waitForAppStaple(
-    { targetPresentableName: 'macOS zip', file: path.join(f.outDir, 'HermesBundled-mac-arm64.zip') },
+    { targetPresentableName: 'macOS zip', file: path.join(f.outDir, 'LingGenBundled-mac-arm64.zip') },
     { log: vi.fn() }
   )
   f.info.cancellationToken.cancel()

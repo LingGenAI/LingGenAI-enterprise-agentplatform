@@ -43,7 +43,7 @@ function makeStableStamp(tag = 'v0.25.0'): InstallStamp {
 
 function makeDeps(overrides: Partial<LinuxAppImageGuardDeps> = {}) {
   const homeDir = makeTempDir()
-  const appImagePath = path.join(homeDir, 'Downloads', 'HermesBundled-0.25.0-linux-x86_64.AppImage')
+  const appImagePath = path.join(homeDir, 'Downloads', 'LingGenBundled-0.25.0-linux-x86_64.AppImage')
   const appDir = '/tmp/.mount_HermesNew'
   const logs: string[] = []
   const dialog = {
@@ -400,8 +400,8 @@ describe('guardLinuxAppImageLaunch staged upgrades', () => {
   it('keeps stagedUpgrade durable across post-swap pre-refresh failure using real refreshLinuxBundledGatewayService until retry succeeds', async () => {
     const { refreshLinuxBundledGatewayService } = await import('./bundle-process-handoff')
     const homeDir = makeTempDir()
-    const oldVersioned = path.join(homeDir, 'Downloads', 'HermesBundled-0.24.0-linux-x86_64.AppImage')
-    const newVersioned = path.join(homeDir, 'Downloads', 'HermesBundled-0.25.0-linux-x86_64.AppImage')
+    const oldVersioned = path.join(homeDir, 'Downloads', 'LingGenBundled-0.24.0-linux-x86_64.AppImage')
+    const newVersioned = path.join(homeDir, 'Downloads', 'LingGenBundled-0.25.0-linux-x86_64.AppImage')
     fs.mkdirSync(path.dirname(oldVersioned), { recursive: true })
     fs.writeFileSync(oldVersioned, 'old-0.24.0-binary')
     fs.writeFileSync(newVersioned, 'new-0.25.0-binary')

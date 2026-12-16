@@ -51,7 +51,7 @@ function makeStableStamp(tag = 'v0.25.0'): InstallStamp {
 
 function makeDeps(overrides: Partial<LinuxAppImageGuardDeps> = {}) {
   const homeDir = makeTempDir()
-  const appImagePath = path.join(homeDir, 'Downloads', 'HermesBundled-0.25.0-linux-x86_64.AppImage')
+  const appImagePath = path.join(homeDir, 'Downloads', 'LingGenBundled-0.25.0-linux-x86_64.AppImage')
   const appDir = '/tmp/.mount_HermesNew'
   const logs: string[] = []
   const dialog = {
@@ -173,7 +173,7 @@ describe('guardLinuxAppImageLaunch', () => {
 
   it('removes a superseded versioned AppImage file after verifying the new payload without relaunching primary launch', async () => {
     const { deps, homeDir, appImagePath } = makeDeps()
-    const oldVersioned = path.join(homeDir, 'Downloads', 'HermesBundled-0.24.0-linux-x86_64.AppImage')
+    const oldVersioned = path.join(homeDir, 'Downloads', 'LingGenBundled-0.24.0-linux-x86_64.AppImage')
 
     fs.mkdirSync(path.dirname(appImagePath), { recursive: true })
     fs.writeFileSync(appImagePath, 'new-binary-0.25.0', { mode: 0o755 })
@@ -337,7 +337,7 @@ describe('guardLinuxAppImageLaunch', () => {
       appImagePath: '/home/u/Apps/Hermes.AppImage',
       source: 'cli-link'
     })
-    expect(isVersionedAppImageFilename('/tmp/HermesBundled-0.24.0-linux-x86_64.AppImage')).toBe(true)
+    expect(isVersionedAppImageFilename('/tmp/LingGenBundled-0.24.0-linux-x86_64.AppImage')).toBe(true)
     expect(isVersionedAppImageFilename('/tmp/Hermes.AppImage')).toBe(false)
   })
 

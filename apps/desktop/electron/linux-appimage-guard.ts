@@ -136,7 +136,7 @@ function sameResolvedFile(a: string | null | undefined, b: string | null | undef
  * Upstream AppImage naming rule (matching updater/appimage-client.ts):
  * - A filename WITHOUT a SemVer triple (`Hermes.AppImage`) is the user's chosen stable
  *   path, so direct-download upgrade atomically replaces it with the new AppImage.
- * - A filename WITH a SemVer triple (`HermesBundled-0.24.0-linux-x86_64.AppImage`) is
+ * - A filename WITH a SemVer triple (`LingGenBundled-0.24.0-linux-x86_64.AppImage`) is
  *   removed once the new AppImage's payload is verified, leaving the new versioned file.
  */
 export function isVersionedAppImageFilename(filePath: string): boolean {
