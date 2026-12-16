@@ -163,4 +163,4 @@ jobs:
           gh release create "${{ inputs.tag }}" dist/* \
             --repo "${{ github.repository }}" \
             --title "LingGenAI-enterprise-agent-platform ${{ inputs.tag }}" \
-            --notes "品牌桌面安装包（macOS DMG/zip、Windows x64 zip）与 Web Docker 镜像。附件文件名以 LingGenAI-EAP-Bundled- 开头；安装包内部仍保留上游兼容标识 HermesBundled（appId/userData/MSIX 身份不变，避免破坏既有安装），安装后应用显示为 LingGenAI-enterprise-agent-platform。SHA256SUMS 用于完整性校验。Windows 以 zip 分发（免签名、解压即用）；NSIS 安装器在 makensis 阶段报 unterminated string，根因待修（见 deploy/RELEASE.md）。macOS 未公证：右键打开或按发布文档操作。升级与回滚见 deploy/README.md 与 deploy/RELEASE.md。"
+            --notes "品牌桌面安装包（macOS DMG/zip、Windows x64 zip）与 Web Docker 镜像。附件文件名以 LingGentAI-EAP-Bundled- 开头；安装包内部仍保留上游兼容标识 HermesBundled（appId/userData/MSIX 身份不变，避免破坏既有安装），安装后应用显示为 LingGenAI-enterprise-agent-platform。SHA256SUMS 用于完整性校验。Windows 以 zip 分发（免签名、解压即用）；NSIS 安装器在 makensis 阶段报 unterminated string，根因待修（见 deploy/RELEASE.md）。macOS 未公证：右键打开或按发布文档操作。升级与回滚见 deploy/README.md 与 deploy/RELEASE.md。"
