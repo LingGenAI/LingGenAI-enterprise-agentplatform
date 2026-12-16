@@ -21,7 +21,8 @@ from hermes_platform.resolver.git import resolve_usable_git
 _OFFICIAL_ORIGIN_SLUGS = frozenset({
     "nousresearch/hermes-agent",
     "zhoujiarong139/zhou-enterprise-agent",  # 转移前 slug，保留以兼容既有安装
-    "linggenai/zhou-enterprise-agent",
+    "linggenai/zhou-enterprise-agent",  # 改名前的 owner/仓库 slug
+    "linggenai/linggenai-enterprise-agentplatform",
 })
 _SEMVER_RE = re.compile(
     r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"

@@ -26,7 +26,7 @@
 
 ## 4. 更新与遥测端点（1.4）
 
-- `hermes_cli/source_releases.py`：`OFFICIAL_REPOSITORY = LingGenAI/zhou-enterprise-agent`，
+- `hermes_cli/source_releases.py`：`OFFICIAL_REPOSITORY = LingGenAI/LingGenAI-enterprise-agentplatform`，
   `_PUBLIC_BASE = None`（不连上游 CDN），`tests/hermes_cli/test_source_release_channels.py` 通过。
 - 桌面更新 feed 与遥测发送端点默认均为空；遥测本地收集与发送分离，未配置不发送
   （`test_shared_metrics_send_config.py`、`test_setup_telemetry.py` 通过）。
@@ -35,7 +35,7 @@
 
 - `LICENSE`（MIT，含 Nous 版权）、`NOTICE`、`UPSTREAM.md` 均在仓库根且持续维护；
   上游补丁（品牌覆盖、Profile 入口、插件安装 gate、nsis target）逐项登记于 UPSTREAM.md。
-- 发布只推送产品仓库（GitHub `LingGenAI/zhou-enterprise-agent` / Gitee
+- 发布只推送产品仓库（GitHub `LingGenAI/LingGenAI-enterprise-agentplatform` / Gitee
   `zhoujiarongs/LingGenAI-EAP`），`upstream` 仅用于维护跟踪，不向 NousResearch 推送。
 
 ## 6. 测试与 E2E 证据

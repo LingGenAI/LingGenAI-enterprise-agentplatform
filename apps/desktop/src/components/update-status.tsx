@@ -26,8 +26,8 @@ import {
   type UpdateTarget
 } from '@/store/updates'
 
-const RELEASE_NOTES_URL = 'https://github.com/LingGenAI/zhou-enterprise-agent/releases'
-const INSTALLER_URL = 'https://github.com/LingGenAI/zhou-enterprise-agent/releases'
+const RELEASE_NOTES_URL = 'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases'
+const INSTALLER_URL = 'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases'
 
 export type UpdateStatusTone = 'idle' | 'available' | 'error' | 'unsupported'
 

@@ -10,7 +10,7 @@ import argparse
 import subprocess
 from collections.abc import Callable
 
-DEFAULT_GITHUB = "git@github-linggenai:LingGenAI/zhou-enterprise-agent.git"
+DEFAULT_GITHUB = "git@github-linggenai:LingGenAI/LingGenAI-enterprise-agentplatform.git"
 DEFAULT_GITEE = "git@gitee.com:zhoujiarongs/LingGenAI-EAP.git"
 
 

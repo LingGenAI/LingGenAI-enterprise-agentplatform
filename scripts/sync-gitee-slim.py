@@ -48,7 +48,7 @@ def snapshot_commit(source: str, parent: str | None, message: str | None) -> tup
             message = (
                 "chore: initialize LingGenAI-EAP slim mirror\n\n"
                 f"Source: {source_sha}\n"
-                "Full history: github.com/LingGenAI/zhou-enterprise-agent"
+                "Full history: github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
             )
     args = ["commit-tree", tree]
     if parent:

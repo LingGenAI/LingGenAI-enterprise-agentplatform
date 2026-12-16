@@ -81,12 +81,12 @@
     },
     {
       "old": "https://github.com/NousResearch/hermes-agent/releases",
-      "new": "https://github.com/LingGenAI/zhou-enterprise-agent/releases",
+      "new": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases",
       "paths": ["apps/desktop/src/**/*.ts", "apps/desktop/src/**/*.tsx"]
     },
     {
       "old": "NousResearch/hermes-agent",
-      "new": "LingGenAI/zhou-enterprise-agent",
+      "new": "LingGenAI/LingGenAI-enterprise-agentplatform",
       "paths": ["apps/desktop/src/lib/update-notes.ts"]
     },
     {

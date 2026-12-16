@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 # back to NousResearch's CDN. ``stable`` resolves from this repository's published
 # GitHub Releases and ``main`` from its branch, both via ``OFFICIAL_REPOSITORY``.
 _PUBLIC_BASE: str | None = None
-OFFICIAL_REPOSITORY = "LingGenAI/zhou-enterprise-agent"
+OFFICIAL_REPOSITORY = "LingGenAI/LingGenAI-enterprise-agentplatform"
 _GITHUB_ORIGIN = re.compile(
     r"^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)"
     r"([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$", re.IGNORECASE,

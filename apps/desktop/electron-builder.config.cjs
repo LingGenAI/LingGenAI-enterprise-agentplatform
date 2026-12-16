@@ -83,7 +83,7 @@ const artifactVersionPattern =
 
 // Product default: a build without the CI vars publishes its electron-updater
 // feed to OUR GitHub Releases, never to the upstream NousResearch repository.
-const [owner, repo] = (process.env.GITHUB_REPOSITORY || 'LingGenAI/zhou-enterprise-agent').split('/')
+const [owner, repo] = (process.env.GITHUB_REPOSITORY || 'LingGenAI/LingGenAI-enterprise-agentplatform').split('/')
 if (!owner || !repo) {
   throw new Error(`invalid GITHUB_REPOSITORY ${process.env.GITHUB_REPOSITORY}`)
 }
