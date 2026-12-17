@@ -40,7 +40,12 @@ jobs:
             if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
               EXISTING="$(git rev-parse "refs/tags/$TAG^{commit}")"
               if [ "$EXISTING" != "$HEAD_SHA" ]; then
-                # 仅未发布的开发 tag 允许重指到当前 HEAD；已发布 tag 绝不可变。
+                # 已有 Release 的 tag 绝不可变：重指会让已发布附件与源码脱节。
+                if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+                  echo "::error::tag $TAG 已有 Release，不可重指；请改用新的版本号发布"
+                  exit 1
+                fi
+                # 仅未发布的开发 tag 允许重指到当前 HEAD。
                 echo "retargeting unpublished tag $TAG to $HEAD_SHA"
                 git push origin ":refs/tags/$TAG"
                 git tag -d "$TAG"
@@ -60,7 +65,8 @@ jobs:
   desktop-macos:
     name: macOS DMG（arm64）
     needs: prepare
-    runs-on: macos-15
+    # macos-15 arm64 池持续容量不足（多次排队 3h 未分配）；macos-14 同为 arm64，独立容量池。
+    runs-on: macos-14
     steps:
       - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
         with:
