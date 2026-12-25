@@ -27,6 +27,7 @@ const {
   windowsExecutableName,
   channel,
   msixAppIdWithOrg,
+  hermesHomeSuffix,
   token
 } = require('./product-identity.cjs')
 
@@ -140,10 +141,14 @@ module.exports = {
       ],
   extraMetadata: {
     name: appNamePascal,
-    // Electron bootstrap reads package.productName before main.ts. Keep the
-    // shipped stable default, but isolate nonstable userData from first access.
-    // A stable-branded channel has no token and keeps stable's userData.
-    ...((channelRequest && token) || appNamePascal !== artifactNamePascal ? { productName: displayName } : {}),
+    // Electron bootstrap reads package.productName before main.ts. Upstream
+    // stable builds keep the historical "Hermes" productName; nonstable
+    // variants and the bundled enterprise product pin it to their own
+    // displayName so userData and the single-instance lock never collide
+    // with an installed Hermes Desktop.
+    ...(Boolean((channelRequest && token) || appNamePascal !== artifactNamePascal || hermesHomeSuffix)
+      ? { productName: displayName }
+      : {}),
     desktopName: appId
   },
   directories: {

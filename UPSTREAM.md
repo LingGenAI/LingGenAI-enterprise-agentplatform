@@ -59,6 +59,9 @@ not be pushed to NousResearch/hermes-agent.
   before any home resolution) pins `HERMES_HOME` to `~/.hermes-linggenai-eap` (Windows:
   `%LOCALAPPDATA%\\hermes-linggenai-eap`) so the enterprise app never reads a local Hermes
   Agent install's profiles, config or credentials. Upstream variants keep the default home.
+  `electron-builder.config.cjs` also pins `package.json` `productName` to the display name for
+  the bundled variant, keeping Electron's pre-main userData and single-instance lock separate
+  from an installed Hermes Desktop (which uses productName `Hermes`).
 - `apps/desktop/electron-builder.config.cjs`: the Windows target list gains
   `nsis` plus an `nsis` block (per-user, optional install directory) so the
   enterprise channel ships an NSIS installer without a code-signing cert;

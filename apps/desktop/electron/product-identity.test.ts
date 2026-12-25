@@ -214,7 +214,7 @@ test('packaging isolates boot metadata and executable names without renaming rel
   assert.equal(stableIdentity.artifactNamePascal, 'LingGenBundled')
   assert.equal(stableIdentity.releaseArtifactPascal, 'LingGenAI-EAP-Bundled')
   assert.equal(stable.artifactName?.startsWith('LingGenAI-EAP-Bundled-'), true)
-  assert.equal(stable.extraMetadata.productName || pkg.productName, pkg.productName)
+  assert.equal(stable.extraMetadata.productName, stableIdentity.displayName)
 
   process.env.HERMES_PAYLOAD_TAG = 'v0.28.0'
   process.env.HERMES_PAYLOAD_VERSION = '0.28.0+canary.20260818T000000Z'
