@@ -1314,7 +1314,7 @@ function TelegramOnboardingPanel({
     setDetectedOwnerId(null);
     setNewAllowedId("");
     try {
-      const res = await api.startTelegramOnboarding({ bot_name: "LingGenAI-enterprise-agent-platform" });
+      const res = await api.startTelegramOnboarding({ bot_name: "LingGen Agent" });
       const dataUrl = await QRCode.toDataURL(res.qr_payload, {
         errorCorrectionLevel: "M",
         margin: 1,

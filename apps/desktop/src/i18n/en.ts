@@ -1854,7 +1854,7 @@ export const en: Translations = {
         cliBillingDisabled: {
           title: 'Remote spending is off',
           message:
-            "Remote spending is off for this account — a billing admin can turn it on from the portal's LingGenAI-enterprise-agent-platform page."
+            "Remote spending is off for this account — a billing admin can turn it on from the portal's LingGen Agent page."
         },
         roleRequired: {
           title: 'Admin role required',
@@ -3625,7 +3625,7 @@ export const en: Translations = {
       '/palette': 'Open the fuzzy command palette (also Ctrl+P)',
       '/usage': 'Show token usage and rate limits; `reset` redeems a banked Codex limit reset',
       '/platform': 'Pause, resume, or list a failing gateway platform',
-      '/version': 'Show LingGenAI-enterprise-agent-platform version',
+      '/version': 'Show LingGen Agent version',
       '/debug': 'Debug report (versions, config keys, error counts; no log text): shows the privacy notice; /debug upload shares links',
       '/model': 'Switch the model for this session'
     },
@@ -4140,7 +4140,7 @@ export const en: Translations = {
     applyRemote: 'Apply and reconnect',
     backToSetup: 'Back',
     failedTitle: 'Installation failed',
-    settingUpTitle: 'Setting up LingGenAI-enterprise-agent-platform',
+    settingUpTitle: 'Setting up LingGen Agent',
     finishingTitle: 'Finishing up',
     failedDesc:
       'One of the setup steps did not finish. This can happen when another copy of Hermes is running, the internet connection dropped, or antivirus blocked the installer. Close other Hermes windows, then choose Reload and retry. If it fails again, open the logs and send them to support.',

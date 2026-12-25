@@ -1894,7 +1894,7 @@ export const zhOverrides = {
         sessionRevoked: { title: '会话已登出', message: '你的会话已登出。请从“设置 → 网关”重新登录。' },
         cliBillingDisabled: {
           title: '远程支出已关闭',
-          message: '此账户的远程支出已关闭，账单管理员可在门户的 LingGenAI-enterprise-agent-platform 页面开启。'
+          message: '此账户的远程支出已关闭，账单管理员可在门户的 LingGen Agent 页面开启。'
         },
         roleRequired: {
           title: '需要管理员权限',
@@ -3539,7 +3539,7 @@ export const zhOverrides = {
       '/palette': '打开模糊搜索命令面板（也可使用 Ctrl+P）',
       '/usage': '显示 Token 用量与速率限制；`reset` 可兑换保留的 Codex 限额重置',
       '/platform': '暂停、恢复或列出故障的网关平台',
-      '/version': '显示 LingGenAI-enterprise-agent-platform 版本',
+      '/version': '显示 LingGen Agent 版本',
       '/debug': '调试报告（版本、配置键名、错误计数；不含日志文本）：先显示隐私声明；/debug upload 分享链接',
       '/model': '切换此会话的模型'
     },
@@ -4000,7 +4000,7 @@ export const zhOverrides = {
     applyRemote: '应用并重新连接',
     backToSetup: '返回',
     failedTitle: '安装失败',
-    settingUpTitle: '正在设置 LingGenAI-enterprise-agent-platform',
+    settingUpTitle: '正在设置 LingGen Agent',
     finishingTitle: '正在收尾',
     failedDesc:
       '某个安装步骤失败。在 Windows 上，如果另一个 Hermes CLI 或桌面实例正在运行，可能会出现这种情况。请停止正在运行的 Hermes 实例后重试。可查看下面的详情或 desktop 日志中的完整记录。',

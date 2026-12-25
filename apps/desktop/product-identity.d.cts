@@ -11,7 +11,7 @@ interface ProductIdentity {
   appNamePascal: string
   /** Artifact prefix stays compatible with release archive consumers. */
   artifactNamePascal: string
-  /** Release download filename prefix (e.g. "LingGenAI-EAP-Bundled"); never used
+  /** Release download filename prefix (e.g. "LingGen-Agent"); never used
    *  for appId, userData or MSIX identity, so renaming it cannot move install state. */
   releaseArtifactPascal: string
   /** Windows GUI executable stem; not the payload CLI launcher path. */
@@ -20,10 +20,10 @@ interface ProductIdentity {
   cliName: string
   /** OS-level app identity w/ org prefix. e.g. "NousResearch.HermesLight" */
   msixAppIdWithOrg: string
-  /** Product-specific Hermes data-directory suffix (e.g. "-linggenai-eap")
-   *  that keeps the enterprise build out of the shared ~/.hermes. Undefined
-   *  for upstream variants, which keep the default home. */
-  hermesHomeSuffix?: string
+  /** Product-owned isolated data directory name (e.g. ".linggen-agent") that keeps the
+   *  enterprise build out of the shared ~/.hermes. Undefined for upstream variants,
+   *  which keep the default home. */
+  hermesHomeDir?: string
   /** R2 identity token on channel builds; absent on legacy products. */
   readonly token?: string
   /** Channel subscription for channel builds; legacy electron-updater label otherwise. Stable tags:

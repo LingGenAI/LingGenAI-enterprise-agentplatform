@@ -119,7 +119,7 @@ test('nonstable runtime pins userData before the app name can change', async ():
 
 test.each([
   [undefined, 'Hermes', 'hermes', 'latest', 'canary'],
-  ['bundled', 'LingGenAI-enterprise-agent-platform', 'hermes', 'latest', 'canary'],
+  ['bundled', 'LingGen Agent', 'linggen', 'latest', 'canary'],
   ['light', 'Hermes Light', 'hermes-light', 'light', 'light-canary']
 ] as const)(
   '%s separates stable, canary and independent commits',
@@ -211,9 +211,9 @@ test('packaging isolates boot metadata and executable names without renaming rel
   const stable: PackagingConfiguration = load()
   // Release filenames carry the product prefix without touching boot metadata:
   // `artifactNamePascal` still drives appId/userData/MSIX identity.
-  assert.equal(stableIdentity.artifactNamePascal, 'LingGenBundled')
-  assert.equal(stableIdentity.releaseArtifactPascal, 'LingGenAI-EAP-Bundled')
-  assert.equal(stable.artifactName?.startsWith('LingGenAI-EAP-Bundled-'), true)
+  assert.equal(stableIdentity.artifactNamePascal, 'LingGenAgent')
+  assert.equal(stableIdentity.releaseArtifactPascal, 'LingGen-Agent')
+  assert.equal(stable.artifactName?.startsWith('LingGen-Agent-'), true)
   assert.equal(stable.extraMetadata.productName, stableIdentity.displayName)
 
   process.env.HERMES_PAYLOAD_TAG = 'v0.28.0'
@@ -253,7 +253,7 @@ test('packaging isolates boot metadata and executable names without renaming rel
     assert.equal(
       config.artifactName,
       build === 'canary'
-        ? 'LingGenAI-EAP-Bundled-0.28.0_canary.20260818T000000Z-${os}-${arch}.${ext}'
+        ? 'LingGen-Agent-0.28.0_canary.20260818T000000Z-${os}-${arch}.${ext}'
         : stable.artifactName
     )
     assert.equal(config.msix.customManifestPath, 'build/msix-manifest.xml')
@@ -280,7 +280,7 @@ test('packaging isolates boot metadata and executable names without renaming rel
   process.env.HERMES_PAYLOAD_TAG = 'commit.20260818T000000Z-v0.28.0'
   process.env.HERMES_BUILD_COMMIT = 'abcdef1234567890abcdef1234567890abcdef12'
   process.env.HERMES_PAYLOAD_VERSION = '0.28.0+commit.20260818T000000Z'
-  assert.equal(load().artifactName, 'LingGenAI-EAP-Bundled-0.28.0_commit.20260818T000000Z-${os}-${arch}.${ext}')
+  assert.equal(load().artifactName, 'LingGen-Agent-0.28.0_commit.20260818T000000Z-${os}-${arch}.${ext}')
 })
 
 test('store inherits the bundled app identity (shared userData) but swaps the MSIX packaging identity', async (): Promise<void> => {
@@ -329,22 +329,22 @@ test('store carries the Partner Center MSIX identity and no other variant does',
 
 test('bundled builds pin their own Hermes home away from the shared ~/.hermes', async (): Promise<void> => {
   const full: ProductIdentity = await identityForVariant(undefined)
-  assert.equal(full.hermesHomeSuffix, undefined)
+  assert.equal(full.hermesHomeDir, undefined)
   const bundled: ProductIdentity = await identityForVariant('bundled')
-  assert.equal(bundled.hermesHomeSuffix, '-linggenai-eap')
+  assert.equal(bundled.hermesHomeDir, '.linggen-agent')
   const runtime = await import('./product-identity')
   const linuxEnv: NodeJS.ProcessEnv = {}
   assert.equal(
     runtime.applyProductHermesHomeIsolation(linuxEnv, '/home/tester', 'linux'),
-    '/home/tester/.hermes-linggenai-eap'
+    '/home/tester/.linggen-agent'
   )
-  assert.equal(linuxEnv.HERMES_HOME, '/home/tester/.hermes-linggenai-eap')
+  assert.equal(linuxEnv.HERMES_HOME, '/home/tester/.linggen-agent')
   const windowsEnv: NodeJS.ProcessEnv = { LOCALAPPDATA: 'C:\\Users\\tester\\AppData\\Local' }
   assert.equal(
     runtime.applyProductHermesHomeIsolation(windowsEnv, 'C:\\Users\\tester', 'win32'),
-    'C:\\Users\\tester\\AppData\\Local\\hermes-linggenai-eap'
+    'C:\\Users\\tester\\AppData\\Local\\LingGenAgent'
   )
-  assert.equal(windowsEnv.HERMES_HOME, 'C:\\Users\\tester\\AppData\\Local\\hermes-linggenai-eap')
+  assert.equal(windowsEnv.HERMES_HOME, 'C:\\Users\\tester\\AppData\\Local\\LingGenAgent')
 })
 
 test('bundled builds drop environment state inherited from a host Hermes session', async (): Promise<void> => {
@@ -362,6 +362,10 @@ test('bundled builds drop environment state inherited from a host Hermes session
       HERMES_HOME: path.join(home, '.hermes', 'profiles', 'zhanlu'),
       HERMES_GATEWAY_PROFILE_PIN: '1',
       HERMES_CODEX_TTFB_TIMEOUT_SECONDS: '180',
+      PYTHONPYCACHEPREFIX: '/host/.cache/hermes-pycache',
+      PYTHONPATH: '/host/hermes-agent',
+      PYTHONHOME: '/host/python',
+      VIRTUAL_ENV: '/host/venv',
       HERMES_DESKTOP_VARIANT: 'bundled',
       HERMES_DESKTOP_IS_PACKAGED: '1',
       TERMINAL_TIMEOUT: '180',
@@ -372,7 +376,11 @@ test('bundled builds drop environment state inherited from a host Hermes session
       PATH: '/usr/bin'
     }
     runtime.applyProductHermesHomeIsolation(env, home, 'linux')
-    assert.equal(env.HERMES_HOME, path.join(home, '.hermes-linggenai-eap'))
+    assert.equal(env.HERMES_HOME, path.join(home, '.linggen-agent'))
+    assert.equal(env.PYTHONPYCACHEPREFIX, path.join(home, '.cache', 'linggen-agent-pycache'))
+    assert.equal(env.PYTHONPATH, undefined)
+    assert.equal(env.PYTHONHOME, undefined)
+    assert.equal(env.VIRTUAL_ENV, undefined)
     assert.equal(env.HERMES_GATEWAY_PROFILE_PIN, undefined)
     assert.equal(env.HERMES_CODEX_TTFB_TIMEOUT_SECONDS, undefined)
     assert.equal(env.TERMINAL_TIMEOUT, undefined)
@@ -393,8 +401,8 @@ test('bundled builds reset stale desktop UI state once before reading preference
   const runtime = await import('./product-identity')
   const root: string = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-brand-reset-'))
   try {
-    const userDataDir: string = path.join(root, 'LingGenAI-enterprise-agent-platform')
-    const hermesHome: string = path.join(root, '.hermes-linggenai-eap')
+    const userDataDir: string = path.join(root, 'LingGen Agent')
+    const hermesHome: string = path.join(root, '.linggen-agent')
     fs.mkdirSync(path.join(userDataDir, 'Local Storage'), { recursive: true })
     fs.mkdirSync(path.join(userDataDir, 'Session Storage'), { recursive: true })
     fs.mkdirSync(hermesHome, { recursive: true })

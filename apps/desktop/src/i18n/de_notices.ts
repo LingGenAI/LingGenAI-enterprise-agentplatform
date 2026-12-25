@@ -11,7 +11,7 @@ export const deNotices = {
   butterbar: {
     goTo: (index, total) => `Hinweis ${index} von ${total} anzeigen`,
     legal: {
-      before: 'Die Nutzung von LingGenAI-enterprise-agent-platform unterliegt unseren ',
+      before: 'Die Nutzung von LingGen Agent unterliegt unseren ',
       terms: 'Nutzungsbedingungen',
       between: ' und unserer ',
       privacy: 'Datenschutzerklärung',

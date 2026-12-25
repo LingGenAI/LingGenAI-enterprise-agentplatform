@@ -27,7 +27,7 @@ const {
   windowsExecutableName,
   channel,
   msixAppIdWithOrg,
-  hermesHomeSuffix,
+  hermesHomeDir,
   token
 } = require('./product-identity.cjs')
 
@@ -146,7 +146,7 @@ module.exports = {
     // variants and the bundled enterprise product pin it to their own
     // displayName so userData and the single-instance lock never collide
     // with an installed Hermes Desktop.
-    ...(Boolean((channelRequest && token) || appNamePascal !== artifactNamePascal || hermesHomeSuffix)
+    ...(Boolean((channelRequest && token) || appNamePascal !== artifactNamePascal || hermesHomeDir)
       ? { productName: displayName }
       : {}),
     desktopName: appId
@@ -258,7 +258,7 @@ module.exports = {
     // paste onto the stock removable-drive icon). It lives in packaging/ with
     // the background so the `files` whitelist keeps it out of the app bundle.
     icon: 'packaging/dmg-volume.icns',
-    title: 'LingGenAI-enterprise-agent-platform Installer',
+    title: 'LingGen Agent Installer',
     // A prebuilt .tiff on purpose, not a PNG plus a @2x sibling: dmg-builder's
     // PNG path runs `tiffutil -cathidpicheck`, which on macOS 26 rewrites both
     // frames to 72 dpi and silently drops the 2x representation. A .tiff is
@@ -348,8 +348,8 @@ module.exports = {
     category: 'Development',
     maintainer: 'LingGenAI <zhoujiarong@mss.chinamobile.com>',
     synopsis: light
-      ? 'Remote-only desktop client for LingGenAI-enterprise-agent-platform.'
-      : 'Native desktop shell for LingGenAI-enterprise-agent-platform.',
+      ? 'Remote-only desktop client for LingGen Agent.'
+      : 'Native desktop shell for LingGen Agent.',
     target: ['AppImage'],
     // The packaged AppImage updater reads the app-update.yml generated from this.
     // Cloudflare R2 rejects multipart Range requests with HTTP 400, which otherwise

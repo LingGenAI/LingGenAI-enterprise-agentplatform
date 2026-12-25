@@ -4903,7 +4903,7 @@ async function resolveHermesBackend(backendArgs: string[], progress?: typeof adv
   //    is a recoverable state the GUI can drive through.
   return {
     kind: 'bootstrap-needed',
-    label: 'LingGenAI-enterprise-agent-platform not installed yet; bootstrap required',
+    label: 'LingGen Agent not installed yet; bootstrap required',
     command: null,
     args: backendArgs,
     bootstrap: true,
@@ -16655,7 +16655,7 @@ async function runDesktopUninstall(mode: string): Promise<DesktopUninstallResult
     return {
       ok: false,
       error: 'agent-missing',
-      message: `Can't run the uninstaller: no LingGenAI-enterprise-agent-platform venv at ${VENV_ROOT}.`
+      message: `Can't run the uninstaller: no LingGen Agent venv at ${VENV_ROOT}.`
     }
   }
 

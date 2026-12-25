@@ -72,7 +72,7 @@ export function payloadPycacheEnv(
 
   const cache = env.XDG_CACHE_HOME || path.posix.join(env.HOME || os.homedir(), '.cache')
 
-  return { PYTHONPYCACHEPREFIX: env.PYTHONPYCACHEPREFIX || path.posix.join(cache, 'hermes-pycache') }
+  return { PYTHONPYCACHEPREFIX: env.PYTHONPYCACHEPREFIX || path.posix.join(cache, 'linggen-agent-pycache') }
 }
 
 /**

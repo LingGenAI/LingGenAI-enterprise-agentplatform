@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image
 
-PRODUCT_NAME = "LingGenAI-enterprise-agent-platform"
+PRODUCT_NAME = "LingGen Agent"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_LOGO = REPO_ROOT / "branding/assets/source-logo.png"
 GENERATED_DIR = REPO_ROOT / "branding/assets/generated"

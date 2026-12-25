@@ -16,16 +16,14 @@ const variants = {
     pascal: 'HermesLight'
   },
   bundled: {
-    display: 'LingGenAI-enterprise-agent-platform',
-    kebab: 'hermes-bundled',
-    pascal: 'LingGenBundled',
-    // 企业版独立 Hermes 数据目录后缀：不共享用户本机的 ~/.hermes（本机 Hermes CLI
-    // 的 profile/凭据），实际目录为 ~/.hermes-linggenai-eap（Windows 为 %LOCALAPPDATA%\\hermes-linggenai-eap）。
-    hermesHomeSuffix: '-linggenai-eap',
-    // 面向客户的下载文件名前缀（LingGenAI-EAP-Bundled-x.y.z-…）独立于内部
-    // 兼容标识：appNamePascal/artifactNamePascal 驱动 appId、userData 与 MSIX
-    // 身份，改动会破坏既有安装的隔离，故只换发布产物名（白标原则）。
-    releaseArtifactPascal: 'LingGenAI-EAP-Bundled'
+    display: 'LingGen Agent',
+    kebab: 'linggen-agent',
+    pascal: 'LingGenAgent',
+    // 企业版独立数据目录：与本机 Hermes 的 ~/.hermes 彻底分开。
+    // POSIX 实际目录为 ~/.linggen-agent，Windows 为 %LOCALAPPDATA%\\LingGenAgent。
+    hermesHomeDir: '.linggen-agent',
+    // 面向客户的下载文件名前缀（LingGen-Agent-x.y.z-…）。
+    releaseArtifactPascal: 'LingGen-Agent'
   }
 }
 
@@ -66,7 +64,7 @@ const displayName = buildCommit
 
 const kebabSuffix = buildCommit ? `-${buildCommit}` : canary ? '-canary' : ''
 const pascalSuffix = buildCommit ? `Commit${buildCommit}` : canary ? 'Canary' : ''
-const cliName = `${light ? 'hermes-light' : 'hermes'}${kebabSuffix}`
+const cliName = `${name === variants.bundled ? 'linggen' : light ? 'hermes-light' : 'hermes'}${kebabSuffix}`
 // A canary builds the Store package too (the canary runs every stable lane), but only stable
 // releases ever submit one: canary publication never reaches the Store job.
 if (store && buildCommit) {
@@ -80,9 +78,9 @@ const identity = {
   store,
   light,
   displayName,
-  // 产品发布变体使用独立安装标识，避免与上游 Hermes 共存冲突（任务 7 决策）；
-  // kebab/pascal/cliName 等内部兼容标识保持上游值（白标原则）。
-  appId: name === variants.bundled ? `com.linggenai.eap${kebabSuffix}` : `com.nousresearch.${name.kebab}${kebabSuffix}`,
+  // 产品发布变体使用独立安装标识，避免与上游 Hermes 共存冲突；
+  // 其余上游变体保持原有命名。
+  appId: name === variants.bundled ? `com.linggenai.agent${kebabSuffix}` : `com.nousresearch.${name.kebab}${kebabSuffix}`,
   // Store and commit builds do not publish a release feed.
   channel: store || buildCommit ? null : light ? (canary ? 'light-canary' : 'light') : (canary ? 'canary' : 'latest'),
   appNamePascal: `${name.pascal}${pascalSuffix}`,
@@ -91,8 +89,8 @@ const identity = {
   releaseArtifactPascal: name.releaseArtifactPascal || name.pascal,
   windowsExecutableName: kebabSuffix ? cliName : displayName,
   cliName,
-  hermesHomeSuffix: name.hermesHomeSuffix,
-  msixAppIdWithOrg: `NousResearch.${name.pascal}${pascalSuffix}`,
+  hermesHomeDir: name.hermesHomeDir,
+  msixAppIdWithOrg: `${name === variants.bundled ? 'LingGenAI' : 'NousResearch'}.${name.pascal}${pascalSuffix}`,
   ...(store
     ? {
         storeMsix: {

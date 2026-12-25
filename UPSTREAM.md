@@ -13,7 +13,7 @@ not be pushed to NousResearch/hermes-agent.
 
 ## Product Remotes
 
-- Product name: `LingGenAI-enterprise-agent-platform`
+- Product name: `LingGen Agent`
 - GitHub repository: `zhou-enterprise-agent` (full upstream history).
 - Gitee repository: `LingGenAI-EAP` (slim product snapshot history).
 
@@ -43,31 +43,33 @@ not be pushed to NousResearch/hermes-agent.
   and the Settings (Billing, Providers), gateway cloud-machine panel, onboarding
   and web System/Auth surfaces branch on them. Upstream code stays intact so an
   upgrade only re-applies the switch file; `?tab=billing` deep links redirect.
-- `apps/desktop/product-identity.cjs`: the bundled variant display name is the
-  product name (drives `productName`/executable/bundle display names). Task 7
-  decision: the bundled variant's `appId` is now `com.linggenai.eap` (an
-  independent install identity, no coexistence clash with upstream Hermes) and
-  its internal `pascal` identity is `LingGenBundled` (appNamePascal,
-  artifactNamePascal, MSIX identity and userData follow it). Release download
-  filenames use the separate `releaseArtifactPascal` (`LingGenAI-EAP-Bundled`).
+- `apps/desktop/product-identity.cjs`: the bundled variant display name is
+  `LingGen Agent` (drives `productName`/executable/bundle display names), with
+  `appId` `com.linggenai.agent`, internal `pascal` identity `LingGenAgent`,
+  release filename prefix `LingGen-Agent`, and CLI alias `linggen`
+  (`linggen-acp`, `linggen-agent`) so it never overwrites a host
+  `~/.local/bin/hermes` link.
   Upstream variants (default/light/store layer) keep their upstream identifiers.
   The upstream release tooling under `scripts/releases/`, `scripts/bundles/release_artifacts.py`,
   `scripts/render-builds-table.py` and the upstream smoke workflow still reference
   `HermesBundled`; the enterprise release path does not use them (exempt by design).
-  The bundled variant also sets `hermesHomeSuffix: '-linggenai-eap'`; `apps/desktop/electron/
+  The bundled variant also sets `hermesHomeDir: '.linggen-agent'`; `apps/desktop/electron/
   product-identity.ts::applyProductHermesHomeIsolation` (called from `electron/entry.ts`
-  before any home resolution) pins `HERMES_HOME` to `~/.hermes-linggenai-eap` (Windows:
-  `%LOCALAPPDATA%\\hermes-linggenai-eap`) so the enterprise app never reads a local Hermes
+  before any home resolution) pins `HERMES_HOME` to `~/.linggen-agent` (Windows:
+  `%LOCALAPPDATA%\\LingGenAgent`) so the enterprise app never reads a local Hermes
   Agent install's profiles, config or credentials. Upstream variants keep the default home.
   `electron-builder.config.cjs` also pins `package.json` `productName` to the display name for
-  the bundled variant, keeping Electron's pre-main userData and single-instance lock separate
+  the bundled variant, keeping Electron's pre-main userData
+  (`~/Library/Application Support/LingGen Agent`) and single-instance lock separate
   from an installed Hermes Desktop (which uses productName `Hermes`).
   The same isolation also scrubs environment variables inherited from a host Hermes session
   (`HERMES_*` except desktop launch knobs, `TERMINAL_*`/`AUXILIARY_*`, and keys declared in
   `~/.hermes/.env`), resets stale Chromium `Local Storage`/`Session Storage` and the seeded
-  `ui-preferences.json` once per white-label userData before the first window, and exposes the
-  product display name to the renderer so the default agent is labelled with the enterprise
-  product name rather than upstream `Hermes`.
+  `ui-preferences.json` once per white-label userData before the first window, exposes the
+  product display name to the renderer, and uses a separate Python bytecode cache
+  (`~/.cache/linggen-agent-pycache`) and keychain service (`LingGen Agent vault key`).
+  Brand text replacements also rebrand the default agent identity prompt (`You are
+  LingGen Agent, developed by LingGenAI.`) and desktop platform hint.
 - `apps/desktop/electron-builder.config.cjs`: the Windows target list gains
   `nsis` plus an `nsis` block (per-user, optional install directory) so the
   enterprise channel ships an NSIS installer without a code-signing cert;

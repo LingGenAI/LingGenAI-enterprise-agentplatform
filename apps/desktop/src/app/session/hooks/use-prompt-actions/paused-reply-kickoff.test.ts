@@ -125,11 +125,11 @@ describe('a slash command typed while the reply is paused for its continuation',
 
   it('still runs a command that produces no prompt at once', async () => {
     markReplyPaused(STORED)
-    const slash = renderSlash({ output: 'LingGenAI-enterprise-agent-platform v0.0.0-test' })
+    const slash = renderSlash({ output: 'LingGen Agent v0.0.0-test' })
 
     await slash.type('/version')
 
-    expect(slash.output().some(text => text.includes('LingGenAI-enterprise-agent-platform v0.0.0-test'))).toBe(true)
+    expect(slash.output().some(text => text.includes('LingGen Agent v0.0.0-test'))).toBe(true)
     expect(slash.submitPromptText).not.toHaveBeenCalled()
     expect(queued()).toEqual([])
   })

@@ -7,7 +7,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-PRODUCT_NAME = "LingGenAI-enterprise-agent-platform"
+PRODUCT_NAME = "LingGen Agent"
 VERSION = "0.1.0"
 DEFAULT_DATABASE_PATH = Path("control_plane.db")
 DEFAULT_HOST = "127.0.0.1"

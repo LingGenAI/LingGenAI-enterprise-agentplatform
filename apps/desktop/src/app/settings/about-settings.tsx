@@ -280,7 +280,7 @@ function AppVersionRow({ clientOwned, separateGateway, version }: AppVersionRowP
   )
 }
 
-/** This computer's LingGenAI-enterprise-agent-platform, when it is a different build from the desktop app.
+/** This computer's LingGen Agent, when it is a different build from the desktop app.
  *  Its update is the desktop app's update on a local connection, so this row is version-only. */
 function LocalAgentVersionRow({ version }: { version: DesktopVersionInfo | null }): ReactElement | null {
   const { t } = useI18n()

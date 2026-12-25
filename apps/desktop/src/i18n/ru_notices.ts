@@ -11,7 +11,7 @@ export const ruNotices = {
   butterbar: {
     goTo: (index, total) => `Показать уведомление ${index} из ${total}`,
     legal: {
-      before: 'Использование LingGenAI-enterprise-agent-platform регулируется нашими ',
+      before: 'Использование LingGen Agent регулируется нашими ',
       terms: 'Условиями обслуживания',
       between: ' и ',
       privacy: 'Политикой конфиденциальности',

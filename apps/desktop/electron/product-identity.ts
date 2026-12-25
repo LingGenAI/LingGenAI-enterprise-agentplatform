@@ -13,8 +13,6 @@ import path from 'node:path'
 
 import type devIdentity from '../product-identity.cjs'
 
-import { platformDefaultHermesHome } from './data-paths'
-
 /** Mirrors product-identity.cjs (see product-identity.d.cts). */
 export type ProductIdentity = typeof devIdentity
 
@@ -86,6 +84,14 @@ const HOST_CONFIG_ENV_NAMES = new Set([
   'TIMEZONE'
 ])
 const HOST_DOTENV_FILES = ['.env', '.op.env']
+const HOST_PYTHON_ENV_NAMES = new Set([
+  'PYTHONPATH',
+  'PYTHONHOME',
+  'PYTHONPYCACHEPREFIX',
+  'PYTHONSTARTUP',
+  'VIRTUAL_ENV',
+  'CONDA_PREFIX'
+])
 
 function dotenvKeyNames(contents: string): string[] {
   const keys: string[] = []
@@ -129,8 +135,9 @@ export function stripInheritedHostHermesEnv(
       HOST_CONFIG_ENV_PREFIXES.some(prefix => upper.startsWith(prefix)) ||
       HOST_CONFIG_ENV_NAMES.has(upper) ||
       hostDotenvKeys.has(upper)
+    const hostPython = HOST_PYTHON_ENV_NAMES.has(upper)
 
-    if ((hermesOwned && !kept) || (!hermesOwned && hostConfig)) {
+    if ((hermesOwned && !kept) || (!hermesOwned && (hostConfig || hostPython))) {
       delete env[key]
       removed.push(key)
     }
@@ -143,17 +150,30 @@ export function applyProductHermesHomeIsolation(
   home: string = os.homedir(),
   platform: NodeJS.Platform = process.platform
 ): string | null {
-  const suffix: string | undefined = PRODUCT_IDENTITY.hermesHomeSuffix
+  const dirName: string | undefined = PRODUCT_IDENTITY.hermesHomeDir
 
-  if (!suffix) {
+  if (!dirName) {
     return null
   }
 
   stripInheritedHostHermesEnv(env, home)
 
-  const base = platformDefaultHermesHome(home, { ...env, HERMES_DATA_DIR_SUFFIX: '' }, platform)
-  const isolated = `${base}${suffix}`
+  const isolated =
+    platform === 'win32'
+      ? path.win32.join(
+          (env.LOCALAPPDATA || '').trim() || path.win32.join(home, 'AppData', 'Local'),
+          PRODUCT_IDENTITY.displayName.replace(/\s+/g, '')
+        )
+      : path.posix.join(home, dirName)
   env.HERMES_HOME = isolated
+  const cacheBase =
+    platform === 'win32'
+      ? (env.LOCALAPPDATA || '').trim() || path.win32.join(home, 'AppData', 'Local')
+      : (env.XDG_CACHE_HOME || '').trim() || path.posix.join(home, '.cache')
+  env.PYTHONPYCACHEPREFIX =
+    platform === 'win32'
+      ? path.win32.join(cacheBase, PRODUCT_IDENTITY.displayName.replace(/\s+/g, ''), 'pycache')
+      : path.posix.join(cacheBase, 'linggen-agent-pycache')
   return isolated
 }
 
@@ -177,7 +197,7 @@ export function resetBrandUserDataOnce({
   home?: string
   identity?: Readonly<ProductIdentity>
 }): boolean {
-  if (!identity.hermesHomeSuffix) {
+  if (!identity.hermesHomeDir) {
     return false
   }
   const marker = path.join(userDataDir, BRAND_USER_DATA_RESET_MARKER)

@@ -83,7 +83,7 @@ export const zhHantBoot = {
   butterbar: {
     goTo: (index, total) => `顯示第 ${index} 則通知，共 ${total} 則`,
     legal: {
-      before: '使用 LingGenAI-enterprise-agent-platform 即表示受我們的',
+      before: '使用 LingGen Agent 即表示受我們的',
       terms: '服務條款',
       between: '和',
       privacy: '隱私權政策',
@@ -280,7 +280,7 @@ export const zhHantBoot = {
     applyRemote: '套用並重新連線',
     backToSetup: '返回',
     failedTitle: '安裝失敗',
-    settingUpTitle: '正在設定 LingGenAI-enterprise-agent-platform',
+    settingUpTitle: '正在設定 LingGen Agent',
     finishingTitle: '正在收尾',
     failedDesc:
       '某個安裝步驟失敗。在 Windows 上，如果另一個 Hermes CLI 或桌面執行個體正在執行，可能會出現這種情況。請停止正在執行的 Hermes 執行個體後重試。可查看下方的詳細資訊或 desktop 記錄中的完整記錄。',
@@ -302,7 +302,7 @@ export const zhHantBoot = {
   },
 
   onboarding: {
-    headerTitle: '開始設定 LingGenAI-enterprise-agent-platform',
+    headerTitle: '開始設定 LingGen Agent',
     headerDesc: '連線模型提供方即可開始聊天。大多數選項只需一次點擊。',
     preparingInstall: 'Hermes 正在完成安裝。首次執行通常不到一分鐘。',
     starting: '正在啟動 Hermes…',

@@ -2,7 +2,7 @@
   "replacements": [
     {
       "old": "Hermes Agent",
-      "new": "LingGenAI-enterprise-agent-platform",
+      "new": "LingGen Agent",
       "paths": [
         "apps/desktop/src/i18n/**/*.ts",
         "apps/desktop/src/components/**/*.tsx",
@@ -19,12 +19,31 @@
     },
     {
       "old": "Hermes agent",
-      "new": "LingGenAI-enterprise-agent-platform",
+      "new": "LingGen Agent",
       "paths": [
         "apps/desktop/src/i18n/**/*.ts",
         "apps/desktop/src/app/**/*.ts",
         "apps/desktop/src/app/**/*.tsx",
         "apps/desktop/electron/main.ts"
+      ]
+    },
+    {
+      "old": "LingGenAI-enterprise-agent-platform",
+      "new": "LingGen Agent",
+      "paths": [
+        "apps/desktop/src/**/*.ts",
+        "apps/desktop/src/**/*.tsx",
+        "apps/desktop/electron/main.ts",
+        "apps/desktop/electron/source-migration-guard.ts",
+        "apps/desktop/index.html",
+        "apps/desktop/package.json",
+        "apps/bootstrap-installer/src/**/*.tsx",
+        "web/src/**/*.ts",
+        "web/src/**/*.tsx",
+        "hermes_cli/oauth_callback_page.py",
+        "control_plane/config.py",
+        "scripts/sync-gitee-release.py",
+        "branding/assets.py"
       ]
     },
     {
@@ -76,7 +95,7 @@
     },
     {
       "old": "<title>Hermes</title>",
-      "new": "<title>LingGenAI-enterprise-agent-platform</title>",
+      "new": "<title>LingGen Agent</title>",
       "paths": ["apps/desktop/index.html"]
     },
     {
@@ -91,7 +110,7 @@
     },
     {
       "old": "Hermes Agent",
-      "new": "LingGenAI-enterprise-agent-platform",
+      "new": "LingGen Agent",
       "paths": ["hermes_cli/oauth_callback_page.py"]
     },
     {
@@ -111,23 +130,53 @@
     },
     {
       "old": "Updating Hermes",
-      "new": "Updating LingGenAI-enterprise-agent-platform",
+      "new": "Updating LingGen Agent",
       "paths": ["apps/bootstrap-installer/src/routes/progress.tsx"]
     },
     {
       "old": "Hermes is updating to the latest version",
-      "new": "LingGenAI-enterprise-agent-platform is updating to the latest version",
+      "new": "LingGen Agent is updating to the latest version",
       "paths": ["apps/bootstrap-installer/src/routes/progress.tsx"]
     },
     {
       "old": "The Hermes installer",
-      "new": "The LingGenAI-enterprise-agent-platform installer",
+      "new": "The LingGen Agent installer",
       "paths": ["apps/bootstrap-installer/src/routes/progress.tsx"]
     },
     {
       "old": "Hermes installer",
       "new": "LingGenAI installer",
       "paths": ["apps/bootstrap-installer/src-tauri/src/lib.rs"]
+    },
+    {
+      "old": "You are Hermes Agent, built by Nous Research.",
+      "new": "You are LingGen Agent, developed by LingGenAI.",
+      "paths": ["agent/prompt_builder.py", "hermes_cli/default_soul.py"]
+    },
+    {
+      "old": "You are chatting inside the Hermes desktop app",
+      "new": "You are chatting inside the LingGen Agent desktop app",
+      "paths": ["agent/prompt_builder.py"]
+    },
+    {
+      "old": "For help with Hermes Agent itself",
+      "new": "For help with LingGen Agent itself",
+      "paths": ["agent/prompt_builder.py"]
+    },
+    {
+      "old": "Hermes Agent vault key",
+      "new": "LingGen Agent vault key",
+      "paths": ["agent/vault_keychain.py"]
+    },
+    {
+      "old": "Hermes Agent",
+      "new": "LingGen Agent",
+      "paths": ["hermes_cli/cli_render.py", "hermes_cli/dashboard_auth/login_page.py"]
+    },
+    {
+      "old": "Nous Research",
+      "new": "LingGenAI",
+      "paths": ["hermes_cli/cli_render.py", "agent/prompt_builder.py"]
     }
   ]
 }

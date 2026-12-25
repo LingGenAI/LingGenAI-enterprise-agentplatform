@@ -29,7 +29,7 @@ def test_health_reports_product_database_and_migrated_schema(tmp_path: Path) -> 
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
-        "product": "LingGenAI-enterprise-agent-platform",
+        "product": "LingGen Agent",
         "version": "0.1.0",
         "database": {"status": "ok", "path": str(database_path)},
     }

@@ -659,5 +659,5 @@ export async function guardSourceToBundleMigration(
 }
 
 function appNameOrFallback(appName: string): string {
-  return appName || 'LingGenAI-enterprise-agent-platform'
+  return appName || 'LingGen Agent'
 }

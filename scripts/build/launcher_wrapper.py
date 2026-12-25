@@ -25,7 +25,7 @@ The wrapper replaces everything the old rust shim + its sidecar did
   * drop inherited PYTHONPATH / PYTHONHOME so foreign installs can never
     shadow the bundle,
   * default sys.pycache_prefix to the user-level cache (%LOCALAPPDATA%
-    \\hermes\\pycache on win32, ~/.cache/hermes-pycache elsewhere) when the
+    \\LingGenAgent\\pycache on win32, ~/.cache/linggen-agent-pycache elsewhere) when the
     user has not set one — the sealed payload must never see __pycache__
     writes (signature-breaking on mac, read-only mount on AppImage/MSIX).
 
@@ -69,9 +69,9 @@ def default_pycache_dir(environ):
     PYTHONPYCACHEPREFIX."""
     if sys.platform == "win32":
         base = environ.get("LOCALAPPDATA")
-        return os.path.join(base, "hermes", "pycache") if base else None
+        return os.path.join(base, "LingGenAgent", "pycache") if base else None
     base = environ.get("HOME")
-    return os.path.join(base, ".cache", "hermes-pycache") if base else None
+    return os.path.join(base, ".cache", "linggen-agent-pycache") if base else None
 
 
 def configure(here, environ=None):
