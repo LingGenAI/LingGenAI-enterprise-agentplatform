@@ -19,6 +19,9 @@ const variants = {
     display: 'LingGenAI-enterprise-agent-platform',
     kebab: 'hermes-bundled',
     pascal: 'LingGenBundled',
+    // 企业版独立 Hermes 数据目录后缀：不共享用户本机的 ~/.hermes（本机 Hermes CLI
+    // 的 profile/凭据），实际目录为 ~/.hermes-linggenai-eap（Windows 为 %LOCALAPPDATA%\\hermes-linggenai-eap）。
+    hermesHomeSuffix: '-linggenai-eap',
     // 面向客户的下载文件名前缀（LingGenAI-EAP-Bundled-x.y.z-…）独立于内部
     // 兼容标识：appNamePascal/artifactNamePascal 驱动 appId、userData 与 MSIX
     // 身份，改动会破坏既有安装的隔离，故只换发布产物名（白标原则）。
@@ -88,6 +91,7 @@ const identity = {
   releaseArtifactPascal: name.releaseArtifactPascal || name.pascal,
   windowsExecutableName: kebabSuffix ? cliName : displayName,
   cliName,
+  hermesHomeSuffix: name.hermesHomeSuffix,
   msixAppIdWithOrg: `NousResearch.${name.pascal}${pascalSuffix}`,
   ...(store
     ? {

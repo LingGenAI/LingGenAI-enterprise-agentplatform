@@ -20,6 +20,10 @@ interface ProductIdentity {
   cliName: string
   /** OS-level app identity w/ org prefix. e.g. "NousResearch.HermesLight" */
   msixAppIdWithOrg: string
+  /** Product-specific Hermes data-directory suffix (e.g. "-linggenai-eap")
+   *  that keeps the enterprise build out of the shared ~/.hermes. Undefined
+   *  for upstream variants, which keep the default home. */
+  hermesHomeSuffix?: string
   /** R2 identity token on channel builds; absent on legacy products. */
   readonly token?: string
   /** Channel subscription for channel builds; legacy electron-updater label otherwise. Stable tags:

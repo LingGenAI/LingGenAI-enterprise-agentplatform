@@ -54,6 +54,11 @@ not be pushed to NousResearch/hermes-agent.
   The upstream release tooling under `scripts/releases/`, `scripts/bundles/release_artifacts.py`,
   `scripts/render-builds-table.py` and the upstream smoke workflow still reference
   `HermesBundled`; the enterprise release path does not use them (exempt by design).
+  The bundled variant also sets `hermesHomeSuffix: '-linggenai-eap'`; `apps/desktop/electron/
+  product-identity.ts::applyProductHermesHomeIsolation` (called from `electron/entry.ts`
+  before any home resolution) pins `HERMES_HOME` to `~/.hermes-linggenai-eap` (Windows:
+  `%LOCALAPPDATA%\\hermes-linggenai-eap`) so the enterprise app never reads a local Hermes
+  Agent install's profiles, config or credentials. Upstream variants keep the default home.
 - `apps/desktop/electron-builder.config.cjs`: the Windows target list gains
   `nsis` plus an `nsis` block (per-user, optional install directory) so the
   enterprise channel ships an NSIS installer without a code-signing cert;

@@ -6,6 +6,7 @@ import { app } from 'electron'
 
 import { resolveDesktopHermesHome } from './data-paths'
 import { releasePackagedWorkingDirectory } from './packaged-working-directory'
+import { applyProductHermesHomeIsolation } from './product-identity'
 import { readDesktopLaunchConfig } from './renderer-heap-flags'
 import { restoreUserProxyEnv } from './updater/system-proxy-env'
 import { hasNvidiaProprietaryDriver, wslgLaunchArgs } from './wslg-launch'
@@ -27,6 +28,10 @@ restoreUserProxyEnv(process.env)
 if (process.argv.includes('--hermes-sandbox-probe')) {
   process.exit(0)
 }
+
+// Enterprise builds use their own Hermes home (<default>-linggenai-eap), so a
+// machine with Hermes Agent installed never exposes its profiles here.
+applyProductHermesHomeIsolation()
 
 // Run before main creates windows/IME integrations or spawns resident helpers.
 // Closing Hermes cannot release a CWD inherited by an out-of-tree process.

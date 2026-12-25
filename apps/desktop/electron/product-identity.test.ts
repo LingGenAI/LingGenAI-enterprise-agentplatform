@@ -326,3 +326,23 @@ test('store carries the Partner Center MSIX identity and no other variant does',
     assert.equal((await identityForVariant(v)).storeMsix, undefined, `variant ${v} must carry no storeMsix`)
   }
 })
+
+test('bundled builds pin their own Hermes home away from the shared ~/.hermes', async (): Promise<void> => {
+  const full: ProductIdentity = await identityForVariant(undefined)
+  assert.equal(full.hermesHomeSuffix, undefined)
+  const bundled: ProductIdentity = await identityForVariant('bundled')
+  assert.equal(bundled.hermesHomeSuffix, '-linggenai-eap')
+  const runtime = await import('./product-identity')
+  const linuxEnv: NodeJS.ProcessEnv = {}
+  assert.equal(
+    runtime.applyProductHermesHomeIsolation(linuxEnv, '/home/tester', 'linux'),
+    '/home/tester/.hermes-linggenai-eap'
+  )
+  assert.equal(linuxEnv.HERMES_HOME, '/home/tester/.hermes-linggenai-eap')
+  const windowsEnv: NodeJS.ProcessEnv = { LOCALAPPDATA: 'C:\\Users\\tester\\AppData\\Local' }
+  assert.equal(
+    runtime.applyProductHermesHomeIsolation(windowsEnv, 'C:\\Users\\tester', 'win32'),
+    'C:\\Users\\tester\\AppData\\Local\\hermes-linggenai-eap'
+  )
+  assert.equal(windowsEnv.HERMES_HOME, 'C:\\Users\\tester\\AppData\\Local\\hermes-linggenai-eap')
+})

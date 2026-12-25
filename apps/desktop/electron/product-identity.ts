@@ -8,9 +8,12 @@
 import { mkdirSync } from 'node:fs'
 // without this rename it breaks due to some bundler injection of the same name
 import { createRequire as nodeCreateRequire } from 'node:module'
+import os from 'node:os'
 import path from 'node:path'
 
 import type devIdentity from '../product-identity.cjs'
+
+import { platformDefaultHermesHome } from './data-paths'
 
 /** Mirrors product-identity.cjs (see product-identity.d.cts). */
 export type ProductIdentity = typeof devIdentity
@@ -45,4 +48,28 @@ export function applyDesktopIdentity(
   app.setName(identity.displayName)
 
   return identity.displayName
+}
+
+/**
+ * Keep a white-label build out of the user's shared `~/.hermes` (which holds
+ * Hermes CLI/agent profiles, config and credentials). The bundled variant
+ * declares a product suffix; pin HERMES_HOME before any home resolution so
+ * main, backend env and child processes all agree. Upstream variants without
+ * a suffix keep the stock default. Returns the pinned path or null.
+ */
+export function applyProductHermesHomeIsolation(
+  env: NodeJS.ProcessEnv = process.env,
+  home: string = os.homedir(),
+  platform: NodeJS.Platform = process.platform
+): string | null {
+  const suffix: string | undefined = PRODUCT_IDENTITY.hermesHomeSuffix
+
+  if (!suffix) {
+    return null
+  }
+
+  const base = platformDefaultHermesHome(home, { ...env, HERMES_DATA_DIR_SUFFIX: '' }, platform)
+  const isolated = `${base}${suffix}`
+  env.HERMES_HOME = isolated
+  return isolated
 }

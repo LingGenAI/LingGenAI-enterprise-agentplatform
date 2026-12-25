@@ -36,7 +36,11 @@ def contain(image: Image.Image, size: tuple[int, int]) -> Image.Image:
     if size[0] <= 0 or size[1] <= 0:
         raise ValueError("asset dimensions must be positive")
     fitted = image.copy()
-    fitted.thumbnail(size, Image.Resampling.LANCZOS)
+    scale = min(size[0] / fitted.width, size[1] / fitted.height)
+    fitted = fitted.resize(
+        (max(1, round(fitted.width * scale)), max(1, round(fitted.height * scale))),
+        Image.Resampling.LANCZOS,
+    )
     offset = ((size[0] - fitted.width) // 2, (size[1] - fitted.height) // 2)
     canvas.alpha_composite(fitted, offset)
     return canvas
