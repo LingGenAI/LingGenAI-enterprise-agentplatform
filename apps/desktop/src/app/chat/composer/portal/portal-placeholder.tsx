@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useI18n } from '@/i18n'
 import { en } from '@/i18n/en'
-import { DEFAULT_AGENT_DISPLAY_NAME } from '@/store/profile'
+import { brandDisplayName } from '@/store/profile'
 import { usePortalShell } from '@/store/shell-variant'
 
 /** True when motion is off for this window: the OS preference OR the renderer's own pause switch. */
@@ -104,7 +104,7 @@ export function useCyclingPlaceholder({
   const { t } = useI18n()
   const redesign = usePortalShell()
   const motionDisabled = useAnimationsDisabled()
-  const name = agent.trim() || DEFAULT_AGENT_DISPLAY_NAME
+  const name = agent.trim() || brandDisplayName()
   const configuredPlaceholders = t.composer.portalPlaceholders as unknown
   const phrases = useMemo(() => portalStarterLines(configuredPlaceholders, name), [configuredPlaceholders, name])
   const [index, setIndex] = useState(0)

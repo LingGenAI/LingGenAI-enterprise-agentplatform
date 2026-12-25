@@ -466,7 +466,7 @@ import { joinPrimaryBoot, primaryBootRequest, primaryDialClaimKey, primaryProfil
 import { rehomePrimaryConnection } from './primary-connection-rehome'
 import { PrimaryProfilePin, resolveLaunchProfile } from './primary-profile-pin'
 import { connectPrimaryRemote } from './primary-remote-startup'
-import { applyDesktopIdentity, PRODUCT_IDENTITY } from './product-identity'
+import { applyDesktopIdentity, PRODUCT_IDENTITY, resetBrandUserDataOnce } from './product-identity'
 import { invalidateLocalGatewayRoute, sendProfileApiRequest } from './profile-api-redial'
 import { registerProfileBackendIpc } from './profile-backend-ipc'
 import {
@@ -1247,6 +1247,20 @@ const DESKTOP_PROFILE_CONFIG_PATH: string = path.join(app.getPath('userData'), '
 
 const HERMES_HOME: string = resolveMainHermesHome(app.getPath('home'))
 
+// White-label installs that previously wrote Chromium UI state into this
+// userData (or whose HERMES_HOME ui-preferences.json was seeded from a host
+// Hermes localStorage) start clean once. Must run before the first
+// ui-preferences read below and before any window opens.
+if (
+  resetBrandUserDataOnce({
+    userDataDir: app.getPath('userData'),
+    hermesHome: HERMES_HOME,
+    home: app.getPath('home')
+  })
+) {
+  console.log('[hermes] reset legacy desktop UI state for the isolated brand userData')
+}
+
 // #77311: `desktop.electron_flags` and the renderer heap ceiling
 // (`desktop.renderer_max_old_space_mb`) used to reach Chromium only through
 // the `hermes desktop` launcher's argv, so a packaged app opened from its
@@ -1385,8 +1399,15 @@ const BOOT_FAKE_STEP_MS = (() => {
   return Math.max(120, raw)
 })()
 
-const APP_NAME: string = IDENTITY_APP_NAME || process.env.HERMES_DESKTOP_APP_NAME || 'Hermes'
+const APP_NAME: string =
+  IDENTITY_APP_NAME || process.env.HERMES_DESKTOP_APP_NAME || PRODUCT_IDENTITY.displayName || 'Hermes'
 const HUD_WINDOW_TITLE = `${APP_NAME} HUD`
+
+// Preload reads this synchronously so the renderer can name the default agent
+// after this build's product instead of upstream's hard-coded "Hermes".
+ipcMain.on('hermes:app:identity', event => {
+  event.returnValue = { displayName: APP_NAME }
+})
 
 // Native chrome follows the band the renderer draws, from the shell choice in the shared UI
 // preferences read before the first window exists, so it is created at the right height.

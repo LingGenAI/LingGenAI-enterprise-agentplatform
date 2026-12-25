@@ -64,15 +64,25 @@ export function normalizeProfileKey(name: string | null | undefined): string {
   return value || 'default'
 }
 
-/** What the canonical `default` profile is called in the UI. The id itself
- *  stays `default` everywhere (RPC, storage, keys). */
+/** What the canonical `default` profile is called in the UI when the desktop
+ *  shell exposes no product name. The id itself stays `default` everywhere
+ *  (RPC, storage, keys). */
 export const DEFAULT_AGENT_DISPLAY_NAME = 'Hermes'
 
+/** The display name this build shows for the default agent: the product's own
+ *  display name when the desktop shell provides one (white-label builds), else
+ *  upstream's historical "Hermes". */
+export function brandDisplayName(): string {
+  const name = typeof window === 'undefined' ? '' : window.hermesDesktop?.productDisplayName
+  return typeof name === 'string' && name.trim() ? name.trim() : DEFAULT_AGENT_DISPLAY_NAME
+}
+
 /** Presentation-only name for an agent/profile: the default profile reads as
- *  `Hermes`, every other name is returned untouched (including whitespace —
- *  callers that care trim first). Never use the result as an identity. */
+ *  this product's display name, every other name is returned untouched
+ *  (including whitespace — callers that care trim first). Never use the
+ *  result as an identity. */
 export function defaultAgentDisplayName(name: string): string {
-  return name.trim().toLowerCase() === 'default' ? DEFAULT_AGENT_DISPLAY_NAME : name
+  return name.trim().toLowerCase() === 'default' ? brandDisplayName() : name
 }
 
 // Presentation-only label: the display_name from profile.yaml when set (e.g. a

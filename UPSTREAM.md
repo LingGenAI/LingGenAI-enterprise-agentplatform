@@ -62,6 +62,12 @@ not be pushed to NousResearch/hermes-agent.
   `electron-builder.config.cjs` also pins `package.json` `productName` to the display name for
   the bundled variant, keeping Electron's pre-main userData and single-instance lock separate
   from an installed Hermes Desktop (which uses productName `Hermes`).
+  The same isolation also scrubs environment variables inherited from a host Hermes session
+  (`HERMES_*` except desktop launch knobs, `TERMINAL_*`/`AUXILIARY_*`, and keys declared in
+  `~/.hermes/.env`), resets stale Chromium `Local Storage`/`Session Storage` and the seeded
+  `ui-preferences.json` once per white-label userData before the first window, and exposes the
+  product display name to the renderer so the default agent is labelled with the enterprise
+  product name rather than upstream `Hermes`.
 - `apps/desktop/electron-builder.config.cjs`: the Windows target list gains
   `nsis` plus an `nsis` block (per-user, optional install directory) so the
   enterprise channel ships an NSIS installer without a code-signing cert;

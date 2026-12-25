@@ -346,3 +346,69 @@ test('bundled builds pin their own Hermes home away from the shared ~/.hermes', 
   )
   assert.equal(windowsEnv.HERMES_HOME, 'C:\\Users\\tester\\AppData\\Local\\hermes-linggenai-eap')
 })
+
+test('bundled builds drop environment state inherited from a host Hermes session', async (): Promise<void> => {
+  await identityForVariant('bundled')
+  const runtime = await import('./product-identity')
+  const home: string = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-host-env-'))
+  try {
+    fs.mkdirSync(path.join(home, '.hermes'), { recursive: true })
+    fs.writeFileSync(
+      path.join(home, '.hermes', '.env'),
+      'WIKI_PATH=/host/wiki\nYUNWU_API_KEY=secret\n',
+      'utf8'
+    )
+    const env: NodeJS.ProcessEnv = {
+      HERMES_HOME: path.join(home, '.hermes', 'profiles', 'zhanlu'),
+      HERMES_GATEWAY_PROFILE_PIN: '1',
+      HERMES_CODEX_TTFB_TIMEOUT_SECONDS: '180',
+      HERMES_DESKTOP_VARIANT: 'bundled',
+      HERMES_DESKTOP_IS_PACKAGED: '1',
+      TERMINAL_TIMEOUT: '180',
+      AUXILIARY_VISION_PROVIDER: 'custom',
+      paste_collapse_char_threshold: '2000',
+      WIKI_PATH: '/host/wiki',
+      YUNWU_API_KEY: 'secret',
+      PATH: '/usr/bin'
+    }
+    runtime.applyProductHermesHomeIsolation(env, home, 'linux')
+    assert.equal(env.HERMES_HOME, path.join(home, '.hermes-linggenai-eap'))
+    assert.equal(env.HERMES_GATEWAY_PROFILE_PIN, undefined)
+    assert.equal(env.HERMES_CODEX_TTFB_TIMEOUT_SECONDS, undefined)
+    assert.equal(env.TERMINAL_TIMEOUT, undefined)
+    assert.equal(env.AUXILIARY_VISION_PROVIDER, undefined)
+    assert.equal(env.paste_collapse_char_threshold, undefined)
+    assert.equal(env.WIKI_PATH, undefined)
+    assert.equal(env.YUNWU_API_KEY, undefined)
+    assert.equal(env.HERMES_DESKTOP_VARIANT, 'bundled')
+    assert.equal(env.HERMES_DESKTOP_IS_PACKAGED, '1')
+    assert.equal(env.PATH, '/usr/bin')
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('bundled builds reset stale desktop UI state once before reading preferences', async (): Promise<void> => {
+  const bundled: ProductIdentity = await identityForVariant('bundled')
+  const runtime = await import('./product-identity')
+  const root: string = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-brand-reset-'))
+  try {
+    const userDataDir: string = path.join(root, 'LingGenAI-enterprise-agent-platform')
+    const hermesHome: string = path.join(root, '.hermes-linggenai-eap')
+    fs.mkdirSync(path.join(userDataDir, 'Local Storage'), { recursive: true })
+    fs.mkdirSync(path.join(userDataDir, 'Session Storage'), { recursive: true })
+    fs.mkdirSync(hermesHome, { recursive: true })
+    fs.writeFileSync(path.join(hermesHome, 'ui-preferences.json'), '{"values":{}}', 'utf8')
+    assert.equal(runtime.resetBrandUserDataOnce({ userDataDir, hermesHome, home: root, identity: bundled }), true)
+    assert.equal(fs.existsSync(path.join(userDataDir, 'Local Storage')), false)
+    assert.equal(fs.existsSync(path.join(userDataDir, 'Session Storage')), false)
+    assert.equal(fs.existsSync(path.join(hermesHome, 'ui-preferences.json')), false)
+    assert.equal(fs.existsSync(path.join(userDataDir, runtime.BRAND_USER_DATA_RESET_MARKER)), true)
+    // A later launch keeps whatever the user has since stored.
+    fs.mkdirSync(path.join(userDataDir, 'Local Storage'), { recursive: true })
+    assert.equal(runtime.resetBrandUserDataOnce({ userDataDir, hermesHome, home: root, identity: bundled }), false)
+    assert.equal(fs.existsSync(path.join(userDataDir, 'Local Storage')), true)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})

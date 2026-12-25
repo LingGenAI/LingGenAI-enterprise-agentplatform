@@ -5,7 +5,7 @@
 // test runs import the .cjs itself so the derivation exists in exactly
 // one place.
 
-import { mkdirSync } from 'node:fs'
+import fs from 'node:fs'
 // without this rename it breaks due to some bundler injection of the same name
 import { createRequire as nodeCreateRequire } from 'node:module'
 import os from 'node:os'
@@ -43,7 +43,7 @@ export function applyDesktopIdentity(
   }
 
   const userData: string = path.join(app.getPath('appData'), identity.appNamePascal)
-  mkdirSync(userData, { recursive: true })
+  fs.mkdirSync(userData, { recursive: true })
   app.setPath('userData', userData)
   app.setName(identity.displayName)
 
@@ -57,6 +57,87 @@ export function applyDesktopIdentity(
  * main, backend env and child processes all agree. Upstream variants without
  * a suffix keep the stock default. Returns the pinned path or null.
  */
+// Hermes-owned desktop launch knobs that belong to THIS build and must survive
+// the inherited-env scrub below.
+const KEPT_HERMES_ENV_PREFIXES = [
+  'HERMES_BUILD_',
+  'HERMES_CHANNEL_',
+  'HERMES_DESKTOP_',
+  'HERMES_PAYLOAD_',
+  'HERMES_UPDATE_'
+]
+const KEPT_HERMES_ENV_NAMES = new Set([
+  'HERMES_DATA_DIR_SUFFIX',
+  'HERMES_INSTALL_ROOT',
+  'HERMES_PYTHON',
+  'HERMES_RUNTIME_DIR',
+  'HERMES_SITE'
+])
+// Non-HERMES names a host Hermes CLI/gateway bridges from its config.yaml and
+// .env into the process that launched this app. They describe the host's
+// install, not this isolated product.
+const HOST_CONFIG_ENV_PREFIXES = ['TERMINAL_', 'AUXILIARY_']
+const HOST_CONFIG_ENV_NAMES = new Set([
+  'FILE_READ_MAX_CHARS',
+  'HOOKS_AUTO_ACCEPT',
+  'PASTE_COLLAPSE_CHAR_THRESHOLD',
+  'PASTE_COLLAPSE_THRESHOLD',
+  'PASTE_COLLAPSE_THRESHOLD_FALLBACK',
+  'TIMEZONE'
+])
+const HOST_DOTENV_FILES = ['.env', '.op.env']
+
+function dotenvKeyNames(contents: string): string[] {
+  const keys: string[] = []
+  for (const line of contents.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/)
+    if (match) {
+      keys.push(match[1].toUpperCase())
+    }
+  }
+  return keys
+}
+
+/**
+ * Drop environment variables this process inherited from a host Hermes
+ * install (its shell session, config.yaml bridge and ~/.hermes/.env). A
+ * white-label build launched from a host Hermes terminal/session must not
+ * carry the host's profiles, API keys, terminal/auxiliary settings or gateway
+ * markers into its own backend. Desktop launch knobs for this build stay.
+ */
+export function stripInheritedHostHermesEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  home: string = os.homedir()
+): string[] {
+  const hostDotenvKeys = new Set<string>()
+  for (const file of HOST_DOTENV_FILES) {
+    try {
+      for (const key of dotenvKeyNames(fs.readFileSync(path.join(home, '.hermes', file), 'utf8'))) {
+        hostDotenvKeys.add(key)
+      }
+    } catch {
+      // No host dotenv on this machine (or unreadable) — nothing to remove.
+    }
+  }
+
+  const removed: string[] = []
+  for (const key of Object.keys(env)) {
+    const upper = key.toUpperCase()
+    const hermesOwned = upper.startsWith('HERMES_') || upper.startsWith('_HERMES_')
+    const kept = KEPT_HERMES_ENV_PREFIXES.some(prefix => upper.startsWith(prefix)) || KEPT_HERMES_ENV_NAMES.has(upper)
+    const hostConfig =
+      HOST_CONFIG_ENV_PREFIXES.some(prefix => upper.startsWith(prefix)) ||
+      HOST_CONFIG_ENV_NAMES.has(upper) ||
+      hostDotenvKeys.has(upper)
+
+    if ((hermesOwned && !kept) || (!hermesOwned && hostConfig)) {
+      delete env[key]
+      removed.push(key)
+    }
+  }
+  return removed
+}
+
 export function applyProductHermesHomeIsolation(
   env: NodeJS.ProcessEnv = process.env,
   home: string = os.homedir(),
@@ -68,8 +149,50 @@ export function applyProductHermesHomeIsolation(
     return null
   }
 
+  stripInheritedHostHermesEnv(env, home)
+
   const base = platformDefaultHermesHome(home, { ...env, HERMES_DATA_DIR_SUFFIX: '' }, platform)
   const isolated = `${base}${suffix}`
   env.HERMES_HOME = isolated
   return isolated
+}
+
+export const BRAND_USER_DATA_RESET_MARKER = '.brand-ui-reset-v1'
+
+/**
+ * One-time cleanup for an installed white-label build whose Electron userData
+ * still carries UI state (bot-meta, agent sections, shared ui-preferences)
+ * written before the brand had its own productName/userData. Runs before the
+ * first window and before ui-preferences are read; later launches keep the
+ * marker and leave user state alone.
+ */
+export function resetBrandUserDataOnce({
+  userDataDir,
+  hermesHome,
+  home = os.homedir(),
+  identity = PRODUCT_IDENTITY
+}: {
+  userDataDir: string
+  hermesHome: string
+  home?: string
+  identity?: Readonly<ProductIdentity>
+}): boolean {
+  if (!identity.hermesHomeSuffix) {
+    return false
+  }
+  const marker = path.join(userDataDir, BRAND_USER_DATA_RESET_MARKER)
+  if (fs.existsSync(marker)) {
+    return false
+  }
+  for (const directory of ['Local Storage', 'Session Storage']) {
+    fs.rmSync(path.join(userDataDir, directory), { recursive: true, force: true })
+  }
+  // ui-preferences.json is seeded from the renderer's localStorage; drop the
+  // copy that came from the stale store when the product owns a separate home.
+  if (path.resolve(hermesHome) !== path.resolve(path.join(home, '.hermes'))) {
+    fs.rmSync(path.join(hermesHome, 'ui-preferences.json'), { force: true })
+  }
+  fs.mkdirSync(userDataDir, { recursive: true })
+  fs.writeFileSync(marker, new Date().toISOString(), 'utf8')
+  return true
 }
