@@ -25,8 +25,9 @@ not be pushed to NousResearch/hermes-agent.
 1. `.kiro/specs/linggenai-enterprise-agent-platform/`: approved product specifications.
 2. `branding/`: source assets, brand configuration, replacement rules, and
    generated-brand asset inputs.
-3. `control_plane/`: enterprise control plane (planned).
-4. `apps/console/`: administration frontend (planned).
+3. `control_plane/`: enterprise control plane.
+4. `apps/console/`: standalone administration frontend.
+   `apps/desktop/scripts/before-pack.mjs` checks macOS LingGen identity, launcher, build receipt and version before replacing output.
 5. `tools/license_issuer/`: vendor-side license issuer and ledger (planned).
 6. Upstream files: keep changes minimal; record every compatibility patch here.
 
