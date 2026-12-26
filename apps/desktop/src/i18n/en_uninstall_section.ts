@@ -4,8 +4,8 @@ import type { UninstallSectionTranslations } from './types_uninstall_section'
 export const enUninstallSection: UninstallSectionTranslations = {
   dangerZone: 'Danger zone',
   checkingInstalled: 'Checking what’s installed…',
-  uninstallHermes: 'Uninstall Hermes',
-  managedBody: 'This install is managed by your system, so Hermes cannot remove itself.',
+  uninstallHermes: 'Uninstall LingGen',
+  managedBody: 'This install is managed by your system, so LingGen cannot remove itself.',
   dataKept: path => `Your config, chats, and secrets live in ${path}. Removing the app does not delete them.`,
   openAppsSettings: 'Open Apps settings',
   chooseHowMuch:

@@ -145,7 +145,7 @@ export function displayPath(raw: null | string | undefined, options: DisplayPath
  * `HERMES_HOME` elsewhere gives null and `displayPath` falls back to its heuristic.
  */
 export function homeOfHermesProfile(raw: null | string | undefined): null | string {
-  const match = normalizeDisplayPath(raw || '').match(/^(.+)\/\.hermes(?:\/profiles\/[^/]+)?$/)
+  const match = normalizeDisplayPath(raw || '').match(/^(.+)\/(?:\.hermes|\.linggen-agent)(?:\/profiles\/[^/]+)?$/)
 
   return match ? match[1]! : null
 }

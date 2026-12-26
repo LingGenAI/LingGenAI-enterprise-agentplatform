@@ -392,7 +392,7 @@ function StagedCapabilities({
 /** Mirror of hermes_cli.profiles._RESERVED_NAMES (`default` is the main
  *  profile, so it reads as taken instead): profiles.create refuses these, so
  *  the form says so while typing rather than in a toast after Create. */
-const RESERVED_PROFILE_NAMES = new Set(['hermes', 'test', 'tmp', 'root', 'sudo'])
+const RESERVED_PROFILE_NAMES = new Set(['linggen', 'test', 'tmp', 'root', 'sudo'])
 
 /** Why the typed name cannot be created, shown under the Name field. */
 function NameNotice({

@@ -268,11 +268,11 @@ export function endpointUrl(path: string, basePath: string, profile?: null | str
   const url = new URL(`${normalizedBase}${suffix}`, window.location.origin)
 
   if (url.origin !== window.location.origin) {
-    throw new Error('Hermes API paths must remain on the Webapp origin')
+    throw new Error('LingGen API paths must remain on the Webapp origin')
   }
 
   if (normalizedBase && url.pathname !== normalizedBase && !url.pathname.startsWith(`${normalizedBase}/`)) {
-    throw new Error('Hermes API paths must remain inside the configured base path')
+    throw new Error('LingGen API paths must remain inside the configured base path')
   }
 
   if (profile && !url.searchParams.has('profile')) {
@@ -496,7 +496,7 @@ export class CloudMachineAsleepError extends Error {
     readonly connectionId: string,
     label: string
   ) {
-    super(`The Hermes Cloud machine "${label}" is asleep; open it to wake it.`)
+    super(`The LingGen Cloud machine "${label}" is asleep; open it to wake it.`)
     this.name = 'CloudMachineAsleepError'
   }
 }
@@ -580,7 +580,7 @@ export async function browserApi<T>(
   }
 
   if (/^\s*<(?:!doctype|html)/i.test(text)) {
-    throw new Error(`Hermes API returned HTML for ${request.path}`)
+    throw new Error(`LingGen API returned HTML for ${request.path}`)
   }
 
   return JSON.parse(text) as T
@@ -626,7 +626,7 @@ export async function fileEndpointUrl(
     const ticket = String(result?.ticket || '')
 
     if (!ticket) {
-      throw new Error('Hermes did not return a file ticket')
+      throw new Error('LingGen did not return a file ticket')
     }
     url.searchParams.set('ticket', ticket)
   }
@@ -682,7 +682,7 @@ export async function ticketedWebsocketUrl(
   const ticket = String(result?.ticket || '').trim()
 
   if (!ticket) {
-    throw new Error(`Hermes did not return a ticket for ${path}`)
+    throw new Error(`LingGen did not return a ticket for ${path}`)
   }
 
   if (!gateway) {

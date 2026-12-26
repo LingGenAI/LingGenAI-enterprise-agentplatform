@@ -2,7 +2,7 @@
 export function LaunchLinkRequired() {
   return (
     <main style={{ fontFamily: "system-ui, sans-serif", lineHeight: 1.5, margin: "15vh auto", maxWidth: "36rem", padding: "0 1rem" }}>
-      <h1>Open Hermes from your terminal</h1>
+      <h1>Open LingGen from your terminal</h1>
       {import.meta.env.DEV ? (
         // `hermes dashboard` signs in the backend's origin, not this dev server's.
         <p>
@@ -11,7 +11,7 @@ export function LaunchLinkRequired() {
         </p>
       ) : (
         <p>
-          Run <code>hermes dashboard</code> on this computer. It prints a one-use link that signs this
+          Run <code>linggen dashboard</code> on this computer. It prints a one-use link that signs this
           browser tab in.
         </p>
       )}

@@ -479,7 +479,7 @@ export function useTerminalSession({
         term.loadAddon(webgl)
         webglRef.current = webgl
       } catch (err) {
-        console.warn('[hermes-terminal] WebGL unavailable; falling back to DOM', err)
+        console.warn('[linggen-terminal] WebGL unavailable; falling back to DOM', err)
 
         return
       }

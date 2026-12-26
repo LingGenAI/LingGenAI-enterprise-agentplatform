@@ -1,4 +1,4 @@
-"""Render LingGenAI application assets from the approved source image."""
+"""Render LingGenAI application assets from the approved source images."""
 
 from __future__ import annotations
 
@@ -11,7 +11,9 @@ from PIL import Image
 
 PRODUCT_NAME = "LingGen Agent"
 REPO_ROOT = Path(__file__).resolve().parent.parent
+SOURCE_APP_ICON = REPO_ROOT / "branding/assets/source-app-icon.png"
 SOURCE_LOGO = REPO_ROOT / "branding/assets/source-logo.png"
+SOURCE_SYMBOL = REPO_ROOT / "branding/assets/source-symbol.png"
 GENERATED_DIR = REPO_ROOT / "branding/assets/generated"
 DESKTOP_DIR = REPO_ROOT / "apps/desktop"
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
@@ -46,24 +48,11 @@ def contain(image: Image.Image, size: tuple[int, int]) -> Image.Image:
     return canvas
 
 
-def app_icon(source: Image.Image, size: int, *, mac: bool = False) -> Image.Image:
-    """Put the supplied mark on a white rounded tile with transparent corners."""
-    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    inset_ratio = 100 / 1024 if mac else 0.04
-    inset = round(size * inset_ratio)
-    tile_size = size - 2 * inset
-    radius = round(tile_size * (185.4 / 824 if mac else 0.22))
-    tile = Image.new("RGBA", (tile_size, tile_size), (255, 255, 255, 255))
-    mask = Image.new("L", (tile_size, tile_size), 0)
-    from PIL import ImageDraw
-
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, tile_size - 1, tile_size - 1), radius=radius, fill=255)
-    tile.putalpha(mask)
-    mark_size = round(tile_size * 0.82)
-    mark = contain(source.convert("RGBA"), (mark_size, mark_size))
-    tile.alpha_composite(mark, ((tile_size - mark_size) // 2,) * 2)
-    canvas.alpha_composite(tile, (inset, inset))
-    return canvas
+def app_icon(source: Image.Image, size: int) -> Image.Image:
+    """Return the supplied app-icon artwork at the requested square size."""
+    if size <= 0:
+        raise ValueError("icon size must be positive")
+    return source.convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
 
 
 def png_bytes(image: Image.Image) -> bytes:
@@ -105,22 +94,25 @@ def appx_targets() -> list[tuple[str, tuple[int, int]]]:
     return targets
 
 
-def generated_assets(source: Image.Image) -> dict[str, bytes]:
-    icon = app_icon(source, 1024)
-    mac_icon = app_icon(source, 1024, mac=True)
+def generated_assets(app_icon_image: Image.Image, logo_image: Image.Image, symbol_image: Image.Image) -> dict[str, bytes]:
+    icon = app_icon_image
+    logo = logo_image
+    symbol = symbol_image
     assets = {
         "icon.png": png_bytes(icon),
-        "icon-mac.png": png_bytes(mac_icon),
+        "icon-mac.png": png_bytes(icon),
         "icon.ico": ico_bytes(icon),
-        "icon.icns": icns_bytes(mac_icon),
-        "logo-light.png": png_bytes(icon),
-        "logo-dark.png": png_bytes(icon),
-        "login-hero.png": png_bytes(icon),
-        "splash.png": png_bytes(icon),
-        "tray.png": png_bytes(app_icon(source, 32)),
+        "icon.icns": icns_bytes(icon),
+        "logo-light.png": png_bytes(logo),
+        "logo-dark.png": png_bytes(logo),
+        "login-hero.png": png_bytes(logo),
+        "splash.png": png_bytes(logo),
+        "symbol.png": png_bytes(symbol),
+        "tray.png": png_bytes(app_icon(icon, 32)),
     }
     for size in (16, 32, 64, 128, 180, 256, 512):
-        assets[f"icon-{size}.png"] = png_bytes(app_icon(source, size))
+        assets[f"icon-{size}.png"] = png_bytes(app_icon(icon, size))
+    assets["symbol-256.png"] = png_bytes(app_icon(symbol, 256))
     return assets
 
 
@@ -133,17 +125,21 @@ def write_if_changed(path: Path, data: bytes) -> bool:
 
 
 def asset_outputs(repo_root: Path = REPO_ROOT) -> dict[Path, bytes]:
-    """Render every committed application asset from the approved source image."""
-    source_path = repo_root / "branding/assets/source-logo.png"
-    with Image.open(source_path) as opened:
-        source = opened.convert("RGBA")
-    generated = generated_assets(source)
+    """Render every committed application asset from the approved source images."""
+    app_icon_path = repo_root / "branding/assets/source-app-icon.png"
+    logo_path = repo_root / "branding/assets/source-logo.png"
+    symbol_path = repo_root / "branding/assets/source-symbol.png"
+    with Image.open(app_icon_path) as opened:
+        app_icon_image = opened.convert("RGBA")
+    with Image.open(logo_path) as opened:
+        logo_image = opened.convert("RGBA")
+    with Image.open(symbol_path) as opened:
+        symbol_image = opened.convert("RGBA")
+    generated = generated_assets(app_icon_image, logo_image, symbol_image)
     outputs: dict[Path, bytes] = {
         repo_root / "branding/assets/generated" / name: data for name, data in generated.items()
     }
     desktop = repo_root / "apps/desktop"
-    mac_icon = app_icon(source, 1024, mac=True)
-    mono = mac_icon.convert("L").convert("RGBA")
     outputs.update(
         {
             desktop / "assets/icon.png": generated["icon.png"],
@@ -154,22 +150,22 @@ def asset_outputs(repo_root: Path = REPO_ROOT) -> dict[Path, bytes]:
             desktop / "assets/icon.icns": generated["icon.icns"],
             desktop / "assets/icon-dark.icns": generated["icon.icns"],
             desktop / "assets/icon.icon/Assets/art-light.png": flattened_png(
-                mac_icon, (255, 255, 255)
+                app_icon_image, (255, 255, 255)
             ),
             desktop / "assets/icon.icon/Assets/art-dark.png": flattened_png(
-                mac_icon, (13, 17, 23)
+                app_icon_image, (13, 17, 23)
             ),
             desktop / "assets/icon.icon/Assets/mono.png": flattened_png(
-                mono, (255, 255, 255)
+                app_icon_image.convert("L").convert("RGBA"), (255, 255, 255)
             ),
             desktop / "packaging/dmg-volume.icns": generated["icon.icns"],
             desktop / "public/apple-touch-icon.png": generated["icon.png"],
-            desktop / "public/linggenai-brand.png": generated["icon-256.png"],
+            desktop / "public/linggenai-brand.png": generated["symbol-256.png"],
             desktop / "public/linggenai-login-hero.png": generated["login-hero.png"],
         }
     )
     for name, size in appx_targets():
-        image = contain(app_icon(source, min(size)), size)
+        image = contain(app_icon_image, size)
         outputs[desktop / "assets/appx" / name] = png_bytes(image)
     return outputs
 

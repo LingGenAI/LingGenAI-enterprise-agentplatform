@@ -67,7 +67,7 @@ export function normalizeProfileKey(name: string | null | undefined): string {
 /** What the canonical `default` profile is called in the UI when the desktop
  *  shell exposes no product name. The id itself stays `default` everywhere
  *  (RPC, storage, keys). */
-export const DEFAULT_AGENT_DISPLAY_NAME = 'Hermes'
+export const DEFAULT_AGENT_DISPLAY_NAME = 'LingGen'
 
 /** The display name this build shows for the default agent: the product's own
  *  display name when the desktop shell provides one (white-label builds), else

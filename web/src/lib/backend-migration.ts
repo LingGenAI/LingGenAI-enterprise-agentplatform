@@ -167,7 +167,7 @@ export function migrateCommand(
 export function findingSentence(plan: BackendMigrationPlan): string {
   const port = portOf(plan.old_address);
   const where = port ? `on port ${port}` : "on this computer";
-  return `An older Hermes server is running ${where}. Phones and browsers that use it talk to a second copy of Hermes.`;
+  return `An older LingGen server is running ${where}. Phones and browsers that use it talk to a second copy of LingGen.`;
 }
 
 /** The dashboard's main pages, as its navigation labels them: named before a move, because the moved
@@ -227,15 +227,15 @@ export function impactLines(
     plan.keep_webapp_address
       ? `The older server is switched off; the web app stays${plan.new_address ? ` at ${plan.new_address}` : " where it is"}.`
       : same
-        ? `Hermes itself takes over the same address (${plan.old_address}); nothing becomes reachable from anywhere new.`
-        : `Hermes itself takes over${at}.`,
+        ? `LingGen itself takes over the same address (${plan.old_address}); nothing becomes reachable from anywhere new.`
+        : `LingGen itself takes over${at}.`,
   );
   lines.push(
     plan.keep_webapp_address
       ? same
         ? `The web app stays on ${plan.new_address} and ${PAGES} are not served there.`
         : `This dashboard's address stops answering: ${PAGES} are not served at the web app's address either.`
-      : `${plan.old_address ?? "This address"} then serves the Hermes web app (the browser version of Hermes Desktop), `
+      : `${plan.old_address ?? "This address"} then serves the LingGen web app (the browser version of LingGen Desktop), `
         + `not this dashboard: ${PAGES} are not served there.`,
   );
   const access = accessAfterMove(plan);
@@ -255,7 +255,7 @@ export function impactLines(
     lines.push("The web app is built first; this can take a few minutes.");
   }
   if (!plan.gateway.installed) {
-    lines.push("Hermes is set up to start by itself when this computer starts.");
+    lines.push("LingGen is set up to start by itself when this computer starts.");
   }
   lines.push("The address is unavailable for a few seconds during the switch.");
   // Putting things back, and the undo command, are promised only for a move Hermes carries out and records,
@@ -511,9 +511,9 @@ const STEP_WORDS: Record<string, string> = {
   manifest: "Saving how things are now",
   webapp_bundle: "Building the web app",
   write_config: "Writing the settings",
-  gateway_service: "Setting Hermes up to start by itself",
+  gateway_service: "Setting LingGen up to start by itself",
   stop_old_backend: "Switching off the older server",
-  start_gateway: "Starting Hermes on the same address",
+  start_gateway: "Starting LingGen on the same address",
   verify: "Checking the address answers",
 };
 

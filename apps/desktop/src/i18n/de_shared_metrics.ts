@@ -2,7 +2,7 @@ export const deSharedMetrics = {
   consentTitle: 'Nutzungsstatistiken teilen?',
   dialogTitle: 'Nutzungsstatistiken',
   consentBody:
-    'Hermes kann zählen, wie Sie es nutzen: Sitzungsdauer, welche Modelle und Tools laufen und wann etwas fehlschlägt. Ihre Nachrichten, Dateien, Pfade oder Fehlertexte werden nie aufgezeichnet.',
+    'LingGen kann zählen, wie Sie es nutzen: Sitzungsdauer, welche Modelle und Tools laufen und wann etwas fehlschlägt. Ihre Nachrichten, Dateien, Pfade oder Fehlertexte werden nie aufgezeichnet.',
   whatIsCollected: 'Was gezählt wird',
   collectedActivity: 'Sitzungen: Dauer, Ergebnis, Fehlertyp, aktive Zeit pro Tag',
   collectedModels: 'Modelle: welche, Token-Summen',
@@ -13,9 +13,9 @@ export const deSharedMetrics = {
   collectedReliability: 'App-Zustand: Abstürze, Start- und Antwortgeschwindigkeit, Updates, Messaging-Verbindungen, wie viele Gateways welcher Art du verbindest, wie sie sich anmelden und starten und ob die Verbindung klappt',
   collectedUsage:
     'Agentenqualität: verfehlte Bearbeitungen, fehlerhafte Tool-Aufrufe, festgefahrene Schleifen, Kosten pro Aufgabe',
-  collectedMachine: 'Gerät: Betriebssystem, RAM-Bereich, GPU-Typ, Hermes-Version, Nutzung lokaler Modelle',
+  collectedMachine: 'Gerät: Betriebssystem, RAM-Bereich, GPU-Typ, LingGen-Version, Nutzung lokaler Modelle',
   sending:
-    'Wenn Sie teilen, sendet Hermes Statistiken einmal täglich an den vom Administrator konfigurierten Empfangsendpunkt. Dieser Build konfiguriert keinen, daher wird nichts übertragen, bis einer gesetzt ist. Abgesehen von einem einmaligen Hinweis, dass Hermes installiert wurde, werden Statistiken von vor Ihrer Zustimmung nie gesendet. Sie können das jederzeit in den Einstellungen ändern.',
+    'Wenn Sie teilen, sendet LingGen Statistiken einmal täglich an den vom Administrator konfigurierten Empfangsendpunkt. Dieser Build konfiguriert keinen, daher wird nichts übertragen, bis einer gesetzt ist. Abgesehen von einem einmaligen Hinweis, dass LingGen installiert wurde, werden Statistiken von vor Ihrer Zustimmung nie gesendet. Sie können das jederzeit in den Einstellungen ändern.',
   readDocs: 'Alle Details lesen',
   share: 'Anonyme Nutzung teilen',
   off: 'Nein, danke',
@@ -23,7 +23,7 @@ export const deSharedMetrics = {
   sendLabel: 'Anonyme Nutzungsstatistiken teilen',
   sendDesc:
     'Nur Zählwerte, einmal täglich mit einer zufälligen ID für dieses Profil gesendet. Niemals Ihre Nachrichten, Dateien, Pfade oder Fehlertexte.',
-  unavailable: 'Aktualisieren Sie das Hermes-Backend, um diese Einstellung zu ändern.',
+  unavailable: 'Aktualisieren Sie das LingGen-Backend, um diese Einstellung zu ändern.',
   stripBody: 'Nur Zählwerte. Niemals Ihre Nachrichten oder Dateien.',
   stripReaskBody:
     'Wir fragen noch einmal: Eine frühere Version konnte „Nein danke“ speichern, bevor Sie diese Frage gesehen haben.',

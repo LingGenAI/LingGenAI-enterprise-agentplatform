@@ -2,9 +2,9 @@ import type { BackupTransferTranslations } from './types_backup_transfer'
 
 // Settings ▸ Backup & Transfer, composed by en.ts as `settings.backup`.
 export const enBackupTransfer: BackupTransferTranslations = {
-  intro: 'Save this agent to a file, or carry it over to a Hermes Cloud agent.',
+  intro: 'Save this agent to a file, or carry it over to a LingGen Cloud agent.',
   backupCommand: 'Back up this agent',
-  transferCommand: 'Transfer to Hermes Cloud',
+  transferCommand: 'Transfer to LingGen Cloud',
   backupTitle: 'Back up this agent',
   backupHelp:
     'One file with everything: every profile, settings, memory, skills, schedules, chat history and keys. Keep it private.',
@@ -15,9 +15,9 @@ export const enBackupTransfer: BackupTransferTranslations = {
   backupSaved: 'Saved.',
   backupKept: path => `Kept on the agent at ${path}`,
   backupFailed: 'The backup did not finish',
-  transferTitle: 'Transfer to Hermes Cloud',
-  transferHelp: 'Replace a Hermes Cloud agent with this one. Nothing on this computer changes.',
-  signInTitle: 'Sign in to Hermes Cloud',
+  transferTitle: 'Transfer to LingGen Cloud',
+  transferHelp: 'Replace a LingGen Cloud agent with this one. Nothing on this computer changes.',
+  signInTitle: 'Sign in to LingGen Cloud',
   signInHelp: 'Use the Nous account your cloud agents belong to.',
   signIn: 'Sign in',
   signInWebappHelp: 'Sign in to LingGenAI Console under Settings ▸ Providers, then come back here.',
@@ -35,7 +35,7 @@ export const enBackupTransfer: BackupTransferTranslations = {
   replacesTitle: 'Replaced on the cloud agent',
   replaces: ['Memory', 'Persona', 'Skills', 'Conversations', 'Scheduled jobs', 'Settings', 'API keys and logins'],
   keepsTitle: 'The cloud agent keeps',
-  keeps: ['Its LingGenAI Console sign-in', 'Its model and provider', 'Hermes Cloud tools', 'Its scheduler settings'],
+  keeps: ['Its LingGenAI Console sign-in', 'Its model and provider', 'LingGen Cloud tools', 'Its scheduler settings'],
   botNote: agent =>
     `Messaging bots (Telegram, Discord…) come over switched off on ${agent}, so this computer keeps answering. Switch them over on the Messaging page when you're ready.`,
   undoNote: agent => `A backup of ${agent} is taken first, so you can undo.`,
@@ -52,7 +52,7 @@ export const enBackupTransfer: BackupTransferTranslations = {
   routinesPaused: (count, agent) =>
     `${count} ${count === 1 ? 'scheduled job' : 'scheduled jobs'} came over paused on ${agent}, so each still runs only here. When you're ready, move them on the Scheduled jobs page: pause here, resume there.`,
   gatewayDown: agent =>
-    `The files arrived, but ${agent} did not start again, so its bots and scheduled jobs are not running. Restart it from the Hermes Cloud portal, or run \`hermes gateway start\` on it.`,
+    `The files arrived, but ${agent} did not start again, so its bots and scheduled jobs are not running. Restart it from the LingGen Cloud portal, or run \`linggen gateway start\` on it.`,
   undo: 'Undo',
   undoing: 'Undoing…',
   openAgent: 'Open agent',

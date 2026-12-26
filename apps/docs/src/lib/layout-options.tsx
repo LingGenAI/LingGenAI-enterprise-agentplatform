@@ -5,7 +5,7 @@ export function layoutOptions(locale: Locale): BaseLayoutProps {
   return {
     nav: {
       url: localizedHref('/', locale),
-      title: <><img src={publicHref('/img/logo.png')} alt="" width={28} height={28} className="dark:hidden" /><img src={publicHref('/img/logo-dark.png')} alt="" width={28} height={28} className="hidden dark:block" /><span>Hermes Agent</span></>,
+      title: <><img src={publicHref('/img/logo.png')} alt="" width={28} height={28} className="dark:hidden" /><img src={publicHref('/img/logo-dark.png')} alt="" width={28} height={28} className="hidden dark:block" /><span>LingGen Agent</span></>,
     },
     githubUrl: 'https://github.com/NousResearch/hermes-agent',
     links: [

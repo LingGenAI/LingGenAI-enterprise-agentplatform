@@ -112,7 +112,7 @@ export function DashboardMovingModal({
   }).format(RETIREMENT_DATE);
   const notice = (
     t.app.dashboardMovingNotice ??
-    "This dashboard moves to the Hermes web app on {date}."
+    "This dashboard moves to the LingGen web app on {date}."
   ).replace("{date}", date);
 
   return createPortal(

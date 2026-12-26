@@ -372,19 +372,18 @@ html[data-hermes-desktop-host='browser']:root[data-shell='portal'] [data-slot='g
 
 :root[data-shell='portal'] .portal-nav-wing-glyph {
   position: absolute;
-  /* Figma 2676:31924: 12×24 Hermes wing centred cleanly inside the 20×28 blue badge.
-     catalog-wing-retro.svg carries intrinsic 78.1×156.92 with no viewBox, so scale(0.155)
-     maps it to 12.1×24.3px without mask-size clipping or edge cropping. */
+  /* LingGenAI symbol centred inside the 20×28 badge; catalog-wing-retro.svg is the
+     100×100 white symbol mask. */
   top: 50%;
   left: 50%;
-  width: 78.1px;
-  height: 156.92px;
+  width: 16px;
+  height: 16px;
   background: currentColor;
   mask-mode: luminance;
   mask-position: 0 0;
   mask-repeat: no-repeat;
-  mask-size: 78.1px 156.92px;
-  transform: translate(-50%, -50%) rotate(15deg) scale(0.155);
+  mask-size: 16px 16px;
+  transform: translate(-50%, -50%);
   transform-origin: center;
 }
 

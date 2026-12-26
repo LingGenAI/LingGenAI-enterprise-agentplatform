@@ -231,7 +231,7 @@ export function acquirePrimaryOrSecondaryLock(opts: {
 
   // Fast-path non-Stable / dev / test stubs without touching optional Electron app getters.
   if (!isStableBundledDesktop({ isPackaged, stamp: opts.installStamp, env, argv })) {
-    console.error('[hermes] another Hermes Desktop instance holds the single-instance lock; exiting')
+    console.error('[hermes] another LingGen Desktop instance holds the single-instance lock; exiting')
     opts.app.exit(0)
 
     return { isPrimaryInstance: false, secondaryBundleHandoff: false }
@@ -249,7 +249,7 @@ export function acquirePrimaryOrSecondaryLock(opts: {
   })
 
   if (!secondaryBundleHandoff) {
-    console.error('[hermes] another Hermes Desktop instance holds the single-instance lock; exiting')
+    console.error('[hermes] another LingGen Desktop instance holds the single-instance lock; exiting')
     opts.app.exit(0)
   }
 

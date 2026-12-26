@@ -239,7 +239,7 @@ const KEEP_CODE_LABELS: Readonly<Record<string, string>> = {
   uncommitted_changes: 'it has uncommitted local changes',
   stashed_changes: 'it has stashed git changes',
   ignored_local_files: 'it contains gitignored local files',
-  foreign_home_service: 'another Hermes home still has a service pointing at this checkout',
+  foreign_home_service: 'another LingGen home still has a service pointing at this checkout',
   unpushed_commits: 'it has unpushed local commits',
   unverified_remote_refs: 'its remote tracking refs could not be verified',
   git_inspection_failed: 'its git state could not be verified safely',

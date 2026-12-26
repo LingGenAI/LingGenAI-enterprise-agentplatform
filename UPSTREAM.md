@@ -127,3 +127,16 @@ Product remotes must be synchronized from the same local reviewed commit or by
 a CI mirror job. Never force-push over commits that exist on only one product
 remote. Before releasing, verify that both remotes expose identical commit and
 tag object IDs.
+
+- `branding/assets/svg/`, `branding/assets.py`, `branding/build_assets.py`: the approved
+  LingGenAI app icon / symbol / wordmark SVGs replace the upstream Hermes artwork; the asset
+  renderer emits the icon set, BrandMark uses the symbol, and the packaging overlay deletes
+  upstream `hermes.png`, `hermes-sprite.png`, `hermes-frames/` and `nous-girl*.png` outputs.
+- `apps/desktop/src/components/chat/wing.tsx`, `lib/boot-failure.ts`,
+  `app/redesign/portal-shell.css`, `app/capabilities/catalog/catalog-discovery.css`: the
+  upstream wing drawing (catalog-wing-retro.svg / wing-engraved.png) is replaced with the
+  LingGenAI symbol, including the connecting overlay and boot-failure mark.
+- User-visible Hermes / hermes copy across `apps/desktop/src`, `apps/desktop/electron`,
+  `web/src` and `apps/bootstrap-installer/src` is renamed to LingGen (internal identifiers,
+  IPC channels, protocols and upstream attribution stay intact). The default agent identity
+  also states the LingGenAI company philosophy: 灵根 AI，让智能有根、提供持续生长的智慧。

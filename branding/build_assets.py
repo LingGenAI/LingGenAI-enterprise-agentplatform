@@ -19,9 +19,33 @@ if str(REPO_ROOT) not in sys.path:
 from branding.assets import asset_outputs, write_if_changed
 
 
+STALE_UPSTREAM_ASSETS = (
+    "apps/desktop/public/hermes.png",
+    "apps/desktop/public/hermes-sprite.png",
+    "apps/desktop/public/nous-girl.png",
+    "apps/desktop/public/nous-girl-dark.png",
+)
+STALE_UPSTREAM_DIRS = ("apps/desktop/public/hermes-frames",)
+
+
+def remove_upstream_logos(out_root: Path) -> None:
+    """Drop upstream Hermes logo art the icon generator emitted before packaging."""
+    import shutil
+
+    for relative in STALE_UPSTREAM_ASSETS:
+        target = out_root / relative
+        if target.is_file():
+            target.unlink()
+    for relative in STALE_UPSTREAM_DIRS:
+        target = out_root / relative
+        if target.is_dir():
+            shutil.rmtree(target)
+
+
 def overlay_build_assets(repo_root: Path, out_root: Path) -> list[Path]:
     """Write branded desktop assets into an upstream-generated icon tree."""
     changed: list[Path] = []
+    remove_upstream_logos(out_root)
     for source, data in asset_outputs(repo_root).items():
         relative = source.relative_to(repo_root)
         if relative.parts[:2] != ("apps", "desktop"):

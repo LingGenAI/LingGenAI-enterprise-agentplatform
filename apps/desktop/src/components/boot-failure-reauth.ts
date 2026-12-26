@@ -83,11 +83,11 @@ export function shouldApplyPostBootProgressError(error: string | null | undefine
 // relay's 4513/4514 close (which carries the host gateway's reason) or the mint failed. They name the
 // gateway, so no SSH reachability or generic SSH sentence may replace them.
 const GATEWAY_SOCKET_FAILURES = [
-  'hermes gateway protocol readiness',
-  'hermes gateway connection closed',
-  'hermes gateway is not connected',
-  'hermes gateway request timed out',
-  'could not connect to hermes gateway',
+  'linggen gateway protocol readiness',
+  'linggen gateway connection closed',
+  'linggen gateway is not connected',
+  'linggen gateway request timed out',
+  'could not connect to linggen gateway',
   'minting the gateway websocket url'
 ] as const
 

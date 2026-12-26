@@ -498,7 +498,7 @@ const sessionKeywords = (session: SessionEntry, ...tags: string[]): string[] =>
   [...tags, 'chat', 'session', session.preview, session.git_branch].filter((word): word is string => !!word)
 
 /** The redesign's rail name for the destination classic calls "Capabilities". */
-const REDESIGN_CAPABILITIES_LABEL = 'Hermes Market'
+const REDESIGN_CAPABILITIES_LABEL = 'LingGen Market'
 
 interface ConnectionsSearchTermsOptions {
   /** The Capabilities heading the row sits under. */
@@ -997,7 +997,7 @@ function CommandPaletteBody({ onExited }: { onExited: () => void }) {
                   action: 'nav.capabilities' as const,
                   icon: Wrench,
                   id: 'nav-capabilities',
-                  keywords: ['skills', 'plugins', 'tools', 'capabilities', 'hermes market', 'market'],
+                  keywords: ['skills', 'plugins', 'tools', 'capabilities', 'linggen market', 'market'],
                   label: REDESIGN_CAPABILITIES_LABEL,
                   run: go(CAPABILITIES_ROUTE)
                 }
@@ -1093,7 +1093,7 @@ function CommandPaletteBody({ onExited }: { onExited: () => void }) {
           {
             icon: RefreshCw,
             id: 'cc-restart-gateway',
-            keywords: ['machine', 'hermes', 'gateway', 'restart', 'messaging', 'reconnect', 'system'],
+            keywords: ['machine', 'linggen', 'gateway', 'restart', 'messaging', 'reconnect', 'system'],
             label: cc.restartGateway,
             run: () => void runGatewayRestart(undefined, { confirm: true })
           },
@@ -1105,7 +1105,7 @@ function CommandPaletteBody({ onExited }: { onExited: () => void }) {
                   detail: updateVersionLabel,
                   icon: Download,
                   id: 'cc-update-hermes',
-                  keywords: ['update', 'upgrade', 'hermes', 'version', 'system', 'restart'],
+                  keywords: ['update', 'upgrade', 'linggen', 'version', 'system', 'restart'],
                   label: cc.updateHermes,
                   run: () => requestActiveUpdate()
                 }

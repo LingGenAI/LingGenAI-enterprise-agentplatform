@@ -335,7 +335,7 @@ async function relayAgentsOn(
 
     const profiles = Array.isArray(res?.profiles) ? res.profiles : []
     // This connection's default is @hermes only while it has no real 'hermes' profile.
-    const hermesTaken = profiles.some(profile => profile?.name === 'hermes')
+    const hermesTaken = profiles.some(profile => profile?.name === 'linggen')
     const label = labels.get(connection.id) || connection.id
 
     const rows = profiles

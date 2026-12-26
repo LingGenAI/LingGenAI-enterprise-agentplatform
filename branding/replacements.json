@@ -96,87 +96,125 @@
     {
       "old": "<title>Hermes</title>",
       "new": "<title>LingGen Agent</title>",
-      "paths": ["apps/desktop/index.html"]
+      "paths": [
+        "apps/desktop/index.html"
+      ]
     },
     {
       "old": "https://github.com/NousResearch/hermes-agent/releases",
       "new": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases",
-      "paths": ["apps/desktop/src/**/*.ts", "apps/desktop/src/**/*.tsx"]
+      "paths": [
+        "apps/desktop/src/**/*.ts",
+        "apps/desktop/src/**/*.tsx"
+      ]
     },
     {
       "old": "NousResearch/hermes-agent",
       "new": "LingGenAI/LingGenAI-enterprise-agentplatform",
-      "paths": ["apps/desktop/src/lib/update-notes.ts"]
+      "paths": [
+        "apps/desktop/src/lib/update-notes.ts"
+      ]
     },
     {
       "old": "Hermes Agent",
       "new": "LingGen Agent",
-      "paths": ["hermes_cli/oauth_callback_page.py"]
+      "paths": [
+        "hermes_cli/oauth_callback_page.py"
+      ]
     },
     {
       "old": "Nous Research",
       "new": "LingGenAI",
-      "paths": ["hermes_cli/oauth_callback_page.py"]
+      "paths": [
+        "hermes_cli/oauth_callback_page.py"
+      ]
     },
     {
       "old": "nous-girl-black.png",
       "new": "linggenai-mark-light.png",
-      "paths": ["hermes_cli/oauth_callback_page.py"]
+      "paths": [
+        "hermes_cli/oauth_callback_page.py"
+      ]
     },
     {
       "old": "nous-girl-white.png",
       "new": "linggenai-mark-dark.png",
-      "paths": ["hermes_cli/oauth_callback_page.py"]
+      "paths": [
+        "hermes_cli/oauth_callback_page.py"
+      ]
     },
     {
       "old": "Updating Hermes",
       "new": "Updating LingGen Agent",
-      "paths": ["apps/bootstrap-installer/src/routes/progress.tsx"]
+      "paths": [
+        "apps/bootstrap-installer/src/routes/progress.tsx"
+      ]
     },
     {
       "old": "Hermes is updating to the latest version",
       "new": "LingGen Agent is updating to the latest version",
-      "paths": ["apps/bootstrap-installer/src/routes/progress.tsx"]
+      "paths": [
+        "apps/bootstrap-installer/src/routes/progress.tsx"
+      ]
     },
     {
       "old": "The Hermes installer",
       "new": "The LingGen Agent installer",
-      "paths": ["apps/bootstrap-installer/src/routes/progress.tsx"]
+      "paths": [
+        "apps/bootstrap-installer/src/routes/progress.tsx"
+      ]
     },
     {
       "old": "Hermes installer",
       "new": "LingGenAI installer",
-      "paths": ["apps/bootstrap-installer/src-tauri/src/lib.rs"]
+      "paths": [
+        "apps/bootstrap-installer/src-tauri/src/lib.rs"
+      ]
     },
     {
       "old": "You are Hermes Agent, built by Nous Research.",
       "new": "You are LingGen Agent, developed by LingGenAI.",
-      "paths": ["agent/prompt_builder.py", "hermes_cli/default_soul.py"]
+      "paths": [
+        "agent/prompt_builder.py",
+        "hermes_cli/default_soul.py"
+      ]
     },
     {
       "old": "You are chatting inside the Hermes desktop app",
       "new": "You are chatting inside the LingGen Agent desktop app",
-      "paths": ["agent/prompt_builder.py"]
+      "paths": [
+        "agent/prompt_builder.py"
+      ]
     },
     {
       "old": "For help with Hermes Agent itself",
       "new": "For help with LingGen Agent itself",
-      "paths": ["agent/prompt_builder.py"]
+      "paths": [
+        "agent/prompt_builder.py"
+      ]
     },
     {
       "old": "Hermes Agent vault key",
       "new": "LingGen Agent vault key",
-      "paths": ["agent/vault_keychain.py"]
+      "paths": [
+        "agent/vault_keychain.py"
+      ]
     },
     {
       "old": "Hermes Agent",
       "new": "LingGen Agent",
-      "paths": ["hermes_cli/cli_render.py", "hermes_cli/dashboard_auth/login_page.py"]
+      "paths": [
+        "hermes_cli/cli_render.py",
+        "hermes_cli/dashboard_auth/login_page.py"
+      ]
     },
     {
       "old": "Nous Research",
       "new": "LingGenAI",
-      "paths": ["hermes_cli/cli_render.py", "agent/prompt_builder.py"]
+      "paths": [
+        "hermes_cli/cli_render.py",
+        "agent/prompt_builder.py"
+      ]
     },
     {
       "old": "Hermes Portal",
@@ -189,7 +227,9 @@
     {
       "old": "Hermes",
       "new": "LingGenAI",
-      "paths": ["apps/desktop/src/app/discovery/first-time-copy.ts"]
+      "paths": [
+        "apps/desktop/src/app/discovery/first-time-copy.ts"
+      ]
     },
     {
       "old": "LingGen Agent",
@@ -200,14 +240,19 @@
       ]
     },
     {
-      "old": "You are LingGen Agent, developed by LingGenAI.",
-      "new": "You are LingGen Agent, developed by LinGenAI (by zhoujiarong), a self-evolving enterprise-grade AI agent application. When asked to introduce yourself in Chinese, begin with: 我是 LingGen Agent，由 LinGenAI（by zhoujiarong） 开发，一款具备自进化企业级AI agent 应用。",
-      "paths": ["agent/prompt_builder.py", "hermes_cli/default_soul.py"]
+      "old": "开发，一款具备自进化企业级AI agent 应用。 Be direct",
+      "new": "开发，一款具备自进化企业级AI agent 应用。LingGenAI 的企业理念是：灵根 AI,让智能有根、提供持续生长的智慧。 Be direct",
+      "paths": [
+        "agent/prompt_builder.py",
+        "hermes_cli/default_soul.py"
+      ]
     },
     {
       "old": "You are chatting inside the LingGen Agent desktop app, a graphical chat surface.",
       "new": "You are chatting inside a graphical desktop chat surface.",
-      "paths": ["agent/prompt_builder.py"]
+      "paths": [
+        "agent/prompt_builder.py"
+      ]
     }
   ]
 }
