@@ -1,21 +1,56 @@
-# LingGenAI 企业智能体平台 · Docker Compose 部署
+# LingGenAI 企业智能体平台 · 部署
 
-一条命令启动**控制面（FastAPI，8000 端口）**与**用户台（Hermes dashboard，9119 端口）**，
-共享 `eap-data` 卷（Hermes 用户状态 + 控制面 SQLite + 厂商公钥）。
+## 组成与端口
 
-## 快速开始
+| 服务 | 默认端口 | 作用 |
+|---|---|---|
+| `control-plane` | 8000 | 控制面 FastAPI：租户、用户/RBAC、配额、设备、审批、审计、License |
+| `console` | 18080 | 管理台：Caddy 托管 `apps/console/dist`，并把 `/api/*` 反向代理到控制面 |
+| `web` | 9119 | 用户台（Hermes dashboard） |
+
+`control-plane` 与 `web` 共享 `eap-data` 卷（Hermes 用户状态 + 控制面 SQLite + 厂商公钥）。
+`console` 是独立的 React + Vite 应用（`apps/console`），构建产物 `dist/` 不入库，需先构建再挂载给 Caddy。
+
+## 快速开始（Docker Compose）
 
 ```bash
+# 1. 构建管理台静态资源（Node + pnpm）
+pnpm install --frozen-lockfile
+pnpm --dir apps/console run build        # 生成 apps/console/dist
+
+# 2. 启动控制面、管理台与用户台
 cd deploy
-cp .env.example .env        # 填入凭证加密密钥等
-# 将厂商公钥放到挂载卷：先启动一次创建卷后，或直接使用命名卷初始化（见下）
+cp .env.example .env                     # 填入凭证加密密钥等
 docker compose up -d --build
-docker compose ps           # control-plane 应为 healthy
+docker compose ps                        # control-plane 应为 healthy
 ```
 
+- 管理台：`http://127.0.0.1:18080/login`（`deploy/docker-compose.yml` 默认只绑定本机回环；
+  需对外提供时放在反向代理之后，或调整 `console.ports`）
 - 控制面健康检查：`curl http://127.0.0.1:8000/health`
-- 用户台/管理台：浏览器打开 `http://<主机>:9119`（Hermes dashboard 会给出带 token 的启动链接，
-  见服务日志）；管理台前端为 `apps/console`（独立 Vite 应用，`VITE_CONTROL_PLANE_URL` 指向控制面）。
+- 用户台：`http://<主机>:9119`（Hermes dashboard 会在日志中给出带 token 的启动链接）
+- 管理台默认同源调用 `/api/*`，由 `deploy/Caddyfile` 代理到 `control-plane:8000`；
+  若把前端单独托管到其他域名，可在构建时设置 `VITE_CONTROL_PLANE_URL` 指向控制面地址。
+
+## 本地运行（不使用 Docker）
+
+```bash
+export STATE="$HOME/.linggen-control"
+mkdir -p "$STATE" && chmod 700 "$STATE"
+
+# 终端 1：控制面（serve_local.py 会清掉宿主 HERMES_* 变量，并隔离 HOME/HERMES_HOME）
+HOME="$STATE" python3 -I -B deploy/serve_local.py "$STATE"
+
+# 终端 2：管理台 + /api 反向代理（Caddy 状态也写入隔离目录，不写入仓库）
+HOME="$STATE" CONSOLE_BIND=127.0.0.1 CONSOLE_PORT=18080 \
+  CONSOLE_ROOT="$PWD/apps/console/dist" \
+  CONTROL_UPSTREAM="unix//$STATE/api.sock" \
+  caddy run --config deploy/Caddyfile --adapter caddyfile
+```
+
+首次启动会在 `$STATE` 生成 `control_plane.db`、`pool.key` 和 `initial-admin.txt`（一次性管理员密码，
+权限 600）。登录完成后请妥善保管并限制该目录访问；本地管理台地址为 `http://127.0.0.1:18080/login`。
+管理台前端校验命令：`pnpm --dir apps/console run typecheck && pnpm --dir apps/console run test && pnpm --dir apps/console run build`。
 
 ## 首次登录（bootstrap）
 

@@ -16,10 +16,13 @@ export function baseUrl(): string {
   const injected = (import.meta.env?.VITE_CONTROL_PLANE_URL ?? "") as string;
   if (injected) return injected.replace(/\/$/, "");
   try {
-    return (localStorage.getItem(URL_KEY) ?? "").replace(/\/$/, "");
+    const stored = localStorage.getItem(URL_KEY);
+    if (stored) return stored.replace(/\/$/, "");
   } catch {
-    return "";
+    /* localStorage 不可用时回落到同源 /api */
   }
+  // 管理台由 Caddy 同源托管并把 /api/* 反向代理到控制面。
+  return "/api";
 }
 
 export function getToken(): string {
