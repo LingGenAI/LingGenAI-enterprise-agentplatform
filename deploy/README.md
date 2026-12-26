@@ -52,6 +52,22 @@ HOME="$STATE" CONSOLE_BIND=127.0.0.1 CONSOLE_PORT=18080 \
 权限 600）。登录完成后请妥善保管并限制该目录访问；本地管理台地址为 `http://127.0.0.1:18080/login`。
 管理台前端校验命令：`pnpm --dir apps/console run typecheck && pnpm --dir apps/console run test && pnpm --dir apps/console run build`。
 
+## 桌面端登录（企业控制面账号）
+
+LingGen Agent 桌面包启动后先进入企业登录页，使用控制面中已创建的组织 / 用户名 / 密码（与管理台同一套账号）：
+
+- 默认控制面地址：`http://127.0.0.1:18080/api`（本地管理台 Caddy 的 `/api` 入口）；可在登录页展开「控制面服务器」修改并记住。
+- 远程部署时也可以在启动桌面前设置环境变量 `LINGGEN_CONTROL_PLANE_URL`（例如 `https://eap.example.com/api`）。
+- 登录成功后会话保存在 `<HERMES_HOME>/enterprise-auth.json`（桌面包默认 `~/.linggen-agent/enterprise-auth.json`，权限 `0600`），由 Electron 主进程持有 token，渲染进程拿不到 token；默认会话 8 小时，临近过期自动调用 `/auth/refresh` 续期，退出或控制面撤销后回到登录页。
+- 退出登录：桌面端「设置 → 关于 → 企业账号」。
+- 控制面不可用时桌面端停在登录页（fail-closed），不会降级到无认证工作区。
+
+环境变量（桌面端）：
+
+| 变量 | 说明 |
+|---|---|
+| `LINGGEN_CONTROL_PLANE_URL` | 默认控制面 API 根地址（含 `/api` 前缀），未设置时为 `http://127.0.0.1:18080/api`；也可在登录页「控制面服务器」中修改 |
+
 ## 首次登录（bootstrap）
 
 首次启动且目录为空时自动创建平台超管：

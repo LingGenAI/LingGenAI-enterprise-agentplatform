@@ -33,6 +33,11 @@ const appIdentity = ipcRenderer.sendSync('hermes:app:identity')
 
 contextBridge.exposeInMainWorld('hermesDesktop', {
   productDisplayName: typeof appIdentity?.displayName === 'string' ? appIdentity.displayName : undefined,
+  enterpriseAuth: {
+    status: () => ipcRenderer.invoke('hermes:enterprise-auth:status'),
+    login: payload => ipcRenderer.invoke('hermes:enterprise-auth:login', payload),
+    logout: () => ipcRenderer.invoke('hermes:enterprise-auth:logout')
+  },
   glassSupported: translucencySupport?.glass === true,
   translucencySupported: translucencySupport?.translucency === true,
   // Launch-flag fact: the app was started with --local, so the renderer may

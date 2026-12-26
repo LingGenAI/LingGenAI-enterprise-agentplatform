@@ -5,6 +5,7 @@ import type { TranslucencyState } from '@hermes/shared/translucency'
 import type { ChallengeOutcome } from '../electron/challenge-window'
 import type { CloudMachinesBridge } from '../electron/cloud-machines-types'
 import type { ScreenshotApi } from '../electron/command-screenshot-types'
+import type { EnterpriseAuthBridge } from '../electron/enterprise-auth-types'
 import type { GatewayServiceBridge } from '../electron/gateway-service-types'
 import type { HudModifierApi } from '../electron/hud-modifier-types'
 import type { MachineProfile } from '../electron/machine-profile'
@@ -476,6 +477,7 @@ declare global {
       setNativeTheme?: (mode: 'dark' | 'light' | 'system') => void
       /** This build's product display name (white-label builds differ from upstream "Hermes"). */
       productDisplayName?: string
+      enterpriseAuth?: EnterpriseAuthBridge
       /** Main-process fact: this OS can back glass with a native material. */
       glassSupported?: boolean
       /** Main-process fact: this OS can do any translucency at all (not Linux). */

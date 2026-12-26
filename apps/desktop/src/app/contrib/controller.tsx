@@ -22,6 +22,7 @@ import { usePortalZoneHeader } from '@/app/redesign/portal-conversation-header'
 import { type StatusbarItem } from '@/app/shell/statusbar-controls'
 import { InlinePreviewDirective } from '@/components/assistant-ui/inline-preview-directive'
 import { BotChatTabLead, isCanonicalBotChatSession } from '@/components/chat-agent-tab'
+import { EnterpriseAuthGate } from '@/components/enterprise-auth/enterprise-auth-gate'
 import { IdleMount } from '@/components/idle-mount'
 import { $layoutEditMode, toggleLayoutEditMode } from '@/components/pane-shell/edit-mode'
 import { allPaneIds } from '@/components/pane-shell/tree/model'
@@ -907,6 +908,7 @@ export function ContribController() {
   }
 
   return (
+    <EnterpriseAuthGate>
     <SidebarProvider
       className="h-full min-h-0 flex-col bg-background"
       onOpenChange={setSidebarOpen}
@@ -950,6 +952,7 @@ export function ContribController() {
         </div>
       </ContribWiring>
     </SidebarProvider>
+    </EnterpriseAuthGate>
   )
 }
 

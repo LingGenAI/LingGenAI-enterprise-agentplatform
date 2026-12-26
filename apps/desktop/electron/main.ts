@@ -1,5 +1,6 @@
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 
+import { EnterpriseAuthService, registerEnterpriseAuthIpc } from './enterprise-auth'
 import { createGlobalRemoteSessionRoute, probeRemoteAuthMode } from './global-remote-session-route'
 import { createHermesCloudRuntime, lateCloudTokenRoute, registerHermesCloudIpc } from './hermes-cloud-runtime'
 import type { GatewayEndpoint } from './local-gateway'
@@ -1246,6 +1247,15 @@ if (INSTALL_STAMP) {
 const DESKTOP_PROFILE_CONFIG_PATH: string = path.join(app.getPath('userData'), 'active-profile.json')
 
 const HERMES_HOME: string = resolveMainHermesHome(app.getPath('home'))
+
+// Enterprise control-plane login: the desktop gate authenticates against the
+// same local-password users as the management console. The session token
+// stays in HERMES_HOME (owner-only) and in the main process.
+const enterpriseAuth = new EnterpriseAuthService({
+  sessionFile: path.join(HERMES_HOME, 'enterprise-auth.json'),
+  defaultControlPlaneUrl: process.env.LINGGEN_CONTROL_PLANE_URL || 'http://127.0.0.1:18080/api'
+})
+registerEnterpriseAuthIpc(ipcMain, enterpriseAuth)
 
 // White-label installs that previously wrote Chromium UI state into this
 // userData (or whose HERMES_HOME ui-preferences.json was seeded from a host

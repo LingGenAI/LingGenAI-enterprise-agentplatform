@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { type ReactElement, useEffect, useState } from 'react'
 
+import { EnterpriseAccountSection } from '@/components/enterprise-auth/enterprise-account-section'
 import { Button } from '@/components/ui/button'
 import {
   UpdateStatusCard,
@@ -132,6 +133,7 @@ function AppUpdatesSettings({ includeUninstall }: AppUpdatesSettingsProps): Reac
           </>
         )}
         {version && <VersionDetails target={detailsTarget} version={version} />}
+        <EnterpriseAccountSection />
         {includeUninstall && <UninstallSection />}
       </div>
     </SettingsContent>
@@ -188,6 +190,7 @@ function RedesignAbout({ clientOwned, includeUninstall, remote, showBackend, ver
             <VersionDetails showVersions={false} target={detailsTarget} version={version} />
           </SettingsDisclosure>
         )}
+        <EnterpriseAccountSection />
         {includeUninstall && <UninstallSection />}
       </SettingsOverview>
     </SettingsContent>
