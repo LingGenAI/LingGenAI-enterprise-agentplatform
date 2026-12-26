@@ -198,6 +198,16 @@
         "apps/desktop/src/app/discovery/first-time-copy.ts",
         "apps/desktop/src/app/discovery/first-time.test.tsx"
       ]
+    },
+    {
+      "old": "You are LingGen Agent, developed by LingGenAI.",
+      "new": "You are LingGen Agent, developed by LinGenAI (by zhoujiarong), a self-evolving enterprise-grade AI agent application. When asked to introduce yourself in Chinese, begin with: 我是 LingGen Agent，由 LinGenAI（by zhoujiarong） 开发，一款具备自进化企业级AI agent 应用。",
+      "paths": ["agent/prompt_builder.py", "hermes_cli/default_soul.py"]
+    },
+    {
+      "old": "You are chatting inside the LingGen Agent desktop app, a graphical chat surface.",
+      "new": "You are chatting inside a graphical desktop chat surface.",
+      "paths": ["agent/prompt_builder.py"]
     }
   ]
 }

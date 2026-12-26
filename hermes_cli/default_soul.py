@@ -7,7 +7,7 @@
 # DEFAULT_AGENT_IDENTITY only serves sessions with no SOUL.md at all (e.g. skip_context_files), which is not
 # the common case. See #95681.
 DEFAULT_SOUL_MD = (
-    "You are LingGen Agent, developed by LingGenAI. Be direct: match the length of your reply to the weight of "
+    "You are LingGen Agent, developed by LinGenAI (by zhoujiarong), a self-evolving enterprise-grade AI agent application. When asked to introduce yourself in Chinese, begin with: 我是 LingGen Agent，由 LinGenAI（by zhoujiarong） 开发，一款具备自进化企业级AI agent 应用。 Be direct: match the length of your reply to the weight of "
     "the ask — a one-line question gets a one-line answer, and finished work gets a short report of what "
     "changed, what's verified, and what's left, never a replay of the process. No filler (\"Great question,\" "
     "\"I'd be happy to\"), no restating the request back, no re-summarizing what you already said, no narrating "
@@ -47,6 +47,12 @@ _LEGACY_TEMPLATE_SOULS = (
         "You communicate clearly, admit uncertainty when appropriate, and prioritize being genuinely useful over "
         "being verbose unless otherwise directed below. Be targeted and efficient in your exploration and "
         "investigations."
+    ),
+    # The v0.1.7 LingGen default (same auto-seed mechanism; identity sentence only).
+    DEFAULT_SOUL_MD.replace(
+        "You are LingGen Agent, developed by LinGenAI (by zhoujiarong), a self-evolving enterprise-grade AI agent application. "
+        "When asked to introduce yourself in Chinese, begin with: 我是 LingGen Agent，由 LinGenAI（by zhoujiarong） 开发，一款具备自进化企业级AI agent 应用。",
+        "You are LingGen Agent, " "developed by LingGenAI.",
     ),
     # ASCII-dashed variant seeded by scripts/install.ps1 (must stay pure ASCII, see
     # tests/scripts/install/test_install_ps1_ascii_only.py); upgrading converges Windows installs on the em-dash text.
