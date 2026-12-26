@@ -106,6 +106,8 @@ const autoUpdateFeed = sideloadAutoUpdateFeed({
   variant: process.env.HERMES_DESKTOP_VARIANT || ''
 })
 
+const githubReleasesPublish = channel ? [{ provider: 'github', owner, repo, channel }] : null
+
 /** @satisfies {Configuration} */
 module.exports = {
   electronVersion,
@@ -206,13 +208,16 @@ module.exports = {
     // Electron 44 no longer supports macOS 11 or 12.
     minimumSystemVersion: '13.0',
     // The packaged client reads this generated app-update.yml by default.
+    // Without an R2 public base (local/fork builds), point electron-updater at
+    // this product's GitHub Releases so "check for updates" tracks LingGenAI's
+    // latest release rather than upstream Hermes.
     publish: channelRequest?.receiverCandidate
       ? [{ provider: 'generic', url: `${channelRequest.publicBase}/releases/darwin/stable/`, channel: 'stable' }]
       : channelRequest
       ? [{ provider: 'generic', url: `${channelRequest.publicBase}/releases/channel-builds/${channelRequest.buildId}/darwin/`, channel: 'latest' }]
       : publicUrl && channel && macFeed
       ? [{ provider: 'generic', url: `${publicUrl}/${macFeed.directory}/`, channel: macFeed.channel }]
-      : null,
+      : githubReleasesPublish,
     category: 'public.app-category.developer-tools',
     extendInfo: {
       CFBundleDisplayName: displayName,

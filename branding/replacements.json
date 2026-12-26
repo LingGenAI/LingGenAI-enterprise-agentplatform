@@ -177,6 +177,27 @@
       "old": "Nous Research",
       "new": "LingGenAI",
       "paths": ["hermes_cli/cli_render.py", "agent/prompt_builder.py"]
+    },
+    {
+      "old": "Hermes Portal",
+      "new": "LingGenAI",
+      "paths": [
+        "apps/desktop/src/app/discovery/first-time-copy.ts",
+        "apps/desktop/src/app/discovery/first-time.test.tsx"
+      ]
+    },
+    {
+      "old": "Hermes",
+      "new": "LingGenAI",
+      "paths": ["apps/desktop/src/app/discovery/first-time-copy.ts"]
+    },
+    {
+      "old": "LingGen Agent",
+      "new": "LingGenAI",
+      "paths": [
+        "apps/desktop/src/app/discovery/first-time-copy.ts",
+        "apps/desktop/src/app/discovery/first-time.test.tsx"
+      ]
     }
   ]
 }
