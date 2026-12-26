@@ -27,6 +27,8 @@ import {
 
 import type { EnterpriseAuthState } from '../../../electron/enterprise-auth-types'
 
+import { EnterpriseLicenseInfo } from './enterprise-license-info'
+
 function readStorage(key: string): string {
   try {
     return window.localStorage.getItem(key) ?? ''
@@ -245,6 +247,10 @@ function EnterpriseAccountPanel({
         <p className="text-xs text-muted-foreground">
           会话有效期至 {new Date(auth.expiresAt).toLocaleString()}
         </p>
+      </div>
+
+      <div className="mt-4">
+        <EnterpriseLicenseInfo license={auth.license} />
       </div>
 
       <div className="mt-5 flex items-center justify-end gap-2">

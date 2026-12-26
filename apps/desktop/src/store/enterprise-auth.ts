@@ -3,7 +3,8 @@ import { atom } from 'nanostores'
 import type {
   EnterpriseAuthLoginPayload,
   EnterpriseAuthLoginResult,
-  EnterpriseAuthState
+  EnterpriseAuthState,
+  EnterpriseLicense
 } from '../../electron/enterprise-auth-types'
 
 export type EnterpriseAuthUiState = { state: 'checking' } | { state: 'disabled' } | EnterpriseAuthState
@@ -126,4 +127,54 @@ const FRIENDLY_AUTH_ERRORS: Record<string, string> = {
 
 export function friendlyEnterpriseAuthError(error: string): string {
   return FRIENDLY_AUTH_ERRORS[error] ?? error
+}
+
+/** Phases that may open the chat workspace. Trial is an evaluation license, grace is
+ *  still inside its renewal window; expired (and absent/unknown) data is blocked. */
+export function enterpriseLicenseAllowsChat(license: EnterpriseLicense | null | undefined): boolean {
+  if (!license || license.usable === false) {
+    return false
+  }
+
+  return license.phase === 'trial' || license.phase === 'active' || license.phase === 'grace'
+}
+
+export function enterpriseLicenseLabel(license: EnterpriseLicense | null | undefined): string {
+  switch (license?.phase) {
+    case 'trial':
+      return '试用版'
+    case 'active':
+      return '已授权'
+    case 'grace':
+      return '宽限期'
+    case 'expired':
+      return '许可已过期'
+    default:
+      return '许可状态未知'
+  }
+}
+
+export function enterpriseLicenseDetail(license: EnterpriseLicense | null | undefined): string {
+  if (!license) {
+    return '未获取到软件许可状态'
+  }
+
+  if (license.detail.trim()) {
+    return license.detail
+  }
+
+  return license.phase === 'expired' ? '软件许可不可用' : enterpriseLicenseLabel(license)
+}
+
+/** One-line account/license summary used by Settings rows and account cards. */
+export function enterpriseLicenseSummary(license: EnterpriseLicense | null | undefined): string {
+  if (!license) {
+    return '未获取许可状态'
+  }
+
+  const label = enterpriseLicenseLabel(license)
+  const expiry = license.phase === 'grace' ? license.grace_until : license.valid_until ?? license.grace_until
+  const seats = `${license.active_users}/${license.seats} 席位`
+
+  return expiry ? `${label} · 至 ${expiry} · ${seats}` : `${label} · ${seats}`
 }

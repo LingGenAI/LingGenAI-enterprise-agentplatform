@@ -1251,8 +1251,12 @@ const HERMES_HOME: string = resolveMainHermesHome(app.getPath('home'))
 // Enterprise control-plane login: the desktop gate authenticates against the
 // same local-password users as the management console. The session token
 // stays in HERMES_HOME (owner-only) and in the main process.
+const enterpriseAuthSessionFile = path.join(HERMES_HOME, 'enterprise-auth.json')
+// The gateway's enterprise-approval plugin reads this session file at call time
+// (token rotation stays in one place; no token is copied into config.yaml).
+process.env.LINGGEN_ENTERPRISE_AUTH_FILE = enterpriseAuthSessionFile
 const enterpriseAuth = new EnterpriseAuthService({
-  sessionFile: path.join(HERMES_HOME, 'enterprise-auth.json'),
+  sessionFile: enterpriseAuthSessionFile,
   defaultControlPlaneUrl: process.env.LINGGEN_CONTROL_PLANE_URL || 'http://127.0.0.1:18080/api'
 })
 registerEnterpriseAuthIpc(ipcMain, enterpriseAuth)

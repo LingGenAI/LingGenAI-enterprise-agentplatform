@@ -10,6 +10,8 @@ import {
   openEnterpriseAuthDialog
 } from '@/store/enterprise-auth'
 
+import { EnterpriseLicenseInfo } from './enterprise-license-info'
+
 /** Settings → About: the signed-in control-plane user and a way to switch accounts. */
 export function EnterpriseAccountSection(): ReactElement | null {
   const auth = useStore($enterpriseAuth)
@@ -22,11 +24,13 @@ export function EnterpriseAccountSection(): ReactElement | null {
   if (auth.state !== 'authenticated') {
     return (
       <div className="mt-4 grid gap-3">
-        <h2 className="text-sm font-semibold">企业账号</h2>
+        <h2 className="text-sm font-semibold">企业账号与许可</h2>
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-(--ui-stroke-secondary) p-4">
           <div className="min-w-0">
             <p className="text-sm font-medium">未登录</p>
-            <p className="mt-1 text-xs text-muted-foreground">使用企业控制面账号登录后可使用企业能力。</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              登录企业账号并验证软件许可后可使用对话等功能。
+            </p>
           </div>
           <Button onClick={() => openEnterpriseAuthDialog()} size="sm" variant="secondary">
             登录
@@ -52,7 +56,7 @@ export function EnterpriseAccountSection(): ReactElement | null {
 
   return (
     <div className="mt-4 grid gap-3">
-      <h2 className="text-sm font-semibold">企业账号</h2>
+      <h2 className="text-sm font-semibold">企业账号与许可</h2>
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-(--ui-stroke-secondary) p-4">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{auth.user.username}</p>
@@ -65,6 +69,7 @@ export function EnterpriseAccountSection(): ReactElement | null {
           退出登录
         </Button>
       </div>
+      <EnterpriseLicenseInfo license={auth.license} />
     </div>
   )
 }

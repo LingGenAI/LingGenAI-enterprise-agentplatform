@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 
 from tools.license_issuer.document import LicenseDocument, verify_signed_dict
@@ -28,6 +28,9 @@ class LicenseError(Exception):
         self.status_code = status_code
 
 
+USABLE_PHASES = frozenset({"trial", "active", "grace"})
+
+
 @dataclass(frozen=True, slots=True)
 class LicenseState:
     phase: str
@@ -38,6 +41,10 @@ class LicenseState:
     expires_at: str | None = None
     grace_until: str | None = None
     detail: str = ""
+    edition: str | None = None
+    # For trial installs expires_at keeps its historical meaning (install date);
+    # valid_until is the one unambiguous date the UI and gate can show.
+    valid_until: str | None = None
 
 
 class LicenseService:
@@ -96,21 +103,23 @@ class LicenseService:
         today = now or datetime.now(UTC).date()
         active_users = self._active_users(conn)
         license_row = conn.execute(
-            "SELECT serial_no, customer, seats, expires_at FROM licenses "
+            "SELECT serial_no, customer, seats, edition, expires_at FROM licenses "
             "WHERE status = 'active' ORDER BY rowid DESC LIMIT 1"
         ).fetchone()
         if license_row is None:
-            trial_until = self._installed_at(conn) + timedelta(days=self._trial_days)
+            installed_at = self._installed_at(conn)
+            trial_until = installed_at + timedelta(days=self._trial_days)
             phase = "trial" if today <= trial_until else "expired"
             return LicenseState(
                 phase=phase,
                 seats=self._trial_seats,
                 active_users=active_users,
-                expires_at=self._installed_at(conn).isoformat(),
+                expires_at=installed_at.isoformat(),
                 grace_until=trial_until.isoformat(),
                 detail=f"试用版：{self._trial_seats} 席位，试用期至 {trial_until.isoformat()}",
+                valid_until=trial_until.isoformat(),
             )
-        serial_no, customer, seats, expires_at = license_row
+        serial_no, customer, seats, edition, expires_at = license_row
         expiry = date.fromisoformat(expires_at)
         grace_until = expiry + timedelta(days=self._grace_days)
         phase = "active" if today <= expiry else ("grace" if today <= grace_until else "expired")
@@ -128,7 +137,14 @@ class LicenseService:
             expires_at=expires_at,
             grace_until=grace_until.isoformat(),
             detail=detail,
+            edition=edition,
+            valid_until=expires_at,
         )
+
+    def summary(self, conn: sqlite3.Connection) -> dict[str, object]:
+        """Non-secret license state safe to return to an authenticated user."""
+        state = self.status(conn)
+        return {**asdict(state), "usable": state.phase in USABLE_PHASES}
 
     # --- Gates ---------------------------------------------------------------
 
@@ -161,4 +177,4 @@ class LicenseService:
         return today
 
 
-__all__ = ["LicenseError", "LicenseService", "LicenseState"]
+__all__ = ["LicenseError", "LicenseService", "LicenseState", "USABLE_PHASES"]

@@ -68,7 +68,22 @@ const makeService = (
   return { calls, file, service }
 }
 
+const license = {
+  active_users: 1,
+  customer: null,
+  detail: '试用版：5 席位，试用期至 2027-01-25',
+  edition: null,
+  expires_at: '2026-12-26',
+  grace_until: '2027-01-25',
+  phase: 'trial',
+  seats: 5,
+  serial_no: null,
+  usable: true,
+  valid_until: '2027-01-25'
+}
+
 const meBody = {
+  license,
   org_id: 'org_1',
   roles: ['platform_admin'],
   session_id: 'session_1',
@@ -135,16 +150,19 @@ describe('EnterpriseAuthService', () => {
     expect(login.status).toEqual({
       controlPlaneUrl: DEFAULT_URL,
       expiresAt: FUTURE,
+      license,
       state: 'authenticated',
       user: { idp: 'local', org_id: 'org_1', roles: ['platform_admin'], user_id: 'user_1', username: 'admin' }
     })
 
     const stored = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>
     expect(stored.token).toBe('tok-secret-1')
+    expect(stored.license).toEqual(license)
     expect(fs.statSync(file).mode & 0o777).toBe(0o600)
 
     const status = await service.status()
     expect(status.state).toBe('authenticated')
+    expect(status.state === 'authenticated' && status.license.phase).toBe('trial')
     expect(JSON.stringify(status)).not.toContain('tok-secret-1')
   })
 
@@ -243,6 +261,75 @@ describe('EnterpriseAuthService', () => {
     expect(status.state === 'authenticated' && status.expiresAt).toBe(refreshedExpiry)
     expect(calls.map(call => call.url)).toEqual([`${DEFAULT_URL}/auth/me`, `${DEFAULT_URL}/auth/refresh`])
     expect((JSON.parse(fs.readFileSync(file, 'utf8')) as { token: string }).token).toBe('tok-2')
+  })
+
+  it('exposes an expired license for the gate without refreshing it', async () => {
+    const nearExpiry = new Date(NOW + SESSION_REFRESH_WINDOW_MS - 1000).toISOString()
+    const expiredLicense = {
+      ...license,
+      detail: '许可已过宽限期，登录与开通已停用',
+      phase: 'expired',
+      usable: false
+    }
+    const { calls, file, service } = makeService(call => {
+      if (call.url.endsWith('/auth/me')) {
+        return json(200, { ...meBody, license: expiredLicense })
+      }
+      throw new Error(`unexpected ${call.url}`)
+    })
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        control_plane_url: DEFAULT_URL,
+        expires_at: nearExpiry,
+        license,
+        token: 'tok-1',
+        user: { idp: 'local', org_id: 'org_1', roles: [], user_id: 'user_1', username: 'admin' },
+        version: 1
+      }),
+      { mode: 0o600 }
+    )
+
+    const status = await service.status()
+
+    expect(status.state).toBe('authenticated')
+    expect(status.state === 'authenticated' && status.license).toEqual(expiredLicense)
+    expect(calls.map(call => call.url)).toEqual([`${DEFAULT_URL}/auth/me`])
+    expect((JSON.parse(fs.readFileSync(file, 'utf8')) as { license: { phase: string } }).license.phase).toBe(
+      'expired'
+    )
+  })
+
+  it('reports a control plane that does not return license information as unavailable', async () => {
+    const { service, file } = makeService(call => {
+      if (call.url.endsWith('/auth/me')) {
+        return json(200, {
+          org_id: 'org_1',
+          roles: [],
+          session_id: 'session_1',
+          user_id: 'user_1',
+          username: 'admin',
+          idp: 'local'
+        })
+      }
+      throw new Error(`unexpected ${call.url}`)
+    })
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        control_plane_url: DEFAULT_URL,
+        expires_at: FUTURE,
+        token: 'tok-1',
+        user: { idp: 'local', org_id: 'org_1', roles: [], user_id: 'user_1', username: 'admin' },
+        version: 1
+      }),
+      { mode: 0o600 }
+    )
+
+    const status = await service.status()
+
+    expect(status.state).toBe('unavailable')
+    expect(status.state === 'unavailable' && status.error).toContain('软件许可信息')
   })
 
   it('logs out locally even when the control plane is offline', async () => {

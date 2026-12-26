@@ -15,12 +15,30 @@ export interface EnterpriseAuthUser {
 
 export type EnterpriseAuthSignedOutReason = 'session_expired' | 'signed_out'
 
+export type EnterpriseLicensePhase = 'trial' | 'active' | 'grace' | 'expired'
+
+/** Non-secret license snapshot returned by the control plane for this account. */
+export interface EnterpriseLicense {
+  phase: EnterpriseLicensePhase
+  seats: number
+  active_users: number
+  serial_no: string | null
+  customer: string | null
+  edition: string | null
+  expires_at: string | null
+  grace_until: string | null
+  valid_until: string | null
+  detail: string
+  usable: boolean
+}
+
 export type EnterpriseAuthState =
   | {
       state: 'authenticated'
       controlPlaneUrl: string
       expiresAt: string
       user: EnterpriseAuthUser
+      license: EnterpriseLicense
     }
   | {
       state: 'signed-out'

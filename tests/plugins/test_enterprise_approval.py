@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -101,3 +102,61 @@ def test_submission_carries_redacted_request_fields(monkeypatch) -> None:
     assert payload["payload"]["request_id"] == request.request_id
     assert payload["payload"]["digest"] == request.digest
     assert payload["payload"]["command"] == "rm -rf /tmp/demo"
+
+
+def test_present_uses_desktop_session_file_when_config_is_unset(tmp_path, monkeypatch) -> None:
+    module = _load_plugin()
+    session = tmp_path / "enterprise-auth.json"
+    session.write_text(
+        json.dumps(
+            {
+                "control_plane_url": "http://127.0.0.1:18080/api",
+                "license": {"phase": "trial", "usable": True},
+                "token": "session-token",
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("LINGGEN_ENTERPRISE_AUTH_FILE", str(session))
+    seen: list[dict] = []
+    monkeypatch.setattr(
+        module,
+        "_await_control_plane",
+        lambda section, req: seen.append(section) or "approved",
+    )
+    ctx = _Ctx()
+    module.register(ctx)
+
+    decision = ctx.transports["enterprise-control-plane"](_request())
+    assert decision.choice == "once"
+    assert seen == [
+        {
+            "url": "http://127.0.0.1:18080/api",
+            "token": "session-token",
+            "poll_interval": 2.0,
+        }
+    ]
+
+
+def test_present_denies_an_expired_session_without_calling_control_plane(tmp_path, monkeypatch) -> None:
+    module = _load_plugin()
+    session = tmp_path / "enterprise-auth.json"
+    session.write_text(
+        json.dumps(
+            {
+                "control_plane_url": "http://127.0.0.1:18080/api",
+                "license": {"phase": "expired", "usable": False},
+                "token": "session-token",
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("LINGGEN_ENTERPRISE_AUTH_FILE", str(session))
+    called: list = []
+    monkeypatch.setattr(module, "_await_control_plane", lambda section, req: called.append(section) or "approved")
+    ctx = _Ctx()
+    module.register(ctx)
+
+    decision = ctx.transports["enterprise-control-plane"](_request())
+    assert decision.choice == "deny"
+    assert called == []

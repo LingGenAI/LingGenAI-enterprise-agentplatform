@@ -27,6 +27,9 @@ def main() -> None:
         with key_path.open("xb") as out:
             out.write(Fernet.generate_key())
     os.environ["EAP_CREDENTIAL_ENCRYPTION_KEY"] = key_path.read_text().strip()
+    vendor_public = state / "vendor-public.pem"
+    if vendor_public.is_file():
+        os.environ["EAP_LICENSE_PUBLIC_KEY_PATH"] = str(vendor_public)
     handoff = state / "initial-admin.txt"
     if not database.exists():
         password = secrets.token_urlsafe(24)

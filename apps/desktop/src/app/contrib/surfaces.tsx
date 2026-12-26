@@ -11,6 +11,7 @@ import { useStore } from '@nanostores/react'
 import { type ComponentProps, memo, type ReactNode, Suspense, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 
+import { EnterpriseLicenseGate } from '@/components/enterprise-auth/enterprise-license-gate'
 import { ContribBoundary, ContribRender } from '@/contrib/react/boundary'
 import { useContributions } from '@/contrib/react/use-contributions'
 import { $activeConnectionId } from '@/store/connections'
@@ -270,17 +271,19 @@ export const ChatRoutesSurface = memo(function ChatRoutesSurface({
   const portal = usePortalShell()
 
   const chatView = (
-    <ChatView
-      gateway={gateway}
-      maxVoiceRecordingSeconds={maxVoiceRecordingSeconds}
-      modelMenuContent={modelMenuContent}
-      modelOptionsOwnerConnectionId={activeConnectionId || undefined}
-      modelOptionsProfile={activeGatewayProfile}
-      onChangeCwd={actions.changeSessionCwd}
-      reasoningMenuContent={reasoningMenuContent}
-      requestModelOptionsForOwner={actions.requestGateway}
-      {...chatActions}
-    />
+    <EnterpriseLicenseGate>
+      <ChatView
+        gateway={gateway}
+        maxVoiceRecordingSeconds={maxVoiceRecordingSeconds}
+        modelMenuContent={modelMenuContent}
+        modelOptionsOwnerConnectionId={activeConnectionId || undefined}
+        modelOptionsProfile={activeGatewayProfile}
+        onChangeCwd={actions.changeSessionCwd}
+        reasoningMenuContent={reasoningMenuContent}
+        requestModelOptionsForOwner={actions.requestGateway}
+        {...chatActions}
+      />
+    </EnterpriseLicenseGate>
   )
 
   // FULL-PAGE views (not chat): a page is not a tab-able surface, so the zone's

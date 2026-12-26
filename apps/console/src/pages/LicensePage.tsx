@@ -36,12 +36,17 @@ export default function LicensePage() {
               <div className="metric-label">已用席位 / 许可席位</div>
             </div>
             <div>
-              <div className="metric">{state.expires_at ?? "—"}</div>
-              <div className="metric-label">{state.serial_no ? "许可到期日" : "安装日期"}</div>
+              <div className="metric">{state.valid_until ?? state.grace_until ?? state.expires_at ?? "—"}</div>
+              <div className="metric-label">
+                {state.phase === "grace" ? "宽限期至" : state.phase === "expired" ? "已到期" : "有效至"}
+              </div>
             </div>
           </div>
           <p className="muted">
-            {state.customer ? `客户：${state.customer} · 序列号 ${state.serial_no} · ` : ""}
+            {state.usable ? "当前可用" : "当前不可用：登录、业务 API 与模型代理已停用"}
+            {state.edition ? ` · 版本 ${state.edition}` : ""}
+            {state.customer ? ` · 客户：${state.customer} · 序列号 ${state.serial_no}` : ""}
+            {" · "}
             {state.detail}
           </p>
         </div>
@@ -81,7 +86,7 @@ export default function LicensePage() {
         <p className="muted">
           本产品完全离线运行，不与厂商联网。已签发的离线许可无法被实时吊销：其约束力来自许可到期日
           与席位上限。需要收回许可时，请通过缩短有效期签发替代许可，或在到期后停止续期；
-          超过宽限期后系统将自动停用登录与开通。
+          超过宽限期后系统将自动停用登录、全部业务 API、配额代理与桌面端对话工作区。
         </p>
       </div>
     </div>

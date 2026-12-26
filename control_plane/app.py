@@ -7,7 +7,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
@@ -119,6 +119,34 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
+    # An expired license blocks every session-authenticated business API, not just fresh
+    # logins/refreshes. Identity (/auth/me) and license read/activate stay reachable so the
+    # operator can inspect and renew; login/refresh enforce the same gate in their handlers.
+    @application.middleware("http")
+    async def license_session_gate(request: Request, call_next):
+        path = request.url.path
+        exempt = (
+            path == "/health"
+            or path.startswith("/auth/")
+            or path == "/license/status"
+            or path == "/license/summary"
+            or path == "/license/activate"
+        )
+        if not exempt:
+            authorization = request.headers.get("authorization") or ""
+            token = authorization.removeprefix("Bearer ").strip() if authorization.startswith("Bearer ") else ""
+            if token:
+                with database.connect() as conn:
+                    if verify_session(conn, token) is not None:
+                        try:
+                            license_service.enforce_login(conn)
+                        except LicenseError as exc:
+                            return JSONResponse(
+                                status_code=exc.status_code,
+                                content={"detail": str(exc)},
+                            )
+        return await call_next(request)
+
     register_admin_routes(application, database, settings)
     register_directory_routes(application, database, settings)
     register_device_routes(application, database)
@@ -181,6 +209,10 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
     def refresh(authorization: str | None = Header(default=None)) -> dict[str, str]:
         token = _bearer_token(authorization)
         with database.connect() as conn, conn:
+            try:
+                license_service.enforce_login(conn)
+            except LicenseError as exc:
+                raise _as_http_error(exc) from exc
             issued = refresh_session(
                 conn,
                 token,
@@ -204,6 +236,9 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
                 "org_id": row[5],
                 "username": row[6],
                 "roles": user_role_names(conn, row[1]),
+                # Identity remains readable while expired so the desktop can explain why
+                # the workspace is blocked and tell the operator what to renew.
+                "license": license_service.summary(conn),
             }
 
     @application.get("/usage/report")
@@ -330,7 +365,14 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
             actor = _authenticated_user(conn, authorization)
             if not has_permission(conn, actor[1], "license.manage"):
                 raise HTTPException(status_code=403, detail="license.manage is required")
-            return asdict(license_service.status(conn))
+            return license_service.summary(conn)
+
+    @application.get("/license/summary")
+    def license_summary_api(authorization: str | None = Header(default=None)) -> dict:
+        """The signed-in account's view of the license (non-secret, no management rights)."""
+        with database.connect() as conn:
+            _authenticated_user(conn, authorization)
+            return license_service.summary(conn)
 
     @application.post("/license/activate")
     def license_activate_api(

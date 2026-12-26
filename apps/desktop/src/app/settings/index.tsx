@@ -394,7 +394,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
   const [activeView] = useRouteEnumParam(
     'tab',
     SETTINGS_VIEWS,
-    (simplified ? 'billing' : 'config:model') as SettingsViewId
+    (simplified && nousBillingEnabled ? 'billing' : 'config:model') as SettingsViewId
   )
 
   useEffect(() => recordSettingsUse(showsHome, activeView), [activeView, showsHome])
@@ -498,11 +498,13 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
 
   // Same rule for Billing: this build sells no Nous subscription, so a saved
   // `?tab=billing` deep link lands on the model page instead of a dead surface.
+  // Only an explicit URL tab redirects: the default for `/settings` is the home,
+  // so reacting to `activeView` here would replace the home with a detail page.
   useEffect(() => {
-    if (activeView === 'billing' && !nousBillingEnabled) {
+    if (requestedTab === 'billing' && !nousBillingEnabled) {
       setActiveView('config:model')
     }
-  }, [activeView, setActiveView])
+  }, [requestedTab, setActiveView])
 
   const navGroups: OverlayNavGroup[] = useMemo(
     () =>

@@ -54,7 +54,6 @@ class AuthService:
         self._config = config
         self._lifecycle = lifecycle or ProfileLifecycle()
         self._license = license_service or LicenseService(None)
-        self._license = license_service or LicenseService(None)
 
     # --- Local fallback (R4.3) ----------------------------------------------
 
@@ -71,7 +70,6 @@ class AuthService:
                 "local password login is disabled by the administrator",
                 status_code=403,
             )
-        self._license.enforce_login(conn)
         self._license.enforce_login(conn)
         user = conn.execute(
             """

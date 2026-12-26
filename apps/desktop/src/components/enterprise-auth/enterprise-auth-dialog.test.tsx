@@ -24,6 +24,19 @@ const user = {
 const authenticated: Extract<EnterpriseAuthState, { state: 'authenticated' }> = {
   controlPlaneUrl: API,
   expiresAt: FUTURE,
+  license: {
+    active_users: 1,
+    customer: null,
+    detail: '试用版：5 席位，试用期至 2027-01-25',
+    edition: null,
+    expires_at: '2026-12-26',
+    grace_until: '2027-01-25',
+    phase: 'trial',
+    seats: 5,
+    serial_no: null,
+    usable: true,
+    valid_until: '2027-01-25'
+  },
   state: 'authenticated',
   user
 }
@@ -142,6 +155,9 @@ test('shows the signed-in account in the dialog and logs out', async () => {
   expect(screen.getByText('admin')).toBeTruthy()
   expect(screen.getByText('platform_admin')).toBeTruthy()
   expect(screen.getByText(API)).toBeTruthy()
+  expect(screen.getByText('软件许可')).toBeTruthy()
+  expect(screen.getByText('试用版')).toBeTruthy()
+  expect(screen.getByText('1 / 5')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: '退出登录' }))
 
   await waitFor(() => expect(bridge.logout).toHaveBeenCalledTimes(1))

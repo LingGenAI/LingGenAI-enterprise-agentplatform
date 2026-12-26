@@ -108,7 +108,20 @@ security:
 ```
 
 配额代理：`control_plane.quota_proxy.create_proxy_app` 提供独立 quota-proxy 应用，可按需在
-compose 中再加一个服务（`command` 指向该应用的 uvicorn 工厂）。
+compose 中再加一个服务（`command` 指向该应用的 uvicorn 工厂）。代理在转发到上游模型前校验会话与软件许可，
+许可 `expired` 时返回 403「许可不可用」。
+
+## 许可执行点
+
+- 控制面：`/auth/refresh` 与所有带会话 token 的业务 API 在许可 `expired` 时返回 403；`/health`、`/auth/*`（登录与身份）、
+  `/license/status`、`/license/summary`、`/license/activate` 保留，便于排障与续期。`/auth/me` 与 `/license/summary`
+  返回 `{phase, usable, valid_until, grace_until, seats, active_users, ...}`，前端不自行计算是否可用。
+- 桌面端：主进程把控制面返回的许可快照与会话 token 一起保存在 `HERMES_HOME/enterprise-auth.json`（0600），渲染进程只拿状态对象。
+  未登录、无法连接控制面、许可过期或未知时，对话工作区显示许可提示页（含登录 / 重试 / 打开设置），设置、关于与企业账号弹窗仍可打开。
+  这是体验层门禁，真正的安全边界在控制面与配额代理。
+- 网关：桌面启动时设置 `LINGGEN_ENTERPRISE_AUTH_FILE` 指向上述会话文件；`plugins/enterprise-approval` 在未显式配置
+  `enterprise.control_plane.token` 时按次读取该文件（token 轮换无需改配置），缓存许可已过期时直接拒绝（fail-closed）。
+- 本地 `deploy/serve_local.py` 若在状态目录发现 `vendor-public.pem` 会自动设置为 `EAP_LICENSE_PUBLIC_KEY_PATH`。
 
 ## 升级与回滚
 

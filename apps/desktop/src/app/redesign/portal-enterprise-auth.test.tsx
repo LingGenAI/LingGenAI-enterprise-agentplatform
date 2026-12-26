@@ -87,6 +87,19 @@ test('shows the account name once signed in and still opens the account dialog',
   $enterpriseAuth.set({
     controlPlaneUrl: API,
     expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    license: {
+      active_users: 1,
+      customer: null,
+      detail: '试用版：5 席位，试用期至 2027-01-25',
+      edition: null,
+      expires_at: '2026-12-26',
+      grace_until: '2027-01-25',
+      phase: 'trial',
+      seats: 5,
+      serial_no: null,
+      usable: true,
+      valid_until: '2027-01-25'
+    },
     state: 'authenticated',
     user: {
       idp: 'local',

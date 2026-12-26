@@ -15,7 +15,8 @@ import type {
   EnterpriseAuthLoginPayload,
   EnterpriseAuthLoginResult,
   EnterpriseAuthState,
-  EnterpriseAuthUser
+  EnterpriseAuthUser,
+  EnterpriseLicense
 } from './enterprise-auth-types'
 
 /** Refresh the session when less than this much lifetime remains. */
@@ -31,6 +32,8 @@ interface StoredSession {
   token: string
   expires_at: string
   user: EnterpriseAuthUser
+  /** Null only for sessions written before 0.3.4; status() fills it on the next poll. */
+  license?: EnterpriseLicense | null
 }
 
 interface ServiceOptions {
@@ -124,6 +127,38 @@ function parseUser(body: unknown): EnterpriseAuthUser | null {
   }
 }
 
+const LICENSE_PHASES = new Set(['trial', 'active', 'grace', 'expired'])
+
+const stringOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+
+function parseLicense(value: unknown): EnterpriseLicense | null {
+  if (!isRecord(value) || typeof value.phase !== 'string' || !LICENSE_PHASES.has(value.phase)) {
+    return null
+  }
+
+  const phase = value.phase as EnterpriseLicense['phase']
+  const seats = typeof value.seats === 'number' ? value.seats : null
+  const activeUsers = typeof value.active_users === 'number' ? value.active_users : null
+
+  if (seats === null || activeUsers === null) {
+    return null
+  }
+
+  return {
+    phase,
+    seats,
+    active_users: activeUsers,
+    serial_no: stringOrNull(value.serial_no),
+    customer: stringOrNull(value.customer),
+    edition: stringOrNull(value.edition),
+    expires_at: stringOrNull(value.expires_at),
+    grace_until: stringOrNull(value.grace_until),
+    valid_until: stringOrNull(value.valid_until),
+    detail: typeof value.detail === 'string' ? value.detail : '',
+    usable: typeof value.usable === 'boolean' ? value.usable : phase !== 'expired'
+  }
+}
+
 function parseStoredSession(raw: string): StoredSession | null {
   let doc: unknown
 
@@ -141,6 +176,7 @@ function parseStoredSession(raw: string): StoredSession | null {
   const controlPlaneUrl = doc.control_plane_url
   const expiresAt = doc.expires_at
   const user = isRecord(doc.user) ? parseUser({ ...doc.user, idp: doc.user.idp }) : null
+  const license = isRecord(doc.license) ? parseLicense(doc.license) : null
 
   if (
     typeof token !== 'string' ||
@@ -157,7 +193,8 @@ function parseStoredSession(raw: string): StoredSession | null {
     control_plane_url: controlPlaneUrl,
     token,
     expires_at: expiresAt,
-    user
+    user,
+    license
   }
 }
 
@@ -226,9 +263,14 @@ export class EnterpriseAuthService {
     }
 
     const user = parseUser(me.body)
+    const license = parseLicense(isRecord(me.body) ? me.body.license : null)
 
     if (!user) {
       return { ok: false, error: '控制面返回了无效的用户信息' }
+    }
+
+    if (!license) {
+      return { ok: false, error: '控制面未返回软件许可信息，请升级控制面' }
     }
 
     const session: StoredSession = {
@@ -236,7 +278,8 @@ export class EnterpriseAuthService {
       control_plane_url: base,
       token,
       expires_at: expiresAt,
-      user
+      user,
+      license
     }
 
     try {
@@ -251,7 +294,8 @@ export class EnterpriseAuthService {
         state: 'authenticated',
         controlPlaneUrl: base,
         expiresAt,
-        user
+        user,
+        license
       }
     }
   }
@@ -302,9 +346,21 @@ export class EnterpriseAuthService {
       }
     }
 
-    let next: StoredSession = { ...session, user }
+    const license = parseLicense(isRecord(response.body) ? response.body.license : null)
 
-    if (this.shouldRefresh(session.expires_at)) {
+    if (!license) {
+      return {
+        state: 'unavailable',
+        controlPlaneUrl: session.control_plane_url,
+        error: '控制面未返回软件许可信息，请升级控制面'
+      }
+    }
+
+    let next: StoredSession = { ...session, user, license }
+
+    // An expired license neither refreshes nor unlocks: keep the identity so the
+    // desktop can explain the block, and let the backend reject the next refresh.
+    if (license.phase !== 'expired' && this.shouldRefresh(session.expires_at)) {
       const refreshed = await this.refresh(session)
 
       if (refreshed === 'expired') {
@@ -333,7 +389,8 @@ export class EnterpriseAuthService {
       state: 'authenticated',
       controlPlaneUrl: next.control_plane_url,
       expiresAt: next.expires_at,
-      user: next.user
+      user: next.user,
+      license: next.license ?? license
     }
   }
 

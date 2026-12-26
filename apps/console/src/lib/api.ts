@@ -167,8 +167,11 @@ export interface LicenseState {
   active_users: number;
   serial_no: string | null;
   customer: string | null;
+  edition: string | null;
   expires_at: string | null;
   grace_until: string | null;
+  valid_until: string | null;
+  usable: boolean;
   detail: string;
 }
 

@@ -14,6 +14,7 @@ import sqlite3
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Body, FastAPI, Header, HTTPException
 from urllib.request import Request, urlopen
@@ -21,6 +22,7 @@ from urllib.request import Request, urlopen
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .credentials import CredentialCipher, PoolEmptyError, acquire_credential
 from .database import Database
+from .license import LicenseError, LicenseService
 from .quota import (
     begin_request,
     check_concurrency,
@@ -57,12 +59,14 @@ class QuotaProxy:
         upstream_url: str,
         provider: str,
         transport: Transport,
+        license_service: LicenseService | None = None,
     ) -> None:
         self._database = database
         self._cipher = cipher
         self._upstream_url = upstream_url
         self._provider = provider
         self._transport = transport
+        self._license = license_service or LicenseService(None)
 
     def handle(self, *, token: str, payload: dict, request_id: str) -> dict:
         user_id, org_id, model, credential_id, secret = self._admit(token, payload, request_id)
@@ -85,6 +89,10 @@ class QuotaProxy:
             row = verify_session(conn, token)
             if row is None:
                 raise HTTPException(status_code=401, detail="unknown or expired session")
+            try:
+                self._license.enforce_login(conn)
+            except LicenseError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
             model = payload.get("model")
             if not isinstance(model, str) or not model:
                 raise HTTPException(status_code=400, detail="model is required")
@@ -197,17 +205,27 @@ def create_proxy_app(
     upstream_url: str,
     provider: str = "openai",
     transport: Transport = urllib_transport,
+    license_service: LicenseService | None = None,
 ) -> FastAPI:
     """Build the proxy without touching the database until startup."""
 
     database = Database(config.database_path)
     cipher = CredentialCipher.from_config(config.credential_encryption_key)
+    if license_service is None:
+        key_path = config.license_public_key_path
+        key_pem = (
+            Path(key_path).read_bytes()
+            if key_path and Path(key_path).is_file()
+            else None
+        )
+        license_service = LicenseService(key_pem)
     proxy = QuotaProxy(
         database,
         cipher,
         upstream_url=upstream_url,
         provider=provider,
         transport=transport,
+        license_service=license_service,
     )
 
     @asynccontextmanager

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { nousBillingEnabled } from '@/brand/product-features'
 import type { PluginSettingsEntry } from '@/contrib/settings-pages'
 import type { HermesConnection } from '@/global'
 import { I18nProvider } from '@/i18n'
@@ -116,7 +117,7 @@ describe('the full-page Settings home (HADESK-440)', () => {
 
     const rows = [...home().querySelectorAll('.global-settings-link-row')].map(row => row.textContent)
     expect(rows).toEqual([
-      `${labels.billing}${copy.rows.billing}`,
+      ...(nousBillingEnabled ? [`${labels.billing}${copy.rows.billing}`] : []),
       `${labels.usage}${copy.rows.usage}`,
       `${labels.sessions}${copy.rows.sessions}`,
       `${en.settings.nav.backup}${copy.rows.backup}`,
@@ -164,7 +165,7 @@ describe('the full-page Settings home (HADESK-440)', () => {
   })
 
   it.each([
-    ['Account & Plan', 'billing'],
+    ...(nousBillingEnabled ? [['Account & Plan', 'billing']] : []),
     ['Usage', 'usage'],
     ['Chats & History', 'sessions'],
     ['Backup & Transfer', 'backup'],
@@ -303,6 +304,17 @@ describe('the full-page Settings home (HADESK-440)', () => {
 
     expect(home()).toBeTruthy()
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy()
+  })
+
+  it('hides the billing row and redirects an explicit billing deep link to the model page', () => {
+    if (!nousBillingEnabled) {
+      renderSettings('/settings')
+      expect(within(home()).queryByRole('button', { name: new RegExp(`^${labels.billing}`) })).toBeNull()
+      cleanup()
+
+      renderSettings('/settings?tab=billing')
+      expect(location().params.get('tab')).toBe('config:model')
+    }
   })
 })
 

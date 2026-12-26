@@ -2,6 +2,7 @@ import { useStore } from '@nanostores/react'
 import { type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 
+import { nousBillingEnabled } from '@/brand/product-features'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
@@ -22,6 +23,7 @@ import {
   Keyboard,
   Palette,
   Settings2,
+  ShieldCheck,
   Users,
   Zap
 } from '@/lib/icons'
@@ -30,6 +32,13 @@ import { IS_MAC } from '@/lib/keybinds/combo'
 import { Codecs, persistentAtom } from '@/lib/persisted'
 import { openCommandPalettePage } from '@/store/command-palette'
 import { $activeConnectionId } from '@/store/connections'
+import {
+  $enterpriseAuth,
+  enterpriseAuthBridge,
+  type EnterpriseAuthUiState,
+  enterpriseLicenseSummary,
+  openEnterpriseAuthDialog
+} from '@/store/enterprise-auth'
 import { $activeGatewayProfile } from '@/store/profile'
 
 import { useAgentSettingsEditorCopy } from '../agent-settings/settings-copy'
@@ -55,7 +64,7 @@ export const $settingsHomeBannerDismissed = persistentAtom(
 type Edge = 'first' | 'last' | 'only'
 
 interface HomeRow {
-  id: SettingsHomeRowId
+  id: SettingsHomeRowId | 'enterprise'
   label: string
   description: string
   icon: IconComponent
@@ -104,6 +113,24 @@ function SettingsHomeRow({ description, edge, external, icon: Icon, label, onSel
   )
 }
 
+function enterpriseRowDescription(auth: EnterpriseAuthUiState): string {
+  if (auth.state === 'authenticated') {
+    return `${auth.user.username} · ${enterpriseLicenseSummary(auth.license)}`
+  }
+
+  if (auth.state === 'signed-out') {
+    return auth.reason === 'session_expired'
+      ? '登录已过期 · 点击重新登录并验证软件许可'
+      : '未登录 · 点击登录企业账号并验证软件许可'
+  }
+
+  if (auth.state === 'unavailable') {
+    return '无法连接企业控制面 · 点击查看登录与许可状态'
+  }
+
+  return '登录企业账号并查看软件许可状态'
+}
+
 function SettingsHomeSearch() {
   const { t } = useI18n()
 
@@ -136,6 +163,7 @@ export function SettingsHome() {
   const dismissed = useStore($settingsHomeBannerDismissed)
   const activeConnectionId = useStore($activeConnectionId)
   const activeProfile = useStore($activeGatewayProfile)
+  const enterpriseAuth = useStore($enterpriseAuth)
   const pluginEntries = usePluginSettingsEntries()
   const navigate = useNavigate()
   // A Webapp Hermes Cloud serves is backup only: that tab IS a cloud agent (settings/index.tsx).
@@ -160,13 +188,28 @@ export function SettingsHome() {
       title: copy.sections.account.title,
       description: copy.sections.account.description,
       rows: [
-        {
-          id: 'billing',
-          label: labels.billing,
-          description: copy.rows.billing,
-          icon: Users,
-          onSelect: () => openTab('billing')
-        },
+        ...(nousBillingEnabled
+          ? [
+              {
+                id: 'billing' as const,
+                label: labels.billing,
+                description: copy.rows.billing,
+                icon: Users,
+                onSelect: () => openTab('billing')
+              }
+            ]
+          : []),
+        ...(enterpriseAuthBridge()
+          ? [
+              {
+                id: 'enterprise' as const,
+                label: '企业账号与许可',
+                description: enterpriseRowDescription(enterpriseAuth),
+                icon: ShieldCheck,
+                onSelect: () => openEnterpriseAuthDialog()
+              }
+            ]
+          : []),
         {
           id: 'usage',
           label: labels.usage,
