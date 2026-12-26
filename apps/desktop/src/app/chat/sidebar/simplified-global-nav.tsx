@@ -13,8 +13,8 @@ import {
 } from 'react'
 import { useLocation } from 'react-router'
 
-import linggenAppIcon from '@/assets/linggen-app-icon.svg'
 import figmaRobot from '@/assets/figma-rail-robot.svg'
+import linggenAppIcon from '@/assets/linggen-app-icon.png'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Tip, TipKeybindLabel } from '@/components/ui/tooltip'
@@ -236,7 +236,7 @@ function GlobalNavWingBadge({
   onToggle: () => void
 }) {
   const { t } = useI18n()
-  const glyph = <img aria-hidden alt="" className="portal-nav-wing-glyph" src={linggenAppIcon} />
+  const glyph = <img alt="" aria-hidden className="portal-nav-wing-glyph" src={linggenAppIcon} />
 
   if (compact) {
     return (
@@ -861,7 +861,7 @@ export function SimplifiedGlobalNav({ onNavigate, footer }: SimplifiedGlobalNavP
     },
     {
       id: 'capabilities',
-      label: 'LingGen Market',
+      label: '插件',
       icon: 'plug',
       area: 'capabilities',
       route: CAPABILITIES_ROUTE,

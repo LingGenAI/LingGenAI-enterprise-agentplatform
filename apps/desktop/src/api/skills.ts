@@ -202,7 +202,7 @@ export function updateSkillsFromHub(profile?: ProfileScope): Promise<ActionRespo
 }
 
 // ---------------------------------------------------------------------------
-// LingGen Market scenario packs — curated vertical bundles of skills, linked
+// 插件 scenario packs — curated vertical bundles of skills, linked
 // Market capabilities and recommended plugins/connectors. Installation copies
 // the pack's local skills + prompt into the target profile and records
 // provenance in $HERMES_HOME/scenarios.json.

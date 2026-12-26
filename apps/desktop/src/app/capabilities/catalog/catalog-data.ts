@@ -242,7 +242,7 @@ export function parseCatalog(kind: CatalogKind, data: unknown): CatalogEntry[] {
 // LingGen-curated capabilities that must always be present in the Market, even
 // when the public catalog feed is unavailable or omits their current row. The
 // technical name stays the upstream install identity (llm-wiki / graphiti);
-// the Chinese copy and search tags make them discoverable in LingGen Market.
+// the Chinese copy and search tags make them discoverable in 插件.
 const LINGGEN_CATALOG_ROWS: Record<CatalogKind, any[]> = {
   skills: [
     {

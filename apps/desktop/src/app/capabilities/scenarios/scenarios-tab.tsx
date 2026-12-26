@@ -5,7 +5,7 @@ import { useState } from 'react'
 
 import { PageLoader } from '@/components/page-loader'
 import { Button } from '@/components/ui/button'
-import { type ProfileScope, getScenarios, installScenario, profileScopeKey, type ScenarioInfo } from '@/hermes'
+import { getScenarios, installScenario, type ProfileScope, profileScopeKey, type ScenarioInfo } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { notify } from '@/store/notifications'
 
@@ -68,7 +68,7 @@ function matches(scenario: ScenarioInfo, query: string): boolean {
   return text.includes(needle)
 }
 
-/** LingGen Market's vertical solution surface: curated scenario packs that
+/** 插件's vertical solution surface: curated scenario packs that
  *  bundle skills with linked Market plugins/connectors and a scenario prompt. */
 export function ScenariosTab({ profile, query = '', onQueryChange }: ScenariosTabProps) {
   const { locale } = useI18n()
