@@ -4,6 +4,7 @@ import { type ComponentType, type ReactNode, useEffect } from 'react'
 
 import { existingUserVerdict, type ExistingUserVerdict } from '@/lib/existing-user'
 import { $cronJobs } from '@/store/cron'
+import { $enterpriseAuth, enterpriseAuthBridge, enterpriseLicenseAllowsChat } from '@/store/enterprise-auth'
 import { $firstTimeSplash, closeFirstTimeSplash, considerFirstTimeSplash } from '@/store/first-time-splash'
 import { observeIaState } from '@/store/ia-metrics'
 import type { IaAction } from '@/store/ia-metrics-contract'
@@ -151,6 +152,14 @@ interface SplashCoveredRoutesProps {
  */
 export function SplashCoveredRoutes({ chat, pages }: SplashCoveredRoutesProps) {
   const shown = useStore($shownSplash)
+  const enterpriseAuth = useStore($enterpriseAuth)
+  // The license gate lives in the chat route; a first-run splash painted over it would hide
+  // the prompt behind "Welcome" until the user dismisses it. When the license blocks the
+  // chat, let the gate show straight away (the splash returns once the license is usable).
+  const licenseBlocked =
+    enterpriseAuthBridge() !== undefined &&
+    enterpriseAuth.state !== 'disabled' &&
+    !(enterpriseAuth.state === 'authenticated' && enterpriseLicenseAllowsChat(enterpriseAuth.license))
 
   // Counted while this layer is mounted, the only place a splash is painted.
   useEffect(observeSplashesShown, [])
@@ -161,7 +170,8 @@ export function SplashCoveredRoutes({ chat, pages }: SplashCoveredRoutesProps) {
       <KeptChatRoutes
         chat={chat}
         cover={
-          shown && (
+          shown &&
+          !licenseBlocked && (
             <div className="discovery-splash-layer" data-slot="discovery-splash-layer">
               <shown.definition.Splash reopened={shown.reason === 'reopened'} />
             </div>
