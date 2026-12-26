@@ -14,7 +14,7 @@ import {
 import { useLocation } from 'react-router'
 
 import figmaRobot from '@/assets/figma-rail-robot.svg'
-import linggenAppIcon from '@/assets/linggen-app-icon.png'
+import linggenAppIcon from '@/assets/linggen-app-icon.svg'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Tip, TipKeybindLabel } from '@/components/ui/tooltip'
