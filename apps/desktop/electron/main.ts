@@ -467,7 +467,7 @@ import { joinPrimaryBoot, primaryBootRequest, primaryDialClaimKey, primaryProfil
 import { rehomePrimaryConnection } from './primary-connection-rehome'
 import { PrimaryProfilePin, resolveLaunchProfile } from './primary-profile-pin'
 import { connectPrimaryRemote } from './primary-remote-startup'
-import { applyDesktopIdentity, PRODUCT_IDENTITY, resetBrandUserDataOnce } from './product-identity'
+import { applyDesktopIdentity, BRAND_UI_RESET_VERSION, PRODUCT_IDENTITY, resetBrandUserDataOnce } from './product-identity'
 import { invalidateLocalGatewayRoute, sendProfileApiRequest } from './profile-api-redial'
 import { registerProfileBackendIpc } from './profile-backend-ipc'
 import {
@@ -1420,7 +1420,10 @@ const HUD_WINDOW_TITLE = `${APP_NAME} HUD`
 // Preload reads this synchronously so the renderer can name the default agent
 // after this build's product instead of upstream's hard-coded "Hermes".
 ipcMain.on('hermes:app:identity', event => {
-  event.returnValue = { displayName: APP_NAME }
+  event.returnValue = {
+    displayName: APP_NAME,
+    brandUiResetVersion: PRODUCT_IDENTITY.hermesHomeDir ? BRAND_UI_RESET_VERSION : 0
+  }
 })
 
 // Native chrome follows the band the renderer draws, from the shell choice in the shared UI

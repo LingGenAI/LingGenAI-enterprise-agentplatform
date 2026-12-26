@@ -65,9 +65,10 @@ not be pushed to NousResearch/hermes-agent.
   from an installed Hermes Desktop (which uses productName `Hermes`).
   The same isolation also scrubs environment variables inherited from a host Hermes session
   (`HERMES_*` except desktop launch knobs, `TERMINAL_*`/`AUXILIARY_*`, and keys declared in
-  `~/.hermes/.env`), resets stale Chromium `Local Storage`/`Session Storage` and the seeded
-  `ui-preferences.json` once per white-label userData before the first window, exposes the
-  product display name to the renderer, and uses a separate Python bytecode cache
+  `~/.hermes/.env`). The v2 brand reset selectively removes host Bot metadata, agent sections,
+  Profile/model preferences and queued outbox replays before the renderer loads, while preserving
+  unrelated Chromium storage and product preferences; it runs once per white-label userData. The
+  product display name is exposed to the renderer, with a separate Python bytecode cache
   (`~/.cache/linggen-agent-pycache`) and keychain service (`LingGen Agent vault key`).
   Brand text replacements also rebrand the default agent identity prompt (`You are
   LingGen Agent, developed by LingGenAI.`) and desktop platform hint.

@@ -477,6 +477,8 @@ declare global {
       setNativeTheme?: (mode: 'dark' | 'light' | 'system') => void
       /** This build's product display name (white-label builds differ from upstream "Hermes"). */
       productDisplayName?: string
+      /** Positive only on white-label builds: one-time selective host-UI cleanup version. */
+      brandUiResetVersion?: number
       enterpriseAuth?: EnterpriseAuthBridge
       /** Main-process fact: this OS can back glass with a native material. */
       glassSupported?: boolean

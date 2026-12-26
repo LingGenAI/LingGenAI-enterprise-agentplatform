@@ -11,7 +11,10 @@ import { createRequire as nodeCreateRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 
+import { BRAND_UI_RESET_VERSION, pruneHostUiPreferences } from '../../shared/src/brand-ui-reset'
 import type devIdentity from '../product-identity.cjs'
+
+export { BRAND_UI_RESET_VERSION } from '../../shared/src/brand-ui-reset'
 
 /** Mirrors product-identity.cjs (see product-identity.d.cts). */
 export type ProductIdentity = typeof devIdentity
@@ -177,14 +180,37 @@ export function applyProductHermesHomeIsolation(
   return isolated
 }
 
-export const BRAND_USER_DATA_RESET_MARKER = '.brand-ui-reset-v1'
+export const BRAND_USER_DATA_RESET_MARKER = `.brand-ui-reset-v${BRAND_UI_RESET_VERSION}`
+
+/** Selectively prune host Profile/model choices without resetting the product's
+ * theme, guidance, layout or other machine preferences. The renderer performs
+ * the matching localStorage cleanup before its module graph loads. */
+function scrubHostUiPreferenceFile(file: string): void {
+  let document: Record<string, unknown>
+  try {
+    document = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>
+  } catch {
+    return
+  }
+
+  if (!document || typeof document !== 'object' || !document.values || typeof document.values !== 'object') {
+    return
+  }
+
+  const { values, removed } = pruneHostUiPreferences(document.values as Record<string, string>)
+  if (removed.length === 0) {
+    return
+  }
+
+  const temporary = `${file}.${process.pid}.brand-reset.tmp`
+  fs.writeFileSync(temporary, `${JSON.stringify({ ...document, values }, null, 2)}\n`, { mode: 0o600 })
+  fs.renameSync(temporary, file)
+}
 
 /**
- * One-time cleanup for an installed white-label build whose Electron userData
- * still carries UI state (bot-meta, agent sections, shared ui-preferences)
- * written before the brand had its own productName/userData. Runs before the
- * first window and before ui-preferences are read; later launches keep the
- * marker and leave user state alone.
+ * One-time cleanup for an installed white-label build whose UI state was
+ * seeded from a host Hermes install. v2 preserves unrelated Chromium storage
+ * and preferences; later launches keep the marker and leave user state alone.
  */
 export function resetBrandUserDataOnce({
   userDataDir,
@@ -204,13 +230,8 @@ export function resetBrandUserDataOnce({
   if (fs.existsSync(marker)) {
     return false
   }
-  for (const directory of ['Local Storage', 'Session Storage']) {
-    fs.rmSync(path.join(userDataDir, directory), { recursive: true, force: true })
-  }
-  // ui-preferences.json is seeded from the renderer's localStorage; drop the
-  // copy that came from the stale store when the product owns a separate home.
   if (path.resolve(hermesHome) !== path.resolve(path.join(home, '.hermes'))) {
-    fs.rmSync(path.join(hermesHome, 'ui-preferences.json'), { force: true })
+    scrubHostUiPreferenceFile(path.join(hermesHome, 'ui-preferences.json'))
   }
   fs.mkdirSync(userDataDir, { recursive: true })
   fs.writeFileSync(marker, new Date().toISOString(), 'utf8')

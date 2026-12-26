@@ -396,26 +396,53 @@ test('bundled builds drop environment state inherited from a host Hermes session
   }
 })
 
-test('bundled builds reset stale desktop UI state once before reading preferences', async (): Promise<void> => {
+test('bundled builds selectively reset stale host UI state once before reading preferences', async (): Promise<void> => {
   const bundled: ProductIdentity = await identityForVariant('bundled')
   const runtime = await import('./product-identity')
   const root: string = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-brand-reset-'))
   try {
     const userDataDir: string = path.join(root, 'LingGen Agent')
     const hermesHome: string = path.join(root, '.linggen-agent')
-    fs.mkdirSync(path.join(userDataDir, 'Local Storage'), { recursive: true })
-    fs.mkdirSync(path.join(userDataDir, 'Session Storage'), { recursive: true })
+    const localStorage: string = path.join(userDataDir, 'Local Storage')
+    const sessionStorage: string = path.join(userDataDir, 'Session Storage')
+    const preferencesFile: string = path.join(hermesHome, 'ui-preferences.json')
+    fs.mkdirSync(localStorage, { recursive: true })
+    fs.mkdirSync(sessionStorage, { recursive: true })
     fs.mkdirSync(hermesHome, { recursive: true })
-    fs.writeFileSync(path.join(hermesHome, 'ui-preferences.json'), '{"values":{}}', 'utf8')
+    // v1 already ran on affected installs; v2 must still perform its selective cleanup.
+    fs.writeFileSync(path.join(userDataDir, '.brand-ui-reset-v1'), 'done', 'utf8')
+    fs.writeFileSync(path.join(localStorage, 'draft.ldb'), 'keep', 'utf8')
+    fs.writeFileSync(
+      preferencesFile,
+      JSON.stringify({
+        version: 1,
+        generation: 'host-generation',
+        revision: 24,
+        values: {
+          'hermes-desktop-theme-v2': 'portal',
+          'hermes.desktop.profileColors': '{"zhanlu":"gold"}',
+          'hermes.desktop.visible-models': '["host-model"]',
+          'hermes.desktop.known-models': '["host-model"]',
+          'hermes.desktop.model-presets': '{"host-model":{}}'
+        }
+      }),
+      'utf8'
+    )
+
     assert.equal(runtime.resetBrandUserDataOnce({ userDataDir, hermesHome, home: root, identity: bundled }), true)
-    assert.equal(fs.existsSync(path.join(userDataDir, 'Local Storage')), false)
-    assert.equal(fs.existsSync(path.join(userDataDir, 'Session Storage')), false)
-    assert.equal(fs.existsSync(path.join(hermesHome, 'ui-preferences.json')), false)
+    assert.equal(fs.readFileSync(path.join(localStorage, 'draft.ldb'), 'utf8'), 'keep')
+    assert.equal(fs.existsSync(sessionStorage), true)
+    assert.deepEqual(JSON.parse(fs.readFileSync(preferencesFile, 'utf8')).values, {
+      'hermes-desktop-theme-v2': 'portal'
+    })
     assert.equal(fs.existsSync(path.join(userDataDir, runtime.BRAND_USER_DATA_RESET_MARKER)), true)
+
     // A later launch keeps whatever the user has since stored.
-    fs.mkdirSync(path.join(userDataDir, 'Local Storage'), { recursive: true })
+    const current = JSON.parse(fs.readFileSync(preferencesFile, 'utf8'))
+    current.values['hermes.desktop.profileColors'] = '{"default":"violet"}'
+    fs.writeFileSync(preferencesFile, JSON.stringify(current), 'utf8')
     assert.equal(runtime.resetBrandUserDataOnce({ userDataDir, hermesHome, home: root, identity: bundled }), false)
-    assert.equal(fs.existsSync(path.join(userDataDir, 'Local Storage')), true)
+    assert.equal(JSON.parse(fs.readFileSync(preferencesFile, 'utf8')).values['hermes.desktop.profileColors'], '{"default":"violet"}')
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

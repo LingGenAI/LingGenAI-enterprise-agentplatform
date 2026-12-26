@@ -33,6 +33,7 @@ const appIdentity = ipcRenderer.sendSync('hermes:app:identity')
 
 contextBridge.exposeInMainWorld('hermesDesktop', {
   productDisplayName: typeof appIdentity?.displayName === 'string' ? appIdentity.displayName : undefined,
+  brandUiResetVersion: typeof appIdentity?.brandUiResetVersion === 'number' ? appIdentity.brandUiResetVersion : 0,
   enterpriseAuth: {
     status: () => ipcRenderer.invoke('hermes:enterprise-auth:status'),
     login: payload => ipcRenderer.invoke('hermes:enterprise-auth:login', payload),
