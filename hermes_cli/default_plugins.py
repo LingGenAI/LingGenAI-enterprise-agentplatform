@@ -95,6 +95,15 @@ def start_waits_for(entry) -> bool:
 
 
 def _filter_defaults(entries: list) -> list:
+    from hermes_cli.plugins_manifest import _version_tuple
+    from hermes_cli.version_info import get_version_info
+
+    # LingGen product builds carry their own curated Market / Connections
+    # set. Do not pull upstream default plugins in a boot-blocking preflight.
+    parsed = _version_tuple(get_version_info().base_version)
+    if parsed is not None and parsed < (0, 22, 0):
+        return []
+
     from hermes_cli.plugin_catalog import DEFAULT_TIERS
     return [entry for entry in entries
             if entry.default and entry.tier in DEFAULT_TIERS and _runs_here(entry) and not _core_still_ships(entry)]
