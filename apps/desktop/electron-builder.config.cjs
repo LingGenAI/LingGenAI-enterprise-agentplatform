@@ -106,7 +106,9 @@ const autoUpdateFeed = sideloadAutoUpdateFeed({
   variant: process.env.HERMES_DESKTOP_VARIANT || ''
 })
 
-const githubReleasesPublish = channel ? [{ provider: 'github', owner, repo, channel }] : null
+const githubReleasesPublish = channel
+  ? [{ provider: /** @type {const} */ ('github'), owner, repo, channel }]
+  : null
 
 /** @satisfies {Configuration} */
 module.exports = {
