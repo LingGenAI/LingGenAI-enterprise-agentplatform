@@ -200,3 +200,69 @@ export function updateSkillsFromHub(profile?: ProfileScope): Promise<ActionRespo
     body: {}
   })
 }
+
+// ---------------------------------------------------------------------------
+// LingGen Market scenario packs — curated vertical bundles of skills, linked
+// Market capabilities and recommended plugins/connectors. Installation copies
+// the pack's local skills + prompt into the target profile and records
+// provenance in $HERMES_HOME/scenarios.json.
+// ---------------------------------------------------------------------------
+
+export interface ScenarioComponentSkill {
+  name: string
+  category?: string
+}
+
+export interface ScenarioComponents {
+  skills: ScenarioComponentSkill[]
+  market_skills: string[]
+  plugins: string[]
+  connectors: string[]
+  agents: string[]
+}
+
+export interface ScenarioInfo {
+  id: string
+  name: string
+  version: string
+  tier: string
+  industry: string
+  roles: string[]
+  description: string
+  permissions: string[]
+  data_boundary: string
+  components: ScenarioComponents
+  skill_names: string[]
+  eval_cases: number
+  prompt: string
+  readme: string
+  installed: boolean
+  installed_version: string
+  installed_at: string
+  installed_skills: string[]
+}
+
+export interface ScenarioInstallResult {
+  ok: boolean
+  scenario_id: string
+  installed_skills: string[]
+  prompt_path: string
+  pending_plugins: string[]
+  pending_connectors: string[]
+}
+
+export function getScenarios(profile?: ProfileScope): Promise<{ scenarios: ScenarioInfo[] }> {
+  return window.hermesDesktop.api<{ scenarios: ScenarioInfo[] }>({
+    ...capabilityScoped(profile),
+    path: '/api/scenarios'
+  })
+}
+
+export function installScenario(scenarioId: string, profile?: ProfileScope): Promise<ScenarioInstallResult> {
+  return window.hermesDesktop.api<ScenarioInstallResult>({
+    ...capabilityScoped(profile),
+    path: '/api/scenarios/install',
+    method: 'POST',
+    body: { scenario_id: scenarioId }
+  })
+}

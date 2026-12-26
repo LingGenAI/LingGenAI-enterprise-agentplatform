@@ -1,0 +1,23 @@
+id: enterprise-knowledge-memory
+name: 企业知识库与长期记忆助手
+version: 0.1.0
+tier: official
+industry: 通用企业 / 知识管理
+roles: [知识管理员, 业务专家]
+description: 以 LLM Wiki 沉淀企业知识，用 Graphiti 维护长期记忆与实体关系。
+requires_linggen: ">=0.2.3"
+permissions:
+  - files:read
+  - files:write
+  - connector:wecom
+data_boundary: customer-private
+components:
+  skills:
+    - name: enterprise-knowledge-intake
+      category: knowledge
+  market_skills: [llm-wiki]
+  plugins: [graphiti]
+  connectors: [wecom]
+  agents: [knowledge-curator]
+eval_cases: 3
+prompt_file: prompt.md

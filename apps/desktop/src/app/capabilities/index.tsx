@@ -35,6 +35,7 @@ import { ConnectorsTab } from './connectors/connectors-tab'
 import { type ConnectionsCopy, useConnectionsCopy } from './connectors/redesign/connections-copy'
 import { useCapabilitiesPageCopy } from './page-copy'
 import { PluginsTab } from './plugins/plugins-tab'
+import { ScenariosTab } from './scenarios/scenarios-tab'
 import {
   type CapabilityScope,
   CapabilityScopeSelector,
@@ -52,12 +53,12 @@ import { CapabilitySearch } from './ui/capability-search'
 
 // Skills Hub browsing lives inside the Skills tab. Legacy `?tab=hub` links resolve to
 // 'skills' through the tab aliases below, while a bare page opens on Plugins.
-const CAPABILITY_MODES = ['plugins', 'skills', 'connectors', 'toolsets'] as const
+const CAPABILITY_MODES = ['plugins', 'skills', 'scenarios', 'connectors', 'toolsets'] as const
 
 // The redesign splits today's Capabilities page in two: Connections owns apps and messaging,
 // Capabilities owns plugins and skills. Both keep classic's tab ids, so old deep links resolve.
 const CONNECTIONS_MODES = ['connectors', 'messaging'] as const
-const CAPABILITIES_MODES = ['plugins', 'skills'] as const
+const CAPABILITIES_MODES = ['plugins', 'skills', 'scenarios'] as const
 /** Old Hub links named the Skills tab; a bare `?tab=` value is not in `values`, so map it here. */
 const CAPABILITY_TAB_ALIASES = { hub: 'skills' } as const
 
@@ -104,7 +105,7 @@ export function CapabilitiesView({
   surface: requestedSurface,
   ...props
 }: CapabilitiesViewProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const redesign = usePortalShell()
   const presentation = capabilitiesPresentation(redesign, embedded, Boolean(fixedProfile), installedPluginsOnly)
   const agentControls = !useStore($capabilitiesManagedPerAgent) || Boolean(fixedProfile)
@@ -259,6 +260,9 @@ export function CapabilitiesView({
         skills={skills ?? []}
       />
     ),
+    scenarios: () => (
+      <ScenariosTab key={`scenarios-${scope.key}`} onQueryChange={setQuery} profile={scope.profile} query={query} />
+    ),
     toolsets: () =>
       presentation.agentLayout ? (
         <AgentToolsets
@@ -296,6 +300,7 @@ export function CapabilitiesView({
     connectorsLabel: redesignedInventory ? connCopy.page.appsTab : undefined,
     description: pageDescription,
     fixedMode,
+    locale,
     modes,
     presentation,
     skills,
@@ -328,7 +333,7 @@ export function CapabilitiesView({
       <CapabilitiesBody agentLayout={presentation.agentLayout}>
         <CapabilityLoadGate
           error={skillsError}
-          failed={mode !== 'messaging' && (skillsFailed || toolsetsFailed)}
+          failed={mode !== 'messaging' && mode !== 'scenarios' && (skillsFailed || toolsetsFailed)}
           onRefresh={refreshCapabilities}
           pending={pending}
           skeleton={capabilitiesSkeleton(presentation, query, setQuery)}
@@ -581,6 +586,7 @@ interface CapabilitiesShellMetaInput {
   connectorsLabel?: string
   description?: React.ReactNode
   fixedMode?: CapabilityMode
+  locale: string
   modes: readonly CapabilityMode[]
   presentation: CapabilitiesPresentation
   skills?: unknown[]
@@ -598,6 +604,7 @@ function capabilitiesShellMeta({
   connectorsLabel,
   description,
   fixedMode,
+  locale,
   modes,
   presentation,
   skills,
@@ -607,7 +614,7 @@ function capabilitiesShellMeta({
   const tabs =
     fixedMode || connectorsDrilldown || catalogDrilldown
       ? []
-      : capabilityTabs(modes, t, skills, toolsets, connectorsLabel)
+      : capabilityTabs(modes, t, skills, toolsets, connectorsLabel, locale)
 
   if (connectorsFrame) {
     return {
@@ -707,11 +714,13 @@ function capabilityTabs(
   skills?: unknown[],
   toolsets?: Parameters<typeof visibleToolsetCount>[0],
   /** The redesign calls the surface Connections; classic keeps Connectors. */
-  connectorsLabel?: string
+  connectorsLabel?: string,
+  locale = 'en'
 ): PageShellTab[] {
   const tabs: Record<CapabilityMode, Omit<PageShellTab, 'id'>> = {
     skills: { label: t.skills.tabSkills, meta: skills?.length ?? null },
     plugins: { label: t.skills.tabPlugins },
+    scenarios: { label: locale.startsWith('zh') ? '场景方案' : 'Scenarios' },
     connectors: { label: connectorsLabel ?? t.connectorsPage.title },
     messaging: { label: t.sidebar.nav.messaging },
     toolsets: { label: t.skills.tabToolsets, meta: toolsets ? visibleToolsetCount(toolsets) : null }

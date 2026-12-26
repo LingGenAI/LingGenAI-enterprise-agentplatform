@@ -101,6 +101,18 @@ export function retryHeld(operation) {
 // Never delete the last successful product before a compiler succeeds. The
 // backup lives beside out, outside withProduct's scratch tree, so a failed
 // rollback leaves the previous product somewhere a person can recover it.
+function rmTreeSync(dir) {
+  for (const delay of [0, 50, 100, 200, 400]) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (!['ENOTEMPTY', 'EPERM', 'EACCES', 'EBUSY'].includes(error?.code) || delay === 400) throw error
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay)
+    }
+  }
+}
+
 export function publishDirectory(staged, out, { source } = {}) {
   // The destination may have been occupied while the compiler was running.
   requireOwnedOutput(out, source)
@@ -111,7 +123,7 @@ export function publishDirectory(staged, out, { source } = {}) {
   try {
     retryHeld(() => renameSync(out, backup))
   } catch (error) {
-    rmSync(backupRoot, { recursive: true, force: true })
+    rmTreeSync(backupRoot)
     throw error
   }
   try {
@@ -123,10 +135,10 @@ export function publishDirectory(staged, out, { source } = {}) {
       error.message += `; rollback failed (${rollbackError.message}); previous product kept at ${backup}`
       throw error
     }
-    rmSync(backupRoot, { recursive: true, force: true })
+    rmTreeSync(backupRoot)
     throw error
   }
-  rmSync(backupRoot, { recursive: true, force: true })
+  rmTreeSync(backupRoot)
 }
 
 export async function withProduct(out, compile, { source } = {}) {

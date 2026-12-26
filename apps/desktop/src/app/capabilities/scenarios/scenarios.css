@@ -1,0 +1,168 @@
+.scenarios-page {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  padding: 20px 24px 40px;
+}
+
+.scenarios-toolbar {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.scenarios-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.scenario-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--ui-border-tertiary);
+  border-radius: 10px;
+  background: var(--ui-card-background, transparent);
+}
+
+.scenario-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.scenario-card-title {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scenario-card-title h3 {
+  margin: 0;
+  color: var(--ui-text-primary);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.scenario-card-title p {
+  margin: 0;
+  color: var(--ui-text-secondary);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.scenario-badge {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.scenario-badge-installed {
+  background: color-mix(in srgb, var(--ui-primary, #3b82f6) 16%, transparent);
+  color: var(--ui-primary, #3b82f6);
+}
+
+.scenario-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--ui-text-tertiary);
+  font-size: 0.72rem;
+}
+
+.scenario-meta span {
+  border-radius: 6px;
+  background: var(--ui-surface-secondary, rgba(255, 255, 255, 0.05));
+  padding: 2px 7px;
+}
+
+.scenario-components {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.scenario-components-label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ui-text-tertiary);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.scenario-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.scenario-chip {
+  border: 1px solid var(--ui-border-tertiary);
+  border-radius: 6px;
+  padding: 2px 7px;
+  color: var(--ui-text-secondary);
+  font-size: 0.72rem;
+}
+
+.scenario-card-actions {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 2px;
+}
+
+.scenario-details {
+  border-top: 1px solid var(--ui-border-tertiary);
+  padding-top: 10px;
+  color: var(--ui-text-secondary);
+  font-size: 0.76rem;
+}
+
+.scenario-details summary {
+  cursor: pointer;
+  color: var(--ui-text-tertiary);
+  font-size: 0.72rem;
+}
+
+.scenario-details pre,
+.scenario-readme {
+  margin: 10px 0 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  line-height: 1.55;
+}
+
+.scenario-readme {
+  color: var(--ui-text-secondary);
+}
+
+.scenario-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px;
+  color: var(--ui-text-tertiary);
+  font-size: 0.85rem;
+}
+
+.scenario-error {
+  border: 1px solid color-mix(in srgb, var(--ui-danger, #ef4444) 40%, transparent);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--ui-danger, #ef4444);
+  background: color-mix(in srgb, var(--ui-danger, #ef4444) 8%, transparent);
+  font-size: 0.8rem;
+}
