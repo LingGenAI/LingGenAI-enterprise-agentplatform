@@ -55,6 +55,7 @@ export interface NavEntry {
 export const NAV_ENTRIES: readonly NavEntry[] = [
   { path: "/orgs", label: "组织管理", permission: "users.manage" },
   { path: "/users", label: "用户与团队", permission: "users.manage" },
+  { path: "/devices", label: "设备管理", permission: "users.manage" },
   { path: "/roles", label: "角色权限", permission: "roles.manage" },
   { path: "/quota", label: "配额策略", permission: "quota.manage" },
   { path: "/reports", label: "用量与账单", permission: "quota.manage" },

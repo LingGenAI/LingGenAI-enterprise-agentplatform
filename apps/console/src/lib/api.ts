@@ -92,6 +92,18 @@ export const loginLocal = (org: string, username: string, password: string) =>
 export const fetchMe = () => api<SessionInfo>("GET", "/auth/me");
 export const logout = () => api<{ revoked: boolean }>("POST", "/auth/logout", {});
 
+export interface Device {
+  id: string;
+  name: string;
+  platform: string;
+  status: string;
+  paired_at: string;
+  last_seen_at: string | null;
+}
+
+export const listDevices = () => api<{ devices: Device[] }>("GET", "/devices");
+export const revokeDevice = (id: string) => api("POST", `/devices/${encodeURIComponent(id)}/revoke`, {});
+
 export const listOrgs = () => api<{ organizations: Org[] }>("GET", "/orgs");
 export const createOrg = (name: string) => api("POST", "/orgs", { name });
 export const setOrgStatus = (id: string, status: string) =>

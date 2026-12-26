@@ -1,0 +1,28 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:{$CONSOLE_PORT:8080} {
+	bind {$CONSOLE_BIND:0.0.0.0}
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+	}
+	@foreign header Sec-Fetch-Site cross-site
+	respond @foreign 403
+	handle_path /api/* {
+		header Cache-Control no-store
+		reverse_proxy {$CONTROL_UPSTREAM:control-plane:8000} {
+			header_down -Access-Control-Allow-Origin
+		}
+	}
+	handle {
+		root * "{$CONSOLE_ROOT:/srv}"
+		try_files {path} /index.html
+		file_server
+	}
+}

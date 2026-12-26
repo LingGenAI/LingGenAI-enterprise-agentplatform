@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
-import { fetchMe, getToken, logout, type SessionInfo } from "@/lib/api";
+import { clearToken, fetchMe, getToken, logout, type SessionInfo } from "@/lib/api";
 import { canVisit, visibleNav, NAV_ENTRIES } from "@/lib/permissions";
 import LoginPage from "@/pages/LoginPage";
 import OrgsPage from "@/pages/OrgsPage";
@@ -11,6 +11,7 @@ import ReportsPage from "@/pages/ReportsPage";
 import AuditPage from "@/pages/AuditPage";
 import ApprovalsPage from "@/pages/ApprovalsPage";
 import CredentialsPage from "@/pages/CredentialsPage";
+import DevicesPage from "@/pages/DevicesPage";
 import LicensePage from "@/pages/LicensePage";
 
 function Forbidden() {
@@ -60,6 +61,7 @@ export default function App() {
     logout()
       .catch(() => undefined)
       .finally(() => {
+        clearToken();
         setSession(null);
         void navigate("/login", { replace: true });
       });
@@ -127,6 +129,8 @@ function PageFor({ path }: { path: string }) {
       return <ApprovalsPage />;
     case "/credentials":
       return <CredentialsPage />;
+    case "/devices":
+      return <DevicesPage />;
     case "/license":
       return <LicensePage />;
     default:
