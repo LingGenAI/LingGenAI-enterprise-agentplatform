@@ -97,18 +97,24 @@ not be pushed to NousResearch/hermes-agent.
   `enterprise-control-plane` transport through `ctx.register_approval_transport`,
   selected by `security.approval.transport`. It submits `tool.high_risk`
   approvals to the control plane and fails closed on error/timeout.
-- Desktop enterprise login gate:
+- Desktop enterprise login entry:
   `apps/desktop/electron/enterprise-auth.ts` (main-process `EnterpriseAuthService`,
   IPC `hermes:enterprise-auth:{status,login,logout}`, session file
   `<HERMES_HOME>/enterprise-auth.json` mode 0600, 1h-before-expiry refresh),
   `apps/desktop/electron/preload.ts` bridge, and
   `apps/desktop/src/components/enterprise-auth/*` + `apps/desktop/src/store/enterprise-auth.ts`.
-  `ContribController` wraps the main-window shell in `EnterpriseAuthGate` so
-  local-password control-plane users sign in before the workspace mounts;
-  "Settings → About → Enterprise account" shows the user and signs out. The
-  default control-plane URL is `http://127.0.0.1:18080/api` or
-  `LINGGEN_CONTROL_PLANE_URL`; auxiliary/browser windows and hosts without the
-  preload bridge keep their existing behaviour.
+  `apps/desktop/src/app/redesign/portal-enterprise-auth.tsx` replaces the
+  free-tier sign-in row in the redesigned rail's foot (wired in
+  `apps/desktop/src/app/contrib/wiring.tsx`), mirroring Nous Hermes' login
+  entry: signed out it reads "登录" and opens `EnterpriseAuthDialog`; signed in
+  it shows the username and opens the account/logout dialog.
+  `MainWindowOverlays` mounts `EnterpriseAuthRuntime` (status polling and
+  expiry reopening) and `EnterpriseAuthDialog`; `ContribController` no longer
+  wraps the workspace in a login gate. "Settings → About → Enterprise account"
+  also offers sign-in and sign-out. The default control-plane URL is
+  `http://127.0.0.1:18080/api` or `LINGGEN_CONTROL_PLANE_URL`;
+  auxiliary/browser windows and hosts without the preload bridge keep their
+  existing behaviour.
 
 The patches above are the only upstream source changes introduced by the brand layer.
 

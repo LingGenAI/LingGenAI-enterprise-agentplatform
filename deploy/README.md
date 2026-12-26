@@ -54,13 +54,13 @@ HOME="$STATE" CONSOLE_BIND=127.0.0.1 CONSOLE_PORT=18080 \
 
 ## 桌面端登录（企业控制面账号）
 
-LingGen Agent 桌面包启动后先进入企业登录页，使用控制面中已创建的组织 / 用户名 / 密码（与管理台同一套账号）：
+LingGen Agent 桌面端参照 Nous Hermes 的登录方式：登录入口位于左下角侧栏底部的「登录」行（未登录时显示「登录」，登录后显示当前用户名），点击打开企业控制面登录弹窗，使用控制面中已创建的组织 / 用户名 / 密码（与管理台同一套账号）：
 
-- 默认控制面地址：`http://127.0.0.1:18080/api`（本地管理台 Caddy 的 `/api` 入口）；可在登录页展开「控制面服务器」修改并记住。
+- 默认控制面地址：`http://127.0.0.1:18080/api`（本地管理台 Caddy 的 `/api` 入口）；可在登录弹窗展开「控制面服务器」修改并记住。
 - 远程部署时也可以在启动桌面前设置环境变量 `LINGGEN_CONTROL_PLANE_URL`（例如 `https://eap.example.com/api`）。
-- 登录成功后会话保存在 `<HERMES_HOME>/enterprise-auth.json`（桌面包默认 `~/.linggen-agent/enterprise-auth.json`，权限 `0600`），由 Electron 主进程持有 token，渲染进程拿不到 token；默认会话 8 小时，临近过期自动调用 `/auth/refresh` 续期，退出或控制面撤销后回到登录页。
-- 退出登录：桌面端「设置 → 关于 → 企业账号」。
-- 控制面不可用时桌面端停在登录页（fail-closed），不会降级到无认证工作区。
+- 登录成功后会话保存在 `<HERMES_HOME>/enterprise-auth.json`（桌面包默认 `~/.linggen-agent/enterprise-auth.json`，权限 `0600`），由 Electron 主进程持有 token，渲染进程拿不到 token；默认会话 8 小时，临近过期自动调用 `/auth/refresh` 续期；退出登录后该行回到「登录」，会话过期时会重新打开登录弹窗。
+- 已登录时点击该行可查看企业账号信息并退出登录；「设置 → 关于 → 企业账号」同样提供账号信息、登录与退出入口。
+- 未登录时仍可进入本地工作区（与 Nous Hermes 的免费层/登录模式一致）；控制面不可用时登录弹窗显示错误并可重试。
 
 环境变量（桌面端）：
 

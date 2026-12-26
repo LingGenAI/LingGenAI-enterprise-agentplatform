@@ -1,6 +1,8 @@
 import type { ComponentProps } from 'react'
 
 import { DesktopInstallOverlay } from '@/components/desktop-install-overlay'
+import { EnterpriseAuthDialog } from '@/components/enterprise-auth/enterprise-auth-dialog'
+import { EnterpriseAuthRuntime } from '@/components/enterprise-auth/enterprise-auth-runtime'
 import { FreeTierSignInDialog } from '@/components/free-tier/sign-in-dialog'
 import { DesktopOnboardingOverlay } from '@/components/onboarding'
 import { OnboardingEnd } from '@/components/onboarding/onboarding-end'
@@ -36,6 +38,8 @@ export function MainWindowOverlays({
       />
       <OnboardingEnd />
       <SharedMetricsConsentDialog enabled={enabled} profile={profile} />
+      <EnterpriseAuthRuntime />
+      <EnterpriseAuthDialog />
       <FreeTierSignInDialog onSelectModel={onSelectModel} />
     </>
   )

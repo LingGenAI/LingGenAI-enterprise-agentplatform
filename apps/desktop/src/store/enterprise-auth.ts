@@ -11,6 +11,17 @@ export type EnterpriseAuthUiState = { state: 'checking' } | { state: 'disabled' 
 /** Renderer-side mirror of the main-process control-plane session. Never holds a token. */
 export const $enterpriseAuth = atom<EnterpriseAuthUiState>({ state: 'checking' })
 
+/** Whether the enterprise login/account dialog is open. */
+export const $enterpriseAuthDialogOpen = atom(false)
+
+export function openEnterpriseAuthDialog(): void {
+  $enterpriseAuthDialogOpen.set(true)
+}
+
+export function closeEnterpriseAuthDialog(): void {
+  $enterpriseAuthDialogOpen.set(false)
+}
+
 export const ENTERPRISE_AUTH_URL_STORAGE_KEY = 'linggen.enterprise.controlPlaneUrl'
 export const ENTERPRISE_AUTH_ORG_STORAGE_KEY = 'linggen.enterprise.org'
 
