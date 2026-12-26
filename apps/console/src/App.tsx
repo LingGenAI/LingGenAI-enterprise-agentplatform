@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { clearToken, fetchMe, getToken, logout, type SessionInfo } from "@/lib/api";
-import { canVisit, visibleNav, NAV_ENTRIES } from "@/lib/permissions";
+import { canVisit, NAV_ENTRIES } from "@/lib/permissions";
+import { ConsoleShell, canViewHome, landing } from "@/components/ConsoleShell";
+import OverviewPage from "@/pages/OverviewPage";
 import LoginPage from "@/pages/LoginPage";
 import OrgsPage from "@/pages/OrgsPage";
 import UsersPage from "@/pages/UsersPage";
@@ -40,7 +42,12 @@ export default function App() {
       .finally(() => setReady(true));
   }, []);
 
-  if (!ready) return null;
+  if (!ready)
+    return (
+      <div className="boot" role="status">
+        正在验证登录状态…
+      </div>
+    );
 
   const onLogin = location.pathname === "/login";
   if (!session) {
@@ -48,14 +55,14 @@ export default function App() {
       <LoginPage
         onSuccess={(info) => {
           setSession(info);
-          void navigate("/orgs", { replace: true });
+          void navigate(landing(info.roles), { replace: true });
         }}
       />
     ) : (
       <Navigate to="/login" replace />
     );
   }
-  if (onLogin) return <Navigate to="/orgs" replace />;
+  if (onLogin) return <Navigate to={landing(session.roles)} replace />;
 
   const signOut = () => {
     logout()
@@ -68,53 +75,37 @@ export default function App() {
   };
 
   return (
-    <div className="console-layout">
-      <aside className="console-sidebar">
-        <div className="brand">
-          LingGenAI 管理台
-          <small>enterprise-agent-platform</small>
-        </div>
-        <nav aria-label="管理导航">
-          {visibleNav(session.roles).map((entry) => (
-            <NavLink key={entry.path} to={entry.path}>
-              {entry.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="sidebar-foot">
-          <div className="who">
-            {session.username} · {session.roles.join(", ") || "无角色"}
-          </div>
-          <button className="btn secondary small" onClick={signOut}>
-            退出登录
-          </button>
-        </div>
-      </aside>
-
-      <main className="console-main">
-        <Routes>
-          {/* 全量注册路由：无权限直达显示 403 页，而非重定向循环；导航仍按权限隐藏。 */}
-          {NAV_ENTRIES.map((entry) => (
-            <Route
-              key={entry.path}
-              path={entry.path}
-              element={
-                canVisit(session.roles, entry.path) ? <PageFor path={entry.path} /> : <Forbidden />
-              }
-            />
-          ))}
-          <Route path="/" element={<Navigate to="/orgs" replace />} />
-          <Route path="*" element={<Navigate to="/orgs" replace />} />
-        </Routes>
-      </main>
-    </div>
+    <ConsoleShell session={session} signOut={signOut}>
+      <Routes>
+        <Route
+          path="/home"
+          element={canViewHome(session.roles) ? <OverviewPage session={session} /> : <Forbidden />}
+        />
+        {/* 全量注册路由：无权限直达显示 403 页，而非重定向循环；导航仍按权限隐藏。 */}
+        {NAV_ENTRIES.map((entry) => (
+          <Route
+            key={entry.path}
+            path={entry.path}
+            element={
+              canVisit(session.roles, entry.path) ? (
+                <PageFor path={entry.path} roles={session.roles} />
+              ) : (
+                <Forbidden />
+              )
+            }
+          />
+        ))}
+        <Route path="/" element={<Navigate to={landing(session.roles)} replace />} />
+        <Route path="*" element={<Navigate to={landing(session.roles)} replace />} />
+      </Routes>
+    </ConsoleShell>
   );
 }
 
-function PageFor({ path }: { path: string }) {
+function PageFor({ path, roles }: { path: string; roles: string[] }) {
   switch (path) {
     case "/orgs":
-      return <OrgsPage />;
+      return <OrgsPage writable={roles.includes("platform_admin")} />;
     case "/users":
       return <UsersPage />;
     case "/roles":

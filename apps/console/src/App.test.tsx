@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { fetchMe, getToken } from "@/lib/api";
+import { fetchMe, getToken, licenseStatus, listUsers } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({
   ApiError: class ApiError extends Error {
@@ -21,6 +21,7 @@ vi.mock("@/lib/api", () => ({
   loginLocal: vi.fn(),
   fetchMe: vi.fn(),
   logout: vi.fn(async () => ({})),
+  licenseStatus: vi.fn(),
   listOrgs: vi.fn(async () => ({ organizations: [] })),
   createOrg: vi.fn(),
   setOrgStatus: vi.fn(),
@@ -77,6 +78,39 @@ afterEach(async () => {
 });
 
 describe("console App authorization", () => {
+  it("lets a platform admin review remaining seats and the actual grace deadline", async () => {
+    vi.mocked(fetchMe).mockResolvedValue({user_id:"u4",username:"owner",org_id:"org-acme",idp:"local",roles:["platform_admin"]});
+    vi.mocked(licenseStatus).mockResolvedValueOnce({
+      phase:"grace",seats:10,active_users:7,serial_no:null,customer:null,edition:"professional",
+      expires_at:"2026-11-01",valid_until:"2026-11-01",grace_until:"2026-11-08",usable:true,detail:"",
+    });
+    await renderAt("/");
+    const main = container.querySelector("main");
+    expect(main?.querySelector("h1")?.textContent).toBe("管理概览");
+    expect(main?.textContent).toContain("剩余 3 席");
+    expect(main?.textContent).toContain("2026-11-08");
+    expect(main?.querySelector('a[href="/license"]')).not.toBeNull();
+  });
+
+  it("keeps overview links usable when one source fails and never requests a platform license as org admin", async () => {
+    vi.mocked(fetchMe).mockResolvedValue({user_id:"u5",username:"manager",org_id:"org-acme",idp:"local",roles:["org_admin"]});
+    vi.mocked(listUsers).mockRejectedValueOnce(new Error("用户查询失败"));
+    await renderAt("/home");
+    expect(licenseStatus).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("用户查询失败");
+    expect(container.querySelector('main a[href="/users"] b')?.textContent).toBe("—");
+    expect(container.querySelector('main a[href="/orgs"] b')?.textContent).toBe("0");
+    expect(container.querySelector('a[href="/license"]')).toBeNull();
+  });
+
+  it("lands auditors on the audit view without fetching management counts", async () => {
+    vi.mocked(fetchMe).mockResolvedValue({user_id:"u6",username:"reviewer",org_id:"org-acme",idp:"local",roles:["auditor"]});
+    await renderAt("/");
+    expect(container.querySelector("h1")?.textContent).toBe("审计日志");
+    expect(listUsers).not.toHaveBeenCalled();
+    expect(licenseStatus).not.toHaveBeenCalled();
+  });
+
   it("plain user sees no admin nav and gets a 403 page on /users", async () => {
     vi.mocked(fetchMe).mockResolvedValue({
       user_id: "u1",
@@ -105,7 +139,7 @@ describe("console App authorization", () => {
     const nav = container.querySelector("nav")?.textContent ?? "";
     expect(nav).toContain("用户与团队");
     expect(nav).toContain("配额策略");
-    expect(nav).not.toContain("License");
+    expect(nav).not.toContain("软件许可");
     expect(container.textContent).not.toContain("无访问权限");
   });
 

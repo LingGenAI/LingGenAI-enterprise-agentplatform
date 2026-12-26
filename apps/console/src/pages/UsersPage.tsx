@@ -9,6 +9,7 @@ import {
   type Role,
 } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
+import { roleName } from "@/lib/permissions";
 import { useAuthError } from "./use-auth-error";
 
 /** 用户与团队：开通（含独立 Profile）、禁用/恢复、角色分配。 */
@@ -18,7 +19,7 @@ export default function UsersPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [roleChoice, setRoleChoice] = useState<Record<string, string>>({});
-  const { error, run } = useAuthError();
+  const { error, run, loading } = useAuthError();
 
   const reload = useCallback(
     () =>
@@ -38,7 +39,7 @@ export default function UsersPage() {
       <PageHeader title="用户与团队" />
       <ErrorNote message={error} />
       <div className="card">
-        <h2>开通用户（自动创建独立 Profile）</h2>
+        <h2>开通用户</h2>
         <form
           className="form-row"
           onSubmit={(event) => {
@@ -63,7 +64,7 @@ export default function UsersPage() {
         </form>
       </div>
 
-      <DataTable headers={["用户名", "状态", "角色", "Profile", "操作"]}>
+      <DataTable loading={loading} empty={error ? "数据加载失败，请重试" : undefined} headers={["用户名", "状态", "角色", "Profile", "操作"]}>
         {users.map((user) => (
           <tr key={user.id}>
             <td>{user.username}</td>
@@ -73,20 +74,21 @@ export default function UsersPage() {
             <td>
               <div className="actions" style={{ flexWrap: "wrap" }}>
                 {user.roles.map((role) => (
-                  <span className="badge" key={role}>
-                    {role}
+                  <span className="badge" key={role} title={role}>
+                    {roleName(role)}
                   </span>
                 ))}
                 <select
                   className="input"
-                  style={{ width: 130 }}
+                  aria-label={`为 ${user.username} 选择角色`}
+                  style={{ width: 150 }}
                   value={roleChoice[user.id] ?? ""}
                   onChange={(e) => setRoleChoice((prev) => ({ ...prev, [user.id]: e.target.value }))}
                 >
                   <option value="">选择角色…</option>
                   {roles.map((role) => (
                     <option key={role.id} value={role.name}>
-                      {role.name}
+                      {roleName(role.name)}
                     </option>
                   ))}
                 </select>

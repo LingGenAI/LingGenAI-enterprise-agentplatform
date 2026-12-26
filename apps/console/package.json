@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "lint": "node ../scripts/ci/oxlint-check.mjs ."
+    "lint": "node ../../scripts/ci/oxlint-check.mjs ."
   },
   "dependencies": {
     "react": "19.3.0",

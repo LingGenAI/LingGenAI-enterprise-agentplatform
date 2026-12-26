@@ -8,7 +8,7 @@ export default function AuditPage() {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [action, setAction] = useState("");
   const [integrity, setIntegrity] = useState<string>("");
-  const { error, run } = useAuthError();
+  const { error, run, loading } = useAuthError();
 
   const reload = useCallback(
     () =>
@@ -55,14 +55,14 @@ export default function AuditPage() {
         {integrity && <p className="muted">{integrity}</p>}
       </div>
 
-      <DataTable headers={["时间", "操作人", "事件", "目标", "详情"]}>
+      <DataTable loading={loading} empty={error ? "数据加载失败，请重试" : undefined} headers={["时间", "操作人", "事件", "目标", "详情"]}>
         {events.map((event) => (
           <tr key={event.id}>
-            <td className="muted">{event.ts}</td>
+            <td><time dateTime={event.ts}>{new Date(event.ts).toLocaleString("zh-CN", { hour12: false })}</time></td>
             <td>{event.actor_id ?? "—"}</td>
             <td>{event.action}</td>
             <td className="muted">{event.target ?? "—"}</td>
-            <td className="muted">{JSON.stringify(event.detail)}</td>
+            <td><details><summary>查看详情</summary><pre>{JSON.stringify(event.detail, null, 2)}</pre></details></td>
           </tr>
         ))}
       </DataTable>

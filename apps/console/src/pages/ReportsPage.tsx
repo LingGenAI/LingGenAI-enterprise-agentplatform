@@ -43,7 +43,7 @@ export default function ReportsPage() {
 
   return (
     <div>
-      <PageHeader title="用量与账单报表" actions={<button className="btn secondary" onClick={exportCsv}>导出 CSV</button>} />
+      <PageHeader title="用量与账单" actions={<button className="btn secondary" onClick={exportCsv}>导出 CSV</button>} />
       <ErrorNote message={error} />
       <div className="card">
         <div className="form-row">

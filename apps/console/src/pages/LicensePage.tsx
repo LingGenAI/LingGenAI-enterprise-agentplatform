@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { licenseStatus, activateLicense, type LicenseState } from "@/lib/api";
 import { ErrorNote, Field, PageHeader } from "@/components/common";
+import { LicenseSummary } from "@/components/LicenseSummary";
+import { Icon } from "@/components/Icon";
 import { useAuthError } from "./use-auth-error";
 
 /** License 管理：离线许可激活、状态/席位视图与离线吊销边界说明（R8.2–R8.4, R8.7）。 */
@@ -8,7 +10,7 @@ export default function LicensePage() {
   const [state, setState] = useState<LicenseState | null>(null);
   const [fileText, setFileText] = useState("");
   const [notice, setNotice] = useState("");
-  const { error, run } = useAuthError();
+  const { error, run, loading } = useAuthError();
 
   const reload = useCallback(() => run(async () => setState(await licenseStatus())), [run]);
   useEffect(() => {
@@ -17,77 +19,91 @@ export default function LicensePage() {
 
   return (
     <div>
-      <PageHeader title="License 管理" />
+      <PageHeader title="软件许可" />
       <ErrorNote message={error} />
-      {notice && <p className="muted">{notice}</p>}
-
-      {state && (
-        <div className="card">
-          <h2>许可状态</h2>
-          <div className="cards-row">
-            <div>
-              <div className="metric">{state.phase}</div>
-              <div className="metric-label">阶段（试用/有效/宽限期/已过期）</div>
-            </div>
-            <div>
-              <div className="metric">
-                {state.active_users} / {state.seats}
-              </div>
-              <div className="metric-label">已用席位 / 许可席位</div>
-            </div>
-            <div>
-              <div className="metric">{state.valid_until ?? state.grace_until ?? state.expires_at ?? "—"}</div>
-              <div className="metric-label">
-                {state.phase === "grace" ? "宽限期至" : state.phase === "expired" ? "已到期" : "有效至"}
-              </div>
-            </div>
-          </div>
-          <p className="muted">
-            {state.usable ? "当前可用" : "当前不可用：登录、业务 API 与模型代理已停用"}
-            {state.edition ? ` · 版本 ${state.edition}` : ""}
-            {state.customer ? ` · 客户：${state.customer} · 序列号 ${state.serial_no}` : ""}
-            {" · "}
-            {state.detail}
-          </p>
-        </div>
-      )}
-
-      <div className="card">
-        <h2>导入许可文件（离线 Ed25519 验签）</h2>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(async () => {
-              const result = await activateLicense(JSON.parse(fileText));
-              setNotice(`许可 ${result.serial_no} 已激活（${result.seats} 席位）。`);
-              setFileText("");
-              await reload();
-            });
-          }}
-        >
-          <Field label="许可 JSON 内容">
-            <textarea
-              className="input"
-              rows={6}
-              value={fileText}
-              onChange={(event) => setFileText(event.target.value)}
-              placeholder='{"serial_no": "LG-…", "customer": "…", "seats": 50, …, "signature": "…"}'
-              required
-            />
-          </Field>
-          <button className="btn" type="submit">
-            验签并激活
-          </button>
-        </form>
-      </div>
-
-      <div className="card">
-        <h2>离线吊销边界说明</h2>
-        <p className="muted">
-          本产品完全离线运行，不与厂商联网。已签发的离线许可无法被实时吊销：其约束力来自许可到期日
-          与席位上限。需要收回许可时，请通过缩短有效期签发替代许可，或在到期后停止续期；
-          超过宽限期后系统将自动停用登录、全部业务 API、配额代理与桌面端对话工作区。
+      {notice && (
+        <p className="success" role="status">
+          {notice}
         </p>
+      )}
+      <div className="license-layout">
+        <div>
+          {state ? <LicenseSummary state={state} /> : loading && <p role="status">正在读取许可状态…</p>}
+          <div className="card note">
+            <h2>
+              <Icon name="roles" />
+              离线验签
+            </h2>
+            <p className="muted">
+              控制面使用厂商公钥在本地验签，不与厂商联网。新许可激活后替换当前授权，席位不叠加。
+            </p>
+            <p className="muted">
+              已签发的文件无法远程吊销。超过宽限期后，登录、业务接口、模型代理和桌面对话将暂停使用。
+            </p>
+          </div>
+        </div>
+        <div className="card import-license">
+          <h2>激活或更新许可</h2>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              setNotice("");
+              void run(async () => {
+                let document: unknown;
+                try {
+                  document = JSON.parse(fileText);
+                } catch {
+                  throw new Error("无法解析 JSON，请检查许可文件内容。");
+                }
+                if (!document || typeof document !== "object" || Array.isArray(document))
+                  throw new Error("请导入完整的许可 JSON 对象。");
+                const result = await activateLicense(document as Record<string, unknown>);
+                setNotice(`许可 ${result.serial_no} 已激活（${result.seats} 席位）。`);
+                setFileText("");
+                await reload();
+              });
+            }}
+          >
+            <label className="upload">
+              <Icon name="upload" />
+              选择许可文件 <small>JSON · 最大 64 KiB</small>
+              <input
+                type="file"
+                accept=".json,application/json"
+                disabled={loading}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  e.target.value = "";
+                  setNotice("");
+                  setFileText("");
+                  void run(async () => {
+                    if (file.size > 65536) throw new Error("许可文件不能超过 64 KiB。");
+                    setFileText(await file.text());
+                  });
+                }}
+              />
+            </label>
+            <Field label="许可 JSON 内容">
+              <textarea
+                className="input"
+                rows={8}
+                value={fileText}
+                disabled={loading}
+                onChange={(e) => {
+                  setNotice("");
+                  setFileText(e.target.value);
+                }}
+                placeholder="选择文件后会在这里显示原文，也可以直接粘贴。"
+                required
+              />
+            </Field>
+            <button className="btn" type="submit" disabled={loading || !fileText.trim()}>
+              <Icon name="license" />
+              验签并激活
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

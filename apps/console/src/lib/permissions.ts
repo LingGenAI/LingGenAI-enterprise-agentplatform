@@ -44,6 +44,14 @@ export function isPlatformAdmin(roles: readonly string[]): boolean {
   return roles.includes("platform_admin");
 }
 
+const roleNames: Record<string, string> = {
+  platform_admin: "平台管理员", org_admin: "组织管理员", auditor: "审计员", user: "普通用户",
+};
+
+export function roleName(name: string) {
+  return Object.hasOwn(roleNames, name) ? roleNames[name] : name;
+}
+
 export interface NavEntry {
   path: string;
   label: string;
@@ -62,7 +70,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { path: "/audit", label: "审计日志", permission: "audit.view" },
   { path: "/approvals", label: "审批中心", permission: "approvals.handle" },
   { path: "/credentials", label: "凭证池", permission: "credentials.manage" },
-  { path: "/license", label: "License", permission: "license.manage", platformOnly: true },
+  { path: "/license", label: "软件许可", permission: "license.manage", platformOnly: true },
 ];
 
 export function visibleNav(roles: readonly string[]): NavEntry[] {
