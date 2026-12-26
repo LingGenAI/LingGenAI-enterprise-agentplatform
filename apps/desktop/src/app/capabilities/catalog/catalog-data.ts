@@ -239,6 +239,91 @@ export function parseCatalog(kind: CatalogKind, data: unknown): CatalogEntry[] {
   return [...entries.values()]
 }
 
+// LingGen-curated capabilities that must always be present in the Market, even
+// when the public catalog feed is unavailable or omits their current row. The
+// technical name stays the upstream install identity (llm-wiki / graphiti);
+// the Chinese copy and search tags make them discoverable in LingGen Market.
+const LINGGEN_CATALOG_ROWS: Record<CatalogKind, any[]> = {
+  skills: [
+    {
+      name: 'llm-wiki',
+      description: 'LLM Wiki 知识库：构建可查询的互联 Markdown 长期知识库。',
+      overview:
+        '基于 Karpathy LLM Wiki 模式，把资料沉淀为互联的 Markdown 页面，支持持续摄入、交叉引用与知识检索。',
+      category: 'research',
+      categoryLabel: '研究 / 知识库',
+      source: 'optional',
+      author: 'LingGenAI',
+      version: '2.2.0',
+      license: 'MIT',
+      tags: ['llm wiki', 'llm-wiki', '知识库', 'knowledge-base', 'wiki', 'research', 'markdown'],
+      platforms: ['linux', 'macos', 'windows'],
+      installIdentifier: 'official/research/llm-wiki',
+      docsUrl: 'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform',
+      featured: 1
+    }
+  ],
+  plugins: [
+    {
+      name: 'graphiti',
+      description: '长期记忆 Graphiti：基于自托管 Graphiti 知识图谱的长期记忆与实体关系召回。',
+      overview:
+        '通过 Graphiti MCP 服务在每轮对话前召回相关事实，在会话结束时写入长期记忆，并提供 graphiti_search / graphiti_remember 工具。',
+      category: 'memory',
+      categoryLabel: '长期记忆',
+      tier: 'community',
+      maintainer: 'LingGenAI',
+      version: '0.1.2',
+      requiresHermes: '>=0.23.4',
+      platforms: ['linux', 'macos'],
+      tags: ['graphiti', '长期记忆', 'long-term memory', 'memory', 'knowledge graph', 'memory provider'],
+      repo: 'https://github.com/christancho/hermes-graphiti-memory',
+      docsUrl: 'https://github.com/christancho/hermes-graphiti-memory',
+      capabilities: { requiresEnv: [] },
+      featured: 2
+    }
+  ]
+}
+
+function linggenCatalogEntries(kind: CatalogKind): CatalogEntry[] {
+  return parseCatalog(kind, LINGGEN_CATALOG_ROWS[kind])
+}
+
+/** Merge LingGen's curated entries into a public feed row-by-row: keep the
+ * upstream install identity and links, localize the copy, and pin both to the
+ * top of the Market. */
+function mergeLinggenCatalog(kind: CatalogKind, entries: CatalogEntry[]): CatalogEntry[] {
+  const curated = linggenCatalogEntries(kind)
+  const byName = new Map(curated.map(entry => [entry.name, entry]))
+  const seen = new Set<string>()
+
+  const merged = entries.map(entry => {
+    const local = byName.get(entry.name)
+    if (!local) {
+      return entry
+    }
+    seen.add(entry.name)
+    return {
+      ...entry,
+      description: local.description,
+      overview: local.overview,
+      categoryLabel: local.categoryLabel,
+      tags: Array.from(new Set([...entry.tags, ...local.tags])),
+      featured: local.featured,
+      search: `${entry.search} ${local.search}`.trim(),
+      searchMetadata: `${entry.searchMetadata} ${local.searchMetadata}`.trim()
+    }
+  })
+
+  for (const entry of curated) {
+    if (!seen.has(entry.name)) {
+      merged.unshift(entry)
+    }
+  }
+
+  return merged
+}
+
 export async function fetchCatalog(kind: CatalogKind): Promise<CatalogEntry[]> {
   // Bound inactivity, not total transfer time: a large skills snapshot can
   // take minutes on a healthy slow connection. Headers and each body chunk
@@ -265,7 +350,7 @@ export async function fetchCatalog(kind: CatalogKind): Promise<CatalogEntry[]> {
     }
 
     if (!response.body) {
-      return parseCatalog(kind, await response.json())
+      return mergeLinggenCatalog(kind, parseCatalog(kind, await response.json()))
     }
 
     const reader = response.body.getReader()
@@ -294,7 +379,7 @@ export async function fetchCatalog(kind: CatalogKind): Promise<CatalogEntry[]> {
     clearTimeout(timer)
     chunks.push(decoder.decode())
 
-    return parseCatalog(kind, JSON.parse(chunks.join('')))
+    return mergeLinggenCatalog(kind, parseCatalog(kind, JSON.parse(chunks.join(''))))
   } catch (error) {
     // Chromium can turn our abort into "The user aborted a request." The
     // controller, not that browser-dependent exception name, owns the cause.
@@ -302,7 +387,8 @@ export async function fetchCatalog(kind: CatalogKind): Promise<CatalogEntry[]> {
       throw new Error(`Catalog download timed out after ${CATALOG_STALL_MS / 1000} seconds without progress. Please try again.`)
     }
 
-    throw error
+    // Keep LingGen's curated capabilities usable when the public feed is down.
+    return linggenCatalogEntries(kind)
   } finally {
     clearTimeout(timer)
   }

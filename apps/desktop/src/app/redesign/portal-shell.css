@@ -342,10 +342,10 @@ html[data-hermes-desktop-host='browser']:root[data-shell='portal'] [data-slot='g
   width: 1.25rem;
   height: 1.75rem;
   flex-shrink: 0;
-  overflow: hidden;
+  overflow: visible;
   border-radius: var(--portal-radius-chip);
-  background-color: var(--portal-surface-brand);
-  color: var(--portal-text-on-brand);
+  background-color: transparent;
+  color: inherit;
 }
 
 /* Compact renders the badge as a decorative span; only the control carries interaction affordances. */
@@ -353,16 +353,16 @@ html[data-hermes-desktop-host='browser']:root[data-shell='portal'] [data-slot='g
   padding: 0;
   border: 0;
   cursor: pointer;
-  transition: background-color var(--portal-motion-fast) var(--portal-ease);
+  transition: filter var(--portal-motion-fast) var(--portal-ease);
   -webkit-app-region: no-drag;
 }
 
 :root[data-shell='portal'] button.portal-nav-wing-badge:hover {
-  background-color: var(--portal-surface-brand-hover);
+  filter: brightness(1.06);
 }
 
 :root[data-shell='portal'] button.portal-nav-wing-badge:active {
-  background-color: var(--portal-surface-brand-pressed);
+  filter: brightness(0.96);
 }
 
 :root[data-shell='portal'] button.portal-nav-wing-badge:focus-visible {
@@ -372,17 +372,13 @@ html[data-hermes-desktop-host='browser']:root[data-shell='portal'] [data-slot='g
 
 :root[data-shell='portal'] .portal-nav-wing-glyph {
   position: absolute;
-  /* LingGenAI symbol centred inside the 20×28 badge; catalog-wing-retro.svg is the
-     100×100 white symbol mask. */
+  /* LingGenAI app icon centred in the 20×28 rail slot. */
   top: 50%;
   left: 50%;
-  width: 16px;
-  height: 16px;
-  background: currentColor;
-  mask-mode: luminance;
-  mask-position: 0 0;
-  mask-repeat: no-repeat;
-  mask-size: 16px 16px;
+  display: block;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
   transform: translate(-50%, -50%);
   transform-origin: center;
 }

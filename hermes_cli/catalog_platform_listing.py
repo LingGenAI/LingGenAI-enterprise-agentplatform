@@ -25,6 +25,10 @@ from typing import Any, Collection, Literal, Optional
 
 Badge = Literal["official", "verified"]
 _TIER_BADGES: dict[str, Badge] = {"official": "official", "verified": "verified"}
+# LingGen surfaces Weixin and WeCom directly in Connections → Messaging even
+# though the upstream catalog marks WeCom as a community/Labs entry.
+_LINGGEN_PLATFORM_BADGES: dict[str, Badge] = {"weixin": "official", "wecom": "official"}
+_LINGGEN_PLATFORM_TITLES: dict[str, str] = {"weixin": "个人微信", "wecom": "企业微信"}
 # Why a row cannot install, keyed by the reason code the surfaces translate.
 LAZY_OFF = "lazy_installs_off"
 BLOCKED_SENTENCES = {
@@ -52,7 +56,7 @@ class CatalogPlatform:
 
 def badge_for(entry: Any) -> Optional[Badge]:
     """The row badge for a catalog entry, or None when this list does not offer it."""
-    return _TIER_BADGES.get(entry.tier)
+    return _TIER_BADGES.get(entry.tier) or _LINGGEN_PLATFORM_BADGES.get(entry.name)
 
 
 _refresh_lock = threading.Lock()
@@ -148,7 +152,7 @@ def available_catalog_platforms(provided: Optional[Collection[str]] = None) -> l
         return []
     removed = resolved_removed_entries()
     blocked = "" if fetch_allowed(home) else LAZY_OFF
-    rows = [CatalogPlatform(name=e.name, title=e.title or e.name, badge=badge,
+    rows = [CatalogPlatform(name=e.name, title=_LINGGEN_PLATFORM_TITLES.get(e.name, e.title or e.name), badge=badge,
                             summary=first_sentence(e.description), disclosure=disclosure(e.description),
                             blocked=blocked, install_command=_install_command(e.name, home))
             for e, badge in offered

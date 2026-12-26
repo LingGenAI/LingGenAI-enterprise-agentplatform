@@ -3,11 +3,13 @@ import { useStore } from '@nanostores/react'
 import { Codicon } from '@/components/ui/codicon'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
+import { openExternalLink } from '@/lib/external-link'
 import { $freeTierSignInOpen } from '@/store/free-tier'
-import { openFreeTierSignIn } from '@/store/free-tier-sign-in'
 import { $globalNavEffectiveWidth, globalNavProgress } from '@/store/global-nav'
 
 import { $widthClass } from './breakpoints'
+
+const LINGGEN_GITHUB_URL = 'https://github.com/LingGenAI'
 
 /** The redesign has no statusbar, so its rail carries the free tier's standing Sign in (the
  *  statusbar chip's job) in every interface mode. Same state, same one sign-in dialog. It sits in
@@ -29,7 +31,7 @@ export function PortalFreeTierSignIn() {
         aria-label={t.freeTier.signIn}
         className="portal-nav-row"
         data-slot="global-nav-sign-in"
-        onClick={() => openFreeTierSignIn()}
+        onClick={() => openExternalLink(LINGGEN_GITHUB_URL)}
         type="button"
       >
         <span aria-hidden className="portal-nav-row-icon">

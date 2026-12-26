@@ -1,5 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const openExternalLink = vi.hoisted(() => vi.fn())
+
+vi.mock('@/lib/external-link', () => ({ openExternalLink }))
 
 import { en } from '@/i18n/en'
 import { $freeTierStatus } from '@/store/free-tier'
@@ -48,7 +52,8 @@ describe('PortalFreeTierSignIn', () => {
 
       const button = showSignIn()
       fireEvent.click(button)
-      expect($freeTierSignIn.get().status).toBe('requested')
+      expect(openExternalLink).toHaveBeenCalledWith('https://github.com/LingGenAI')
+      expect($freeTierSignIn.get().status).toBe('closed')
     }
   )
 
