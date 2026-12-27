@@ -115,6 +115,7 @@ def register_model_routes(application: FastAPI, database: Database) -> None:
                     output_price_per_1k=body.output_price_per_1k,
                     visible_roles=body.visible_roles,
                     kind=body.kind,
+                    created_by=actor[1],
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc

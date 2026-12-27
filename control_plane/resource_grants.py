@@ -14,10 +14,16 @@ a type. ``resource_grants`` adds per-resource authorization for named principals
   holding the module permission. ``preset`` and ``skill`` already have user/team
   assignments for *use*, so they only accept ``manage`` grants.
 
-``can_manage`` implements module permission OR manage grant; ``can_access``
-implements role visibility OR access grant. Grant administration (see
-``resource_grant_api.py``) stays with the module permission holder — a delegated
-manager cannot re-delegate.
+``can_manage`` implements module permission OR manage grant OR resource owner
+(the user recorded as ``created_by`` on the resource row); ``can_access``
+implements role visibility OR access grant OR ownership. Grant administration
+(see ``resource_grant_api.py``) stays with the module permission holder — a
+delegated manager cannot re-delegate.
+
+Grants may carry ``expires_at`` (UTC ``YYYY-MM-DDTHH:MM:SSZ``). An expired grant
+is kept for the audit trail but matches nothing: ``has_grant`` / ``can_access`` /
+``can_manage`` / ``granted_resource_ids`` ignore it, and a credential whose only
+grants have expired drops back out of whitelist mode.
 """
 
 from __future__ import annotations
@@ -26,6 +32,7 @@ import sqlite3
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from .rbac import has_permission
 
@@ -65,6 +72,40 @@ class ResourceGrant:
     level: str
     granted_by: str | None
     created_at: str
+    expires_at: str | None = None
+    expired: bool = False
+
+
+def now_utc() -> str:
+    """Current UTC instant in the stored expiry format."""
+
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def normalize_expiry(value: str | None) -> str | None:
+    """Validate an ISO-8601 ``expires_at`` → UTC ``YYYY-MM-DDTHH:MM:SSZ`` or None.
+
+    Empty values mean "no expiry". The instant must carry a timezone offset and
+    lie strictly in the future.
+    """
+
+    if value is None or not value.strip():
+        return None
+    raw = value.strip()
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("expires_at must be an ISO-8601 timestamp") from exc
+    if parsed.tzinfo is None:
+        raise ValueError("expires_at must include a timezone offset")
+    normalized = parsed.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if normalized <= now_utc():
+        raise ValueError("expires_at must be in the future")
+    return normalized
+
+
+def _is_expired(expires_at: str | None, now: str) -> bool:
+    return expires_at is not None and expires_at <= now
 
 
 def team_chain(conn: sqlite3.Connection, org_id: str, team_id: str) -> list[str]:
@@ -116,6 +157,7 @@ def _matching_grants(
     if resource_id is not None:
         resource_clause = " AND resource_id = ?"
         params.append(resource_id)
+    params.append(now_utc())
     params.extend(user_ids)
     if team_ids:
         clauses.append(
@@ -127,6 +169,7 @@ def _matching_grants(
         SELECT resource_id, principal_type, principal_id, level
         FROM resource_grants
         WHERE org_id = ? AND resource_type = ?{resource_clause}
+          AND (expires_at IS NULL OR expires_at > ?)
           AND ({' OR '.join(clauses)})
         """,
         params,
@@ -155,6 +198,25 @@ def has_grant(
     return any(row[3] in accepted for row in rows)
 
 
+def is_owner(
+    conn: sqlite3.Connection,
+    *,
+    org_id: str,
+    resource_type: str,
+    resource_id: str,
+    user_id: str,
+) -> bool:
+    """True when the user is recorded as ``created_by`` on the resource row."""
+
+    table = _RESOURCE_TABLES.get(resource_type)
+    if table is None:
+        return False
+    row = conn.execute(
+        f"SELECT created_by FROM {table} WHERE id = ? AND org_id = ?", (resource_id, org_id)
+    ).fetchone()
+    return row is not None and row[0] is not None and row[0] == user_id
+
+
 def can_access(
     conn: sqlite3.Connection,
     *,
@@ -165,11 +227,15 @@ def can_access(
     role_ids: set[str],
     visible_roles: Sequence[str] = (),
 ) -> bool:
-    """Role-based visibility OR a resource-level access/manage grant."""
+    """Role-based visibility OR a resource-level access/manage grant OR ownership."""
 
     if not visible_roles or set(visible_roles) & role_ids:
         return True
-    return has_grant(
+    if has_grant(
+        conn, org_id=org_id, resource_type=resource_type, resource_id=resource_id, user_id=user_id
+    ):
+        return True
+    return is_owner(
         conn, org_id=org_id, resource_type=resource_type, resource_id=resource_id, user_id=user_id
     )
 
@@ -182,18 +248,22 @@ def can_manage(
     resource_id: str,
     actor_id: str,
 ) -> bool:
-    """Module permission OR a manage grant on this resource."""
+    """Module permission OR a manage grant on this resource OR ownership."""
 
     permission = RESOURCE_PERMISSIONS[resource_type]
     if has_permission(conn, actor_id, permission):
         return True
-    return has_grant(
+    if has_grant(
         conn,
         org_id=org_id,
         resource_type=resource_type,
         resource_id=resource_id,
         user_id=actor_id,
         level="manage",
+    ):
+        return True
+    return is_owner(
+        conn, org_id=org_id, resource_type=resource_type, resource_id=resource_id, user_id=actor_id
     )
 
 
@@ -214,8 +284,12 @@ def restricted_resource_ids(
     """Resource ids that have at least one grant row (whitelist-mode resources)."""
 
     rows = conn.execute(
-        "SELECT DISTINCT resource_id FROM resource_grants WHERE org_id = ? AND resource_type = ?",
-        (org_id, resource_type),
+        """
+        SELECT DISTINCT resource_id FROM resource_grants
+        WHERE org_id = ? AND resource_type = ?
+          AND (expires_at IS NULL OR expires_at > ?)
+        """,
+        (org_id, resource_type, now_utc()),
     ).fetchall()
     return {row[0] for row in rows}
 
@@ -273,7 +347,7 @@ def list_grants(
     rows = conn.execute(
         """
         SELECT g.id, g.resource_type, g.resource_id, g.principal_type, g.principal_id,
-               g.level, g.granted_by, g.created_at,
+               g.level, g.granted_by, g.created_at, g.expires_at,
                CASE WHEN g.principal_type = 'user'
                     THEN (SELECT username FROM users WHERE id = g.principal_id)
                     ELSE (SELECT name FROM teams WHERE id = g.principal_id) END
@@ -283,6 +357,7 @@ def list_grants(
         """,
         (org_id, resource_type, resource_id),
     ).fetchall()
+    now = now_utc()
     return [
         ResourceGrant(
             id=row[0],
@@ -293,7 +368,9 @@ def list_grants(
             level=row[5],
             granted_by=row[6],
             created_at=row[7],
-            principal_label=row[8] or row[4],
+            expires_at=row[8],
+            expired=_is_expired(row[8], now),
+            principal_label=row[9] or row[4],
         )
         for row in rows
     ]
@@ -309,8 +386,14 @@ def grant_resource(
     principal_id: str,
     level: str = "access",
     granted_by: str | None = None,
+    expires_at: str | None = None,
 ) -> str:
-    """Create or update (level) one grant; returns the grant id."""
+    """Create or update (level, expiry) one grant; returns the grant id.
+
+    ``expires_at`` (ISO-8601 with offset, strictly in the future) is left
+    untouched when omitted; pass ``""`` to clear an existing expiry. Validation
+    failures raise :class:`ValueError`.
+    """
 
     _validate_request(
         conn,
@@ -321,16 +404,22 @@ def grant_resource(
         principal_id=principal_id,
         level=level,
     )
+    clean_expiry = normalize_expiry(expires_at) if expires_at is not None else None
     grant_id = f"rg_{uuid.uuid4().hex}"
     conn.execute(
         """
         INSERT INTO resource_grants
-            (id, org_id, resource_type, resource_id, principal_type, principal_id, level, granted_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (id, org_id, resource_type, resource_id, principal_type, principal_id, level,
+             granted_by, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (resource_type, resource_id, principal_type, principal_id)
-        DO UPDATE SET level = excluded.level, granted_by = excluded.granted_by
+        DO UPDATE SET level = excluded.level, granted_by = excluded.granted_by,
+                      expires_at = excluded.expires_at
         """,
-        (grant_id, org_id, resource_type, resource_id, principal_type, principal_id, level, granted_by),
+        (
+            grant_id, org_id, resource_type, resource_id, principal_type, principal_id, level,
+            granted_by, clean_expiry,
+        ),
     )
     row = conn.execute(
         """
@@ -371,6 +460,8 @@ def serialize_grant(grant: ResourceGrant) -> dict:
         "level": grant.level,
         "granted_by": grant.granted_by,
         "created_at": grant.created_at,
+        "expires_at": grant.expires_at,
+        "expired": grant.expired,
     }
 
 
@@ -385,7 +476,10 @@ __all__ = [
     "grant_resource",
     "granted_resource_ids",
     "has_grant",
+    "is_owner",
     "list_grants",
+    "normalize_expiry",
+    "now_utc",
     "principal_refs",
     "restricted_resource_ids",
     "revoke_grant",

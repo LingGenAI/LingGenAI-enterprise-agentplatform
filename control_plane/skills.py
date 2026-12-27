@@ -309,6 +309,7 @@ def upload_skill(
     name_override: str | None = None,
     version_override: str | None = None,
     description_override: str | None = None,
+    created_by: str | None = None,
 ) -> tuple[SkillPackage, SkillVersion, bool]:
     """Store a validated archive as a new package or a new version of one.
 
@@ -331,10 +332,10 @@ def upload_skill(
         package_id = _new_id("skill")
         conn.execute(
             """
-            INSERT INTO skill_packages (id, org_id, name, description, status)
-            VALUES (?, ?, ?, ?, 'active')
+            INSERT INTO skill_packages (id, org_id, name, description, status, created_by)
+            VALUES (?, ?, ?, ?, 'active', ?)
             """,
-            (package_id, org_id, validated.name, validated.description),
+            (package_id, org_id, validated.name, validated.description, created_by),
         )
     else:
         package_id = existing[0]

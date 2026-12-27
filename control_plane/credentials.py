@@ -67,14 +67,15 @@ def add_credential(
     provider: str,
     label: str,
     secret: str,
+    created_by: str | None = None,
 ) -> str:
     if not secret:
         raise ValueError("secret must not be empty")
     credential_id = f"cred_{uuid.uuid4().hex}"
     conn.execute(
         """
-        INSERT INTO credentials (id, org_id, provider, label, secret_ciphertext, key_hint)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO credentials (id, org_id, provider, label, secret_ciphertext, key_hint, created_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
         (
             credential_id,
@@ -83,6 +84,7 @@ def add_credential(
             label,
             cipher.encrypt(secret),
             secret[-4:],
+            created_by,
         ),
     )
     return credential_id

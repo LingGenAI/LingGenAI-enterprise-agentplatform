@@ -370,6 +370,13 @@ curl -sS -X POST https://<主机名>/api/presets/preset_… -H "Authorization: B
   -H "Content-Type: application/json" -d '{"mcp_servers":["mcp_…"]}'
 ```
 
+## 资源级授权增强：到期时间、资源归属与内嵌授权入口（V1.2 增量）
+
+- 授权到期：`POST /api/resource-grants` 新增可选 `expires_at`（ISO-8601，须带时区偏移且晚于当前时间，否则 400；服务端归一化为 UTC `YYYY-MM-DDTHH:MM:SSZ`）。`GET /api/resource-grants` 每条授权返回 `expires_at` 与 `expired`。到期授权保留在列表中（`expired:true`）但不再参与任何判定（访问、管理、网关模型可见性、凭证白名单）；组织凭证全部授权过期后自动回到组织共享池。重新授权不传 `expires_at` 即清除到期时间。
+- 资源归属：六类资源（模型、知识源、MCP 服务器、预设模板、技能包、组织凭证）新增 `created_by` 记录创建者；创建者无需 `manage` 授权即可管理并看到自己创建的资源（模块权限仍有效）。存量资源无归属，行为不变。
+- 控制台：模型目录、预设模板、上下文服务（知识源/MCP 服务器）每行新增「授权」按钮，内嵌面板可查看/授予/撤销该资源的资源级授权并设置到期时间；资源授权页新增到期时间输入与「到期」列（过期项标「已过期」）。
+- 升级：migration v27 自动追加 `resource_grants.expires_at` 与六张资源表的 `created_by` 列，无新权限。
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

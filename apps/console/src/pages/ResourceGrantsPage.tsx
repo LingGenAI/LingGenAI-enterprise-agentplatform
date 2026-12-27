@@ -6,6 +6,7 @@ import {
   type ResourceGrantItem,
 } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader } from "@/components/common";
+import { formatGrantExpiry } from "@/components/GrantPanel";
 import { useAuthError } from "./use-auth-error";
 
 const RESOURCE_TYPES: { value: string; label: string }[] = [
@@ -34,6 +35,7 @@ export default function ResourceGrantsPage() {
   const [principalType, setPrincipalType] = useState("user");
   const [principalId, setPrincipalId] = useState("");
   const [level, setLevel] = useState("access");
+  const [expiresAt, setExpiresAt] = useState("");
   const [notice, setNotice] = useState("");
   const { error, run, loading } = useAuthError();
 
@@ -116,11 +118,13 @@ export default function ResourceGrantsPage() {
                   principal_type: principalType,
                   principal_id: principalId.trim(),
                   level: effectiveLevel,
+                  ...(expiresAt.trim() ? { expires_at: expiresAt.trim() } : {}),
                 });
                 setNotice(
                   `已授权 ${principalType === "team" ? "团队" : "用户"} ${principalId.trim()} 对 ${queried.type}:${queried.id} 的${levelLabel(effectiveLevel)}`,
                 );
                 setPrincipalId("");
+                setExpiresAt("");
                 await load(queried.type, queried.id);
               });
             }}
@@ -155,6 +159,14 @@ export default function ResourceGrantsPage() {
                 <option value="manage">管理（manage）</option>
               </select>
             </Field>
+            <Field label="到期时间（ISO-8601，可空）">
+              <input
+                className="input"
+                value={expiresAt}
+                onChange={(e) => setExpiresAt(e.target.value)}
+                placeholder="如 2027-06-30T18:00:00+08:00"
+              />
+            </Field>
             <button className="btn small" type="submit" style={{ alignSelf: "end" }}>
               授权
             </button>
@@ -163,13 +175,14 @@ export default function ResourceGrantsPage() {
           <DataTable
             loading={loading}
             empty="该资源暂无资源级授权（按角色可见性生效）"
-            headers={["主体", "主体类型", "级别", "授权人", "授权时间", "操作"]}
+            headers={["主体", "主体类型", "级别", "到期", "授权人", "授权时间", "操作"]}
           >
             {grants.map((grant) => (
               <tr key={grant.id}>
                 <td>{grant.principal_label}</td>
                 <td className="muted">{grant.principal_type === "team" ? "团队" : "用户"}</td>
                 <td>{levelLabel(grant.level)}</td>
+                <td className="muted">{formatGrantExpiry(grant)}</td>
                 <td className="muted">{grant.granted_by || "—"}</td>
                 <td className="muted">{grant.created_at.slice(0, 10)}</td>
                 <td>

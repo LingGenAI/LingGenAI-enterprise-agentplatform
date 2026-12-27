@@ -23,12 +23,12 @@ V1.1 补齐了平台级运营物件（模型目录/网关、预设模板、技�
 |---|---|---|
 | C1 | **知识库语义检索** | **已交付（control_plane 0.16.0）**：模型目录 `kind=embedding`（migration v25 `models.kind` + `kb_chunks.semantic_embedding/semantic_dim/semantic_model`）；`embeddings.py`（OpenAI 兼容 `/embeddings`、组织凭证池、批 16、输入截断 8000 字、L2 归一化，固定取按名排序首个启用的 embedding 模型）；入库写语义向量（失败不阻断，`semantic_chunks`/`semantic_dim`/`semantic_model`/`semantic_error`）；检索按 `0.65×语义 + 0.35×词汇` 融合，`hits[]` 附 `lexical_score`/`semantic_score`，`raw.engine=hybrid-hashing+embedding`；`POST /context-sources/{id}/reindex`（先算后写，失败 502 不改旧向量，无模型 400）；embedding 条目不进 `/v1/models`、`/v1/chat/completions`（含降级目标）与平台 MCP `list_models`。控制台：模型目录类型选择/列，上下文服务文档面板「语义」列与「重建语义索引」。测试：`tests/control_plane/test_kb_semantic_search.py`（3 项：kind 与对话网关隔离；语义入库 + 混合检索 + MCP + 查询嵌入失败退化；存量文档 reindex + 入库时上游失败 + pool 空 + 权限/审计）；全量 171 项。**未含**：多向量/维度切换自动重建、rerank 模型、按文档选择是否语义化、混合权重按源可配 |
 | C2 | 多格式文档导入 + 预设挂载 MCP 工具 | **已交付（control_plane 0.17.0）**：`POST /context-sources/{id}/documents/import`（base64 JSON，≤5 MB；`.docx` 纯标准库解析段落/表格、`.md`/`.markdown` 纯文本 CRLF 归一、`.txt` UTF-8/GB18030；title 缺省取主文件名，同标题覆盖；`extract_text` 在 `knowledge_base.py`；响应 + `filename`/`format`/`char_count`；审计 `context_source.document.import`）；预设挂载 MCP 服务（migration v26 `agent_presets.mcp_servers`，`mcp_servers` 去重/≤20/本组织校验；`/me/preset` 与平台 MCP `get_my_preset` 返回 `resolved_mcp_servers: [{id,name,transport,endpoint,proxy_mode}]`，按启用 + 可见性/B8 `can_access` 过滤）；控制台：文档面板「导入 DOCX / MD / TXT」、预设页 MCP 输入与列。测试：`tests/control_plane/test_doc_import_and_preset_mcp.py`（3 项：DOCX/MD/TXT 导入 + 表格/编码/覆盖/data-URL/审计；导入校验与权限；预设挂载 MCP 校验/解析/B8/停用/MCP 端点/更新）；全量 174 项。**未含**：PDF/PPTX/XLSX 解析、DOCX 图片/批注/页眉页脚、导入大小可配、批量导入；MCP 服务删除接口、预设侧预校验工具可用性 |
-| C3 | 资源级授权增强 | `resource_grants.expires_at` 到期自动失效（判定与列表标注）；资源 owner（创建者默认可管理）；控制台资源页面内嵌授权入口 |
+| C3 | 资源级授权增强 | 已交付（control_plane 0.18.0）：`resource_grants.expires_at` 到期自动失效（判定与列表 `expired` 标注）；资源 owner（六类资源 `created_by`，创建者默认可管理/可见）；控制台模型目录/预设模板/上下文服务内嵌「授权」面板并支持到期时间 |
 | C4 | 客户端同步包 | `GET /api/me/bootstrap`（会话/PAT/服务令牌）：生效预设 + `resolved_context_sources` + `resolved_mcp_servers` + 技能包 + 模型目录 + 客户端版本策略，供桌面端/TUI/CLI 单次拉齐 |
 | C5 | 服务账号管理面令牌 + 审计导出 | 服务令牌作用域细分（网关只读 / 管理面）；`GET /api/audit/export`（NDJSON，含哈希链字段） |
 | C6 | 文档管理增强 | 文档预览/分页、批量导入、按文档重建语义向量 |
 
 ## 进展备注
 
-- **C1 已交付（control_plane 0.16.0）、C2 已交付（control_plane 0.17.0）**：见上表；当前 0.17.0、控制面 174 项测试 + console vitest 28 项。
+- **C1 已交付（control_plane 0.16.0）、C2 已交付（control_plane 0.17.0）、C3 已交付（control_plane 0.18.0）**：见上表；当前 0.18.0、控制面 177 项测试 + console vitest 29 项。
 - C3–C6 待开始。

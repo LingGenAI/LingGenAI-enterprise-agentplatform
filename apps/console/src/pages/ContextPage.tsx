@@ -16,6 +16,7 @@ import {
   type McpServerItem,
 } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
+import GrantPanel from "@/components/GrantPanel";
 import { useAuthError } from "./use-auth-error";
 
 const EMPTY_SOURCE = {
@@ -76,6 +77,7 @@ export default function ContextPage() {
   const [docSource, setDocSource] = useState<ContextSourceItem | null>(null);
   const [documents, setDocuments] = useState<KbDocumentItem[]>([]);
   const [docForm, setDocForm] = useState({ title: "", text: "" });
+  const [grantTarget, setGrantTarget] = useState<{ type: string; id: string } | null>(null);
   const [notice, setNotice] = useState("");
   const { error, run, loading } = useAuthError();
 
@@ -259,6 +261,12 @@ export default function ContextPage() {
                 }
               >
                 {source.status === "active" ? "停用" : "启用"}
+              </button>{" "}
+              <button
+                className="btn secondary small"
+                onClick={() => setGrantTarget({ type: "context_source", id: source.id })}
+              >
+                授权
               </button>
             </td>
           </tr>
@@ -556,11 +564,25 @@ export default function ContextPage() {
                 }
               >
                 {server.status === "active" ? "停用" : "启用"}
+              </button>{" "}
+              <button
+                className="btn secondary small"
+                onClick={() => setGrantTarget({ type: "mcp_server", id: server.id })}
+              >
+                授权
               </button>
             </td>
           </tr>
         ))}
       </DataTable>
+
+      {grantTarget && (
+        <GrantPanel
+          resourceType={grantTarget.type}
+          resourceId={grantTarget.id}
+          onClose={() => setGrantTarget(null)}
+        />
+      )}
     </div>
   );
 }

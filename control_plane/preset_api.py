@@ -163,6 +163,7 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
                     context_sources=body.context_sources,
                     mcp_servers=body.mcp_servers,
                     quota_policy_id=body.quota_policy_id,
+                    created_by=actor[1],
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc

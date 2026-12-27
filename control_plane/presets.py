@@ -243,6 +243,7 @@ def create_preset(
     context_sources: Sequence[str] = (),
     mcp_servers: Sequence[str] = (),
     quota_policy_id: str = "",
+    created_by: str | None = None,
 ) -> str:
     clean_name = _validate_name(name)
     preset_id = f"preset_{uuid.uuid4().hex}"
@@ -251,8 +252,8 @@ def create_preset(
             """
             INSERT INTO agent_presets (
                 id, org_id, name, description, system_prompt, model,
-                skills, tools, quota_policy_id, context_sources, mcp_servers
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                skills, tools, quota_policy_id, context_sources, mcp_servers, created_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 preset_id,
@@ -266,6 +267,7 @@ def create_preset(
                 _validate_quota_policy(conn, org_id, quota_policy_id),
                 _validate_context_sources(conn, org_id, context_sources),
                 _validate_mcp_servers(conn, org_id, mcp_servers),
+                created_by,
             ),
         )
     except sqlite3.IntegrityError as exc:

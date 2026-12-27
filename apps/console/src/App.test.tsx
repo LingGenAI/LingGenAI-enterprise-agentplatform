@@ -857,6 +857,8 @@ describe("console App authorization", () => {
       level: "access",
       granted_by: "u1",
       created_at: "2026-12-20T00:00:00+00:00",
+      expires_at: null,
+      expired: false,
     };
     vi.mocked(api.listResourceGrants).mockResolvedValueOnce({
       resource_type: "context_source",
@@ -934,6 +936,112 @@ describe("console App authorization", () => {
       resource_id: "src_1",
       principal_type: "user",
       principal_id: "u_2",
+    });
+  });
+
+  it("grants a model inline with an expiry window from the 模型目录 page", async () => {
+    const api = await import("@/lib/api");
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u12",
+      username: "admin",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["org_admin"],
+      must_change_password: false,
+    });
+    vi.mocked(listModels).mockResolvedValueOnce({
+      models: [
+        {
+          id: "model_1",
+          name: "deepseek-chat",
+          display_name: "DeepSeek Chat",
+          provider: "deepseek",
+          upstream_url: "https://llm.example.com/v1/chat/completions",
+          upstream_model: "deepseek-upstream",
+          status: "active",
+          kind: "chat",
+          visible_roles: ["builtin:user"],
+          input_price_per_1k: null,
+          output_price_per_1k: null,
+        },
+      ],
+    });
+    vi.mocked(api.listResourceGrants).mockResolvedValue({
+      resource_type: "model",
+      resource_id: "model_1",
+      grants: [
+        {
+          id: "rg_a",
+          principal_type: "user",
+          principal_id: "u_2",
+          principal_label: "alice",
+          level: "access",
+          granted_by: "u12",
+          created_at: "2026-12-20T00:00:00+00:00",
+          expires_at: "2027-01-31T10:00:00Z",
+          expired: false,
+        },
+        {
+          id: "rg_b",
+          principal_type: "team",
+          principal_id: "team_1",
+          principal_label: "plant",
+          level: "manage",
+          granted_by: "u12",
+          created_at: "2026-12-20T00:00:00+00:00",
+          expires_at: "2000-01-01T00:00:00Z",
+          expired: true,
+        },
+      ],
+    });
+    vi.mocked(api.createResourceGrant).mockResolvedValueOnce({ grant_id: "rg_c", grant: null });
+    await renderAt("/models");
+
+    const grantButton = Array.from(container.querySelectorAll("button")).find(
+      (b) => (b.textContent ?? "").trim() === "授权",
+    );
+    expect(grantButton).toBeTruthy();
+    await act(async () => {
+      grantButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(api.listResourceGrants).toHaveBeenCalledWith("model", "model_1");
+    expect(container.textContent).toContain("alice");
+    expect(container.textContent).toContain("2027-01-31 10:00:00 UTC");
+    expect(container.textContent).toContain("2000-01-01 00:00:00 UTC（已过期）");
+    expect(container.textContent).toContain("管理（manage）");
+
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+    const principalInput = container.querySelector<HTMLInputElement>(
+      'input[placeholder="用户 id 或团队 id"]',
+    );
+    const expiryInput = container.querySelector<HTMLInputElement>(
+      'input[placeholder="如 2027-06-30T18:00:00+08:00"]',
+    );
+    expect(principalInput).toBeTruthy();
+    expect(expiryInput).toBeTruthy();
+    await act(async () => {
+      setter?.call(principalInput, "u_3");
+      principalInput?.dispatchEvent(new Event("input", { bubbles: true }));
+      setter?.call(expiryInput, "2027-06-30T18:00:00+08:00");
+      expiryInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      expiryInput?.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.createResourceGrant).toHaveBeenCalledWith({
+      resource_type: "model",
+      resource_id: "model_1",
+      principal_type: "user",
+      principal_id: "u_3",
+      level: "access",
+      expires_at: "2027-06-30T18:00:00+08:00",
     });
   });
 

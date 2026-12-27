@@ -173,6 +173,7 @@ def create_model(
     output_price_per_1k: float | None = None,
     visible_roles: Sequence[str] = (),
     kind: str = "chat",
+    created_by: str | None = None,
 ) -> str:
     """Register one model entry (chat or embedding); returns the new id. Caller commits."""
 
@@ -190,13 +191,13 @@ def create_model(
             """
             INSERT INTO models (
                 id, org_id, name, display_name, provider, upstream_url, upstream_model,
-                input_price_per_1k, output_price_per_1k, kind
+                input_price_per_1k, output_price_per_1k, kind, created_by
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 model_id, org_id, name, display_name, provider, upstream_url, upstream_model,
-                price_in, price_out, kind,
+                price_in, price_out, kind, created_by,
             ),
         )
     except sqlite3.IntegrityError as exc:

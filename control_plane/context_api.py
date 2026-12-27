@@ -260,6 +260,7 @@ def register_context_routes(
                     endpoint_url=body.endpoint_url,
                     options=body.options,
                     visible_roles=body.visible_roles,
+                    created_by=actor[1],
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -629,6 +630,7 @@ def register_context_routes(
                     visible_roles=body.visible_roles,
                     proxy_mode=body.proxy_mode,
                     read_only_tools=body.read_only_tools,
+                    created_by=actor[1],
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc

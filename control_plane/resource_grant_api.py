@@ -7,8 +7,11 @@ Grant administration requires the module permission of the resource type
 * ``GET /resource-grants?resource_type=&resource_id=`` — grants of one resource
   with principal labels.
 * ``POST /resource-grants`` — ``{"resource_type","resource_id","principal_type",
-  "principal_id","level":"access"|"manage"}``; upserts the grant level.
-  ``preset``/``skill`` only accept ``level=manage``. Audit ``resource_grant.create``.
+  "principal_id","level":"access"|"manage","expires_at":ISO-8601 optional}``; upserts
+  the grant level and expiry (an omitted ``expires_at`` clears an existing expiry;
+  invalid/past timestamps answer 400). ``preset``/``skill`` only accept
+  ``level=manage``. Audit ``resource_grant.create`` (includes ``expires_at``).
+  Expired grants stay listed with ``"expired": true`` and match nothing.
 * ``POST /resource-grants/revoke`` — same keys without ``level``; 404 when absent.
   Audit ``resource_grant.revoke``.
 """
@@ -31,6 +34,7 @@ class GrantInput(BaseModel):
     principal_type: str
     principal_id: str
     level: str = "access"
+    expires_at: str | None = None
 
 
 class GrantRevoke(BaseModel):
@@ -84,11 +88,20 @@ def register_resource_grant_routes(application: FastAPI, database: Database) -> 
                     principal_id=body.principal_id,
                     level=body.level,
                     granted_by=actor[1],
+                    expires_at=body.expires_at,
                 )
             except LookupError as exc:
                 raise HTTPException(status_code=404, detail=str(exc)) from exc
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
+            grant = next(
+                (
+                    item
+                    for item in store.list_grants(conn, actor[5], body.resource_type, body.resource_id)
+                    if item.id == grant_id
+                ),
+                None,
+            )
             record_event(
                 conn,
                 action="resource_grant.create",
@@ -100,15 +113,8 @@ def register_resource_grant_routes(application: FastAPI, database: Database) -> 
                     "principal_type": body.principal_type,
                     "principal_id": body.principal_id,
                     "level": body.level,
+                    "expires_at": grant.expires_at if grant is not None else body.expires_at,
                 },
-            )
-            grant = next(
-                (
-                    item
-                    for item in store.list_grants(conn, actor[5], body.resource_type, body.resource_id)
-                    if item.id == grant_id
-                ),
-                None,
             )
             return {
                 "grant_id": grant_id,

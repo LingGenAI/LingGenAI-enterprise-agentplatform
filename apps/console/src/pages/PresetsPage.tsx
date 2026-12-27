@@ -8,6 +8,7 @@ import {
   type AgentPresetItem,
 } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
+import GrantPanel from "@/components/GrantPanel";
 import { useAuthError } from "./use-auth-error";
 
 const EMPTY_PRESET = {
@@ -41,6 +42,7 @@ export default function PresetsPage() {
   const [form, setForm] = useState(EMPTY_PRESET);
   const [assignForm, setAssignForm] = useState(EMPTY_ASSIGN);
   const [notice, setNotice] = useState("");
+  const [grantTarget, setGrantTarget] = useState<string | null>(null);
   const { error, run, loading } = useAuthError();
 
   const reload = useCallback(
@@ -298,11 +300,21 @@ export default function PresetsPage() {
                 }
               >
                 {preset.status === "active" ? "停用" : "启用"}
+              </button>{" "}
+              <button
+                className="btn secondary small"
+                onClick={() => setGrantTarget(preset.id)}
+              >
+                授权
               </button>
             </td>
           </tr>
         ))}
       </DataTable>
+
+      {grantTarget && (
+        <GrantPanel resourceType="preset" resourceId={grantTarget} onClose={() => setGrantTarget(null)} />
+      )}
     </div>
   );
 }

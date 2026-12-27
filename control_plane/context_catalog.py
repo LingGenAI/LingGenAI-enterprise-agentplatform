@@ -258,6 +258,7 @@ def create_source(
     endpoint_url: str,
     options: dict | None = None,
     visible_roles: Sequence[str] = (),
+    created_by: str | None = None,
 ) -> str:
     """Register one context source; returns its id. Secrets are set separately."""
 
@@ -270,10 +271,11 @@ def create_source(
     try:
         conn.execute(
             """
-            INSERT INTO context_sources (id, org_id, name, kind, endpoint_url, options, visible_roles)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO context_sources
+                (id, org_id, name, kind, endpoint_url, options, visible_roles, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (source_id, org_id, clean_name, clean_kind, clean_url, options_text, roles_text),
+            (source_id, org_id, clean_name, clean_kind, clean_url, options_text, roles_text, created_by),
         )
     except sqlite3.IntegrityError as exc:
         raise ValueError(f"context source name already exists in this organization: {clean_name}") from exc
@@ -446,6 +448,7 @@ def create_mcp_server(
     visible_roles: Sequence[str] = (),
     proxy_mode: str = "off",
     read_only_tools: Sequence[str] = (),
+    created_by: str | None = None,
 ) -> str:
     clean_name = _validate_name(name)
     clean_transport = _validate_transport(transport)
@@ -461,9 +464,9 @@ def create_mcp_server(
             """
             INSERT INTO mcp_servers (
                 id, org_id, name, transport, endpoint, description, visible_roles,
-                proxy_mode, read_only_tools
+                proxy_mode, read_only_tools, created_by
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 server_id,
@@ -475,6 +478,7 @@ def create_mcp_server(
                 roles_text,
                 clean_proxy_mode,
                 tools_text,
+                created_by,
             ),
         )
     except sqlite3.IntegrityError as exc:

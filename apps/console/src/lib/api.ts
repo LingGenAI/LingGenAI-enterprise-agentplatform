@@ -928,6 +928,8 @@ export interface ResourceGrantItem {
   level: string;
   granted_by: string | null;
   created_at: string;
+  expires_at: string | null;
+  expired: boolean;
 }
 
 export interface ResourceGrantList {
@@ -949,8 +951,9 @@ export const listResourceGrants = (resourceType: string, resourceId: string) =>
     `/resource-grants?resource_type=${encodeURIComponent(resourceType)}&resource_id=${encodeURIComponent(resourceId)}`,
   );
 
-export const createResourceGrant = (input: ResourceGrantInput & { level: string }) =>
-  api<{ grant_id: string; grant: ResourceGrantItem | null }>("POST", "/resource-grants", input);
+export const createResourceGrant = (
+  input: ResourceGrantInput & { level: string; expires_at?: string | null },
+) => api<{ grant_id: string; grant: ResourceGrantItem | null }>("POST", "/resource-grants", input);
 
 export const revokeResourceGrant = (input: ResourceGrantInput) =>
   api<{ resource_type: string; resource_id: string; revoked: boolean }>(

@@ -6,6 +6,7 @@ import {
   type ModelItem,
 } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
+import GrantPanel from "@/components/GrantPanel";
 import { useAuthError } from "./use-auth-error";
 
 const EMPTY_FORM = {
@@ -25,6 +26,7 @@ export default function ModelsPage() {
   const [models, setModels] = useState<ModelItem[]>([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [notice, setNotice] = useState("");
+  const [grantTarget, setGrantTarget] = useState<string | null>(null);
   const { error, run, loading } = useAuthError();
 
   const reload = useCallback(
@@ -212,11 +214,21 @@ export default function ModelsPage() {
                 }
               >
                 {model.status === "active" ? "停用" : "启用"}
+              </button>{" "}
+              <button
+                className="btn secondary small"
+                onClick={() => setGrantTarget(model.id)}
+              >
+                授权
               </button>
             </td>
           </tr>
         ))}
       </DataTable>
+
+      {grantTarget && (
+        <GrantPanel resourceType="model" resourceId={grantTarget} onClose={() => setGrantTarget(null)} />
+      )}
     </div>
   );
 }

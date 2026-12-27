@@ -812,6 +812,20 @@ MIGRATIONS = (
             "ALTER TABLE agent_presets ADD COLUMN mcp_servers TEXT NOT NULL DEFAULT '[]'",
         ),
     ),
+    Migration(
+        version=27,
+        name="resource_grants_expiry_and_resource_owner",
+        statements=(
+            "ALTER TABLE resource_grants ADD COLUMN expires_at TEXT",
+            "CREATE INDEX idx_resource_grants_expires ON resource_grants (org_id, expires_at)",
+            "ALTER TABLE agent_presets ADD COLUMN created_by TEXT",
+            "ALTER TABLE skill_packages ADD COLUMN created_by TEXT",
+            "ALTER TABLE context_sources ADD COLUMN created_by TEXT",
+            "ALTER TABLE mcp_servers ADD COLUMN created_by TEXT",
+            "ALTER TABLE models ADD COLUMN created_by TEXT",
+            "ALTER TABLE credentials ADD COLUMN created_by TEXT",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

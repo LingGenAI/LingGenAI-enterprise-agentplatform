@@ -99,6 +99,7 @@ def _execute_credential_issue(settings: ControlPlaneConfig, conn, org_id: str, p
         provider=payload["provider"],
         label=payload["label"],
         secret=cipher.decrypt(payload["secret_ciphertext"]),
+        created_by=payload.get("created_by"),
     )
     record_event(conn, action="credential.issue", org_id=org_id, target=credential_id)
     return {"credential_id": credential_id}
@@ -288,6 +289,7 @@ def register_admin_routes(
                         "provider": body.provider,
                         "label": body.label,
                         "secret_ciphertext": cipher.encrypt(body.secret),
+                        "created_by": actor[1],
                     },
                 )
                 return JSONResponse(status_code=202, content=asdict(request))
@@ -298,6 +300,7 @@ def register_admin_routes(
                 provider=body.provider,
                 label=body.label,
                 secret=body.secret,
+                created_by=actor[1],
             )
             record_event(
                 conn, action="credential.issue", actor_id=actor[1],

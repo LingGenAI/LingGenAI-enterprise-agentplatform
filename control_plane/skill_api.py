@@ -145,6 +145,7 @@ def register_skill_routes(application: FastAPI, database: Database) -> None:
                     name_override=name,
                     version_override=version,
                     description_override=description,
+                    created_by=actor[1],
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.17.0（控制面 `control_plane` 0.17.0，含 V1.1 企业模型网关、模型目录（chat / embedding 两类）、个人接入（访问令牌 PAT + 个人模型账号 + 服务账号/服务令牌）、上下文服务（知识源目录 + 检索代理、内置向量知识库 + 语义 embedding 混合检索 + **DOCX/Markdown/TXT 文件导入**、MCP 工具目录与只读 MCP 传输代理）、Agent 预设模板（可挂载知识源与 **MCP 服务**）、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理、对外 OpenAPI 文档与平台 MCP 端点，以及资源级授权（resource_grants）；0.16.0（V1.2 C1）新增模型目录 `kind=embedding`（migration v25）与内置知识库语义混合检索；0.17.0（V1.2 C2）新增 `POST /api/context-sources/{id}/documents/import` 文件导入（DOCX 用纯标准库解析段落/表格、Markdown、TXT UTF-8/GB18030，≤5 MB，base64 JSON）与预设挂载 MCP 服务 `mcp_servers`（migration v26，`/api/me/preset` 与平台 MCP `get_my_preset` 返回按启用/可见性/B8 授权过滤的 `resolved_mcp_servers`））。
+> 适用版本：server v0.18.0（控制面 `control_plane` 0.18.0，含 V1.1 企业模型网关、模型目录（chat / embedding 两类）、个人接入（访问令牌 PAT + 个人模型账号 + 服务账号/服务令牌）、上下文服务（知识源目录 + 检索代理、内置向量知识库 + 语义 embedding 混合检索 + **DOCX/Markdown/TXT 文件导入**、MCP 工具目录与只读 MCP 传输代理）、Agent 预设模板（可挂载知识源与 **MCP 服务**）、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理、对外 OpenAPI 文档与平台 MCP 端点，以及资源级授权（resource_grants）；0.16.0（V1.2 C1）新增模型目录 `kind=embedding`（migration v25）与内置知识库语义混合检索；0.17.0（V1.2 C2）新增 `POST /api/context-sources/{id}/documents/import` 文件导入（DOCX 用纯标准库解析段落/表格、Markdown、TXT UTF-8/GB18030，≤5 MB，base64 JSON）与预设挂载 MCP 服务 `mcp_servers`（migration v26，`/api/me/preset` 与平台 MCP `get_my_preset` 返回按启用/可见性/B8 授权过滤的 `resolved_mcp_servers`）；0.18.0（V1.2 C3）新增资源级授权**到期时间** `expires_at`（migration v27；到期自动失效、列表标注 `expired`，可用 `POST /api/resource-grants` 的 `expires_at` 设置/清除）与**资源归属** `created_by`（六类资源记录创建者，创建者默认可管理其创建的资源），控制台资源页内嵌「授权」面板并支持到期时间）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.17.0.tar.gz
-cd LingGenAI-Enterprise-Server-0.17.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.17.0.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.18.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.18.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.18.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -535,6 +535,23 @@ curl -sS -X POST https://<地址>/api/presets/preset_… -H "Authorization: Bear
 curl -sS https://<地址>/api/me/preset -H "Authorization: Bearer <PAT>"
 ```
 
+### 7.16 资源级授权增强：到期时间、资源归属与内嵌授权入口（V1.2 C3）
+
+- **授权到期 `expires_at`（migration v27 给 `resource_grants` 加 `expires_at` 列）**：`POST /api/resource-grants` 新增可选 `expires_at`（ISO-8601 **必须带时区偏移**且晚于当前时间，否则 400），服务端统一归一化为 UTC `YYYY-MM-DDTHH:MM:SSZ` 存储；重新授权（upsert）时 `expires_at` 原样覆盖，不传即清除到期时间（永久有效）。`GET /api/resource-grants` 每条授权返回 `expires_at` 与 `expired`；审计 `resource_grant.create` 的 `detail` 含归一化后的 `expires_at`。
+- **到期自动失效**：已过期授权保留在列表中（`expired: true`）供审计，但不再参与任何判定——`access`/`manage` 在 `has_grant`/`can_access`/`can_manage`、网关模型列表、资源检索与 MCP 工具列表上全部失效；组织凭证若其全部授权均已过期，自动退出白名单模式回到组织共享池。无后台清理任务，到期判定每次查询按当前 UTC 时间即时计算。
+- **资源归属（migration v27 给 `agent_presets`/`skill_packages`/`context_sources`/`mcp_servers`/`models`/`credentials` 加 `created_by` 列）**：新建资源时记录创建者（经审批流签发的凭证记录申请人）；`can_manage` = 模块权限 OR `manage` 授权 OR 创建者本人，`can_access` = 角色可见性 OR 任意授权 OR 创建者本人——持有模块权限的成员创建的资源，即使之后失去模块权限仍可管理自己的资源；其他成员不受影响。存量资源 `created_by` 为 NULL（无归属），行为不变。
+- **控制台内嵌授权入口**：模型目录、预设模板、上下文服务（知识源与 MCP 服务器）每行新增「授权」按钮，展开内嵌授权面板（授权列表 / 授予 / 撤销，可填到期时间，显示「到期」列与「已过期」标记）；资源授权页同样新增到期时间输入与「到期」列。
+- 新增模块：无（沿用 `resource_grants.py`、`resource_grant_api.py`，控制面仍 56 个模块）；控制台新增共享组件 `components/GrantPanel.tsx`。
+
+```bash
+# 授权并设置到期时间（带时区偏移）；不传 expires_at 再授权即清除到期时间
+curl -sS -X POST https://<地址>/api/resource-grants -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" -d '{"resource_type":"model","resource_id":"model_…","principal_type":"user",
+  "principal_id":"user_…","level":"access","expires_at":"2027-06-30T18:00:00+08:00"}'
+# 列表：每条含 expires_at 与 expired
+curl -sS "https://<地址>/api/resource-grants?resource_type=model&resource_id=model_…" -H "Authorization: Bearer <会话令牌>"
+```
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -543,7 +560,7 @@ curl -sS https://<地址>/api/me/preset -H "Authorization: Bearer <PAT>"
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.17.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.18.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -566,6 +583,7 @@ curl -sS https://<地址>/api/me/preset -H "Authorization: Bearer <PAT>"
 | 23 | 内置向量知识库与预设挂载知识源（V1.1 增量） | 管理员登记 `kind=builtin` 知识源（无需地址）→ 在「上下文服务」页「文档」面板（或 `POST /api/context-sources/{id}/documents`）入库两篇文档（同标题重传为覆盖）→ 普通用户用 PAT 调 `POST /api/context/sources/{id}/retrieve` 按关键词命中对应文档片段（`hits[].source` 为文档标题、`kind=builtin`、`raw.engine=builtin-hashing-vector`），平台 MCP `retrieve_context` 同样可用；删除文档后不再命中；停用或 `visible_roles` 不匹配（且无 B8 授权）一律 404；把 `builtin` 源挂到预设 `context_sources` 并指派团队 → 成员 `GET /api/me/preset` 返回 `preset.context_sources` 与按可见性过滤的 `resolved_context_sources`；引用不存在/跨组织知识源返回 400；审计 `context_source.document.create/delete` 与 `context.retrieve` 不含正文或查询原文 | ☐ |
 | 24 | 知识库语义检索（V1.2 C1） | 管理员在「模型目录」登记 `kind=embedding` 模型（上游填 `/embeddings` 地址）并确保该 provider 在凭证池有可用密钥 → 向 builtin 知识源入库文档的响应 `semantic_chunks > 0`（未配置时 `0` 且 `semantic_model=null`，上游失败时文档仍入库并给出 `semantic_error`）→ 用 PAT 调 `POST /api/context/sources/{id}/retrieve`，`raw.engine=hybrid-hashing+embedding`、命中 `hits[].semantic_score` 与 `lexical_score` 按 0.65/0.35 加权成 `score`（同义查询可命中无字面重合的文档）；停用/删除 embedding 模型或上游不可用即退回 `builtin-hashing-vector` 并标注 `semantic_error`；对存量文档执行 `POST /api/context-sources/{id}/reindex` 后 `GET …/documents` 的 `semantic_chunks` 覆盖全部分块，无启用 embedding 模型时 reindex 返回 400；`GET /api/v1/models` 不出现 embedding 条目、以 embedding 模型名调 `/v1/chat/completions` 返回 404；审计 `context_source.document.create` 含 `semantic_chunks`/`semantic_error`、`context_source.reindex` 记账 | ☐ |
 | 25 | 多格式文档导入与预设挂载 MCP 服务（V1.2 C2） | 在「上下文服务」内置知识库文档面板或用 `POST /api/context-sources/{id}/documents/import` 导入 `.docx`（含表格，检索命中文本含 `单元格 | 单元格`）、`.md`、`.txt`（GB18030 中文）→ 返回 `format`/`char_count`/`chunk_count` 且标题默认取文件名，重名导入 `replaced:true` 覆盖，`GET …/documents` 与检索可查；不支持的扩展名 / 坏 base64 / 坏 docx / 空文本 400、超 5 MB 413、非 builtin 源 400、无管理权限 403（B8 该源 manage 授权可放行）；审计 `context_source.document.import` 不含正文。管理员建两个 MCP 服务（其一限定 org_admin 可见）→ `POST /api/presets` 传 `mcp_servers` 成功，未知 id / 跨组织 id / 21 个不同 id 均 400，重复 id 去重；将预设绑定到 user 角色用户 → `GET /api/me/preset` 与平台 MCP `get_my_preset` 返回 `preset.mcp_servers` 原文与 `resolved_mcp_servers`（仅启用且可见/有 B8 access 授权的服务，字段 id/name/transport/endpoint/proxy_mode），停用或 B8 授权后列表相应变化；可用 `POST /api/presets/{id}` 改/清空列表 | ☐ |
+| 26 | 资源级授权增强（V1.2 C3） | 用 `POST /api/resource-grants` 给某受限模型/知识源以 `level=access` 授予普通用户并带 `expires_at`（如 `2099-01-01T08:00:00+08:00`）→ 响应 `grant.expires_at` 归一化为 `2099-01-01T00:00:00Z`、`expired:false`，该用户在 `/v1/models` 可见并可检索；传过去时间/无时区时间/非法串均 400；把库中 `expires_at` 改为过去时间后该用户立刻不可见该模型，且 `GET /api/resource-grants` 列表仍返回该条并标 `expired:true`；凭证授权全部过期后非授权用户可取回组织凭证（退出白名单）。用仅含 `context.manage` 自定义角色的用户创建知识源 → 库中 `created_by` 为该用户；移除其 `context.manage` 后不能再新建（403）但仍可修改自己创建的知识源（200），其他普通用户 403；管理员创建的模型/预设/技能包/MCP 服务器/凭证 `created_by` 均为创建者。控制台模型目录/预设模板/上下文服务行内点「授权」打开内嵌授权面板完成授予与撤销并显示到期/已过期；`POST /api/resource-grants` 的审计 `detail.expires_at` 为归一化值 | ☐ |
 
 ---
 
@@ -612,6 +630,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 从 v0.14.x 升级到 v0.15.0：自动应用 migration v24（新增 `kb_documents`、`kb_chunks` 表，并给 `agent_presets` 增加 `context_sources` 列，存量预设默认 `[]`），无新权限；既有外部检索源不受影响，新增知识源类型 `builtin`。
 从 v0.15.x 升级到 v0.16.0：自动应用 migration v25（`models.kind` 默认 `'chat'`；`kb_chunks` 增 `semantic_embedding`/`semantic_dim`/`semantic_model`），无新权限；存量模型全部视为对话模型，存量知识库分块无缩放向量时维持纯词汇检索，登记 `kind=embedding` 模型后可对知识源执行 reindex。
 从 v0.16.x 升级到 v0.17.0：自动应用 migration v26（`agent_presets` 增 `mcp_servers` 列，默认 `[]`），无新权限；存量预设未挂载 MCP 服务，`/me/preset` 的 `resolved_mcp_servers` 为 `[]`。
+从 v0.17.x 升级到 v0.18.0：自动应用 migration v27（`resource_grants` 增 `expires_at` 列；`agent_presets`/`skill_packages`/`context_sources`/`mcp_servers`/`models`/`credentials` 增 `created_by` 列），无新权限；存量授权无到期时间（永久），存量资源无归属（行为不变）。
 
 ### 9.3 迁移主机
 
@@ -656,8 +675,8 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.17.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.17.0.tar.gz` 及同名 `.sha256`）。
-- 版本线说明：server 版本（0.17.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）、服务账号 / 对外 OpenAPI / 平台 MCP 端点（§7.11）、资源级授权（§7.12）、内置向量知识库与预设挂载知识源（§7.13）、知识库语义检索（§7.14）、多格式文档导入与预设挂载 MCP 服务（§7.15）。
+- 本手册对应 **server v0.18.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.18.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.18.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）、服务账号 / 对外 OpenAPI / 平台 MCP 端点（§7.11）、资源级授权（§7.12）、内置向量知识库与预设挂载知识源（§7.13）、知识库语义检索（§7.14）、多格式文档导入与预设挂载 MCP 服务（§7.15）、资源级授权增强（§7.16）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
 交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。
