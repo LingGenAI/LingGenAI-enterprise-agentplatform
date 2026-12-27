@@ -28,6 +28,8 @@ ADMIN_SURFACES = [
     ("GET", "/audit/search", "audit.view", False),
     ("GET", "/audit/integrity", "audit.view", False),
     ("GET", "/credentials", "credentials.manage", False),
+    ("GET", "/models", "models.manage", False),
+    ("POST", "/models", "models.manage", False),
     ("GET", "/approvals?box=inbox", "approvals.handle", False),
 ]
 
@@ -35,6 +37,11 @@ _BODIES = {
     ("POST", "/orgs"): {"name": "X"},
     ("POST", "/roles"): {"name": "x", "permissions": ["agent.use"]},
     ("POST", "/quota/policies"): {"scope": "user", "scope_id": "nobody", "period": "day"},
+    ("POST", "/models"): {
+        "name": "perm-model",
+        "provider": "deepseek",
+        "upstream_url": "https://llm.example.com/v1/chat/completions",
+    },
 }
 
 

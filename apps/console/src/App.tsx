@@ -14,6 +14,7 @@ import ReportsPage from "@/pages/ReportsPage";
 import AuditPage from "@/pages/AuditPage";
 import ApprovalsPage from "@/pages/ApprovalsPage";
 import CredentialsPage from "@/pages/CredentialsPage";
+import ModelsPage from "@/pages/ModelsPage";
 import DevicesPage from "@/pages/DevicesPage";
 import LicensePage from "@/pages/LicensePage";
 
@@ -132,6 +133,8 @@ function PageFor({ path, roles }: { path: string; roles: string[] }) {
       return <ApprovalsPage />;
     case "/credentials":
       return <CredentialsPage />;
+    case "/models":
+      return <ModelsPage />;
     case "/devices":
       return <DevicesPage />;
     case "/license":

@@ -72,6 +72,42 @@ security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keych
 Linux 客户端：`cp caddy-local-root.crt /usr/local/share/ca-certificates/ && update-ca-certificates`。
 Firefox 自带独立信任库，需在 设置→隐私与安全→证书→导入 中单独导入。生产环境应设 `SITE_ADDRESS=<域名>` 走 ACME 自动签发公网证书。
 
+## 企业模型网关（V1.1）
+
+控制面内置 OpenAI 兼容的企业模型网关（与主应用同进程、同数据库，经 Caddy 同源暴露在 `/api/v1/*`）：
+
+| 端点 | 用途 |
+| --- | --- |
+| `GET /api/v1/models` | 模型目录分发接口：列出当前组织**已启用**的模型（Bearer 会话令牌，需 `agent.use` 权限） |
+| `POST /api/v1/chat/completions` | 对话转发：`model` 取「模型目录」登记的模型名；`stream: true` 以 SSE 透传 |
+
+调用链路：会话鉴权 → License → `agent.use` → 按组织解析目录条目（仅 active；停用模型 404）→ 日/月配额（超限可拦截，或按策略降级到目录中另一模型）→ 并发上限 → 按条目 Provider 从凭证池取密钥 → 转发到条目上游地址并把 `model` 改写为「上游模型 ID」→ 计量（流式取末包 `usage`；无 usage 记 estimated）→ 返回。
+
+配置流程（管理台 → 资源管理）：
+
+1. 「凭证池」添加 Provider 凭证（如 Provider=`deepseek`，密钥=`sk-...`）
+2. 「模型目录」登记模型条目：模型名（网关别名，如 `deepseek-chat`）、Provider（决定用哪组凭证）、上游地址（完整 chat-completions URL，如 `https://api.deepseek.com/v1/chat/completions`）、上游模型 ID（留空则同名）、显示名
+3. 客户端以会话令牌调用：
+
+```bash
+# 模型清单（分发）
+curl -sS https://<主机名>/api/v1/models -H "Authorization: Bearer $EAP_TOKEN"
+
+# 非流式
+curl -sS https://<主机名>/api/v1/chat/completions \
+  -H "Authorization: Bearer $EAP_TOKEN" -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-chat","messages":[{"role":"user","content":"hello"}]}'
+
+# 流式（SSE）
+curl -sS -N https://<主机名>/api/v1/chat/completions \
+  -H "Authorization: Bearer $EAP_TOKEN" -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-chat","stream":true,"messages":[{"role":"user","content":"hello"}]}'
+```
+
+- 权限：`models.manage` 管理「模型目录」（`platform_admin` / `org_admin` 内置拥有）；`agent.use` 调用网关（内置角色 `user` 即有）。
+- 停用（`disabled`）的模型既不出现在 `/v1/models`，调用也返回 404，不消耗凭证。
+- 模型目录条目按组织隔离：组织 A 的目录对组织 B 不可见、不可调用。
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

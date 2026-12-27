@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { changePassword, fetchMe, getToken, licenseStatus, listUsers } from "@/lib/api";
+import { changePassword, fetchMe, getToken, licenseStatus, listModels, listUsers } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({
   ApiError: class ApiError extends Error {
@@ -45,6 +45,10 @@ vi.mock("@/lib/api", () => ({
   listCredentials: vi.fn(async () => ({ credentials: [] })),
   createCredential: vi.fn(),
   setCredentialStatus: vi.fn(),
+  listModels: vi.fn(async () => ({ models: [] })),
+  createModel: vi.fn(),
+  updateModel: vi.fn(),
+  setModelStatus: vi.fn(),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -215,5 +219,34 @@ describe("console App authorization", () => {
     );
     expect(container.querySelector("nav")).not.toBeNull();
     expect(container.querySelector("h1")?.textContent).toBe("用户与团队");
+  });
+
+  it("org_admin sees the model catalog nav entry and page from the control plane", async () => {
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u8",
+      username: "admin",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["org_admin"],
+      must_change_password: false,
+    });
+    vi.mocked(listModels).mockResolvedValueOnce({
+      models: [
+        {
+          id: "model_1",
+          name: "deepseek-chat",
+          display_name: "DeepSeek Chat",
+          provider: "deepseek",
+          upstream_url: "https://llm.example.com/v1/chat/completions",
+          upstream_model: "deepseek-upstream",
+          status: "active",
+        },
+      ],
+    });
+    await renderAt("/models");
+    expect(container.querySelector("h1")?.textContent).toBe("模型目录");
+    expect(container.querySelector("nav")?.textContent ?? "").toContain("模型目录");
+    expect(container.textContent).toContain("deepseek-chat");
+    expect(container.textContent).toContain("deepseek-upstream");
   });
 });

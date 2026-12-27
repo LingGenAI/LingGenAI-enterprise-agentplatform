@@ -27,6 +27,12 @@ from .http_common import authenticated_user as _authenticated_user
 from .http_common import bearer_token as _bearer_token
 from .license import LicenseError, LicenseService
 from .metrics import Metrics
+from .model_api import register_model_routes
+from .model_gateway import (
+    StreamOpener,
+    SyncTransport,
+    register_gateway_routes,
+)
 from .quota import quota_status
 from .rbac import has_permission, user_role_names
 from .reports import report_csv, usage_report
@@ -99,7 +105,12 @@ def _default_range(start: str | None, end: str | None) -> tuple[str, str]:
     return start or today.replace(day=1).isoformat(), end or today.isoformat()
 
 
-def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
+def create_app(
+    config: ControlPlaneConfig | None = None,
+    *,
+    gateway_transport: SyncTransport | None = None,
+    gateway_stream_opener: StreamOpener | None = None,
+) -> FastAPI:
     """Build an application without opening the database until startup."""
 
     settings = ControlPlaneConfig.from_env() if config is None else config
@@ -225,6 +236,15 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
     register_admin_routes(application, database, settings)
     register_directory_routes(application, database, settings)
     register_device_routes(application, database)
+    register_model_routes(application, database)
+    register_gateway_routes(
+        application,
+        database,
+        settings,
+        license_service=license_service,
+        transport=gateway_transport,
+        stream_opener=gateway_stream_opener,
+    )
 
     @application.get("/health", response_model=None)
     def health() -> JSONResponse:

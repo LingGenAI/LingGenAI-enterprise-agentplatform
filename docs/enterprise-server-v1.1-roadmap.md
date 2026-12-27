@@ -67,7 +67,7 @@
 
 ## V1.1 Backlog（按交付顺序）
 
-- [ ] **B1 模型目录**：新增 `models` 表 + 管理面 CRUD + 桌面端拉取接口；模型条目含 provider/endpoint/凭据引用/输入输出单价/可见范围（org/role）；与 quota_proxy、model_rates 打通。验收：管理员在控制台建 1 个模型条目 → 指定团队可见 → 桌面端登录后可选该模型且走配额代理。
+- [x] **B1 模型目录 + 企业模型网关**（已交付，control_plane 0.5.0）：migration v13 `models` 表（name / display_name / provider / upstream_url / upstream_model / status，按 org 隔离）+ 管理面 `GET/POST /models`、`POST /models/{id}/status`、`POST /models/{id}`（`models.manage` 权限，审计 `model.create` / `model.status` / `model.update`）+ 控制台「模型目录」页 + 网关 `GET /v1/models`（分发）与 `POST /v1/chat/completions`（按条目上游地址转发并改写上游模型 ID、按 Provider 从凭证池取密钥、配额拦截/降级、并发上限、计量，支持 SSE 流式）。验收：管理员在控制台登记模型 → 用户 `/v1/models` 可见 → `/v1/chat/completions` 走目录上游并记账；停用即 404（tests/control_plane/test_model_gateway.py、test_model_catalog.py 共 15 项）。
 - [ ] **B2 Agent 预设模板库**：预设模板 CRUD（系统提示词/技能集/工具集/默认模型/配额引用）+ 团队/用户绑定 + provision 时自动套用。验收：新建用户自动继承其团队预设。
 - [ ] **B3 技能包管理**：上传 ZIP → 校验 → 组织技能库 → 绑定预设 → 桌面端同步。验收：上传一次技能包后目标用户桌面端可见并注入提示词。
 - [ ] **B4 LDAP/AD 认证**：LDAP bind 登录 + 现有 OIDC/本地账号并存；TOTP 作为可选第二步。验收：企业 AD 账号直接登录管理台与桌面端。
@@ -76,4 +76,4 @@
 ## 备注
 
 - Weftrix 为 0.1.0，以上能力为其文章自述（未实测）；LingGen 控制面 0.4.0 为 107 项测试 + 容器 E2E 验证过的交付物。
-- 本文档为规划稿，B1–B4 尚未实现；实现后请更新勾选与本表判定。
+- 本文档为规划稿；**V1.1 进展：B1 已交付（control_plane 0.5.0，122 项测试），B2–B4 未开始**。B1 交付范围见 `deploy/server/README.md`「企业模型网关（V1.1）」；尚未含：按角色/团队级模型可见性（当前 org 级）、单价字段进目录（现仍由 `model_rates` 维护）、桌面端自动消费 `/v1/models`。

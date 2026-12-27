@@ -399,6 +399,28 @@ MIGRATIONS = (
             "CREATE INDEX idx_login_failures_key ON login_failures (org_name, username, attempted_at)",
         ),
     ),
+    Migration(
+        version=13,
+        name="create_model_catalog",
+        statements=(
+            """
+            CREATE TABLE models (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                upstream_url TEXT NOT NULL,
+                upstream_model TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_models_org_status ON models (org_id, status)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

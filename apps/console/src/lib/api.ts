@@ -163,6 +163,21 @@ export const createCredential = (input: { provider: string; label: string; secre
 export const setCredentialStatus = (id: string, status: string) =>
   api("POST", `/credentials/${id}/status`, { status });
 
+export const listModels = () => api<{ models: ModelItem[] }>("GET", "/models");
+export const createModel = (input: {
+  name: string;
+  display_name?: string;
+  provider: string;
+  upstream_url: string;
+  upstream_model?: string;
+}) => api<{ model_id: string; status: string }>("POST", "/models", input);
+export const updateModel = (
+  id: string,
+  input: { display_name?: string; provider?: string; upstream_url?: string; upstream_model?: string },
+) => api<{ model_id: string; updated: boolean }>("POST", `/models/${id}`, input);
+export const setModelStatus = (id: string, status: string) =>
+  api<{ model_id: string; status: string }>("POST", `/models/${id}/status`, { status });
+
 export const licenseStatus = () => api<LicenseState>("GET", "/license/status");
 export const activateLicense = (document: Record<string, unknown>) =>
   api<{ serial_no: string; seats: number }>("POST", "/license/activate", document);
@@ -262,4 +277,14 @@ export interface CredentialItem {
   status: string;
   use_count: number;
   last_used_at: string | null;
+}
+
+export interface ModelItem {
+  id: string;
+  name: string;
+  display_name: string;
+  provider: string;
+  upstream_url: string;
+  upstream_model: string;
+  status: string;
 }

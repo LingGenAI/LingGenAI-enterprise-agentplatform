@@ -26,6 +26,7 @@ RUN pip install --no-cache-dir \
         "pydantic>=2.7,<3" \
         "PyJWT>=2.8,<3" \
         "cryptography>=42,<46" \
+        "httpx>=0.27,<1" \
     && useradd --system --create-home --uid 10001 linggen \
     && mkdir -p /var/lib/linggen \
     && chown linggen:linggen /var/lib/linggen /app/backup.py
