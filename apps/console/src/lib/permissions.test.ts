@@ -21,6 +21,9 @@ describe("console permission model", () => {
     expect(orgAdminNav.map((entry) => entry.path)).toContain("/users");
     expect(canVisit(["org_admin"], "/devices")).toBe(true);
     expect(canVisit(["auditor"], "/devices")).toBe(false);
+    expect(hasPermission(["org_admin"], "context.manage")).toBe(true);
+    expect(hasPermission(["user"], "context.manage")).toBe(false);
+    expect(canVisit(["org_admin"], "/context")).toBe(true);
 
     const platformNav = visibleNav(["platform_admin"]);
     expect(platformNav.map((entry) => entry.path)).toContain("/license");

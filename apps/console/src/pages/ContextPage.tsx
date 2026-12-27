@@ -1,0 +1,333 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  createContextSource,
+  createMcpServer,
+  listContextSources,
+  listMcpServers,
+  setContextSourceStatus,
+  setMcpServerStatus,
+  type ContextSourceItem,
+  type McpServerItem,
+} from "@/lib/api";
+import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
+import { useAuthError } from "./use-auth-error";
+
+const EMPTY_SOURCE = {
+  name: "",
+  kind: "http",
+  endpoint_url: "",
+  secret: "",
+  options: "",
+  visible_roles: "",
+};
+
+const EMPTY_MCP = {
+  name: "",
+  transport: "stdio",
+  endpoint: "",
+  description: "",
+  visible_roles: "",
+};
+
+function splitRoles(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((role) => role.trim())
+    .filter(Boolean);
+}
+
+function parseOptions(raw: string): Record<string, unknown> | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const parsed: unknown = JSON.parse(trimmed);
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("附加参数必须是 JSON 对象");
+  }
+  return parsed as Record<string, unknown>;
+}
+
+/** 上下文服务：企业知识源（RAGFlow / Dify / HTTP 检索）与 MCP 工具目录，按角色控制可见性。 */
+export default function ContextPage() {
+  const [sources, setSources] = useState<ContextSourceItem[]>([]);
+  const [servers, setServers] = useState<McpServerItem[]>([]);
+  const [sourceForm, setSourceForm] = useState(EMPTY_SOURCE);
+  const [mcpForm, setMcpForm] = useState(EMPTY_MCP);
+  const [notice, setNotice] = useState("");
+  const { error, run, loading } = useAuthError();
+
+  const reload = useCallback(
+    () =>
+      run(async () => {
+        const [src, mcp] = await Promise.all([listContextSources(), listMcpServers()]);
+        setSources(src.sources);
+        setServers(mcp.servers);
+      }),
+    [run],
+  );
+  useEffect(() => {
+    void Promise.resolve().then(reload);
+  }, [reload]);
+
+  return (
+    <div>
+      <PageHeader title="上下文服务" />
+      <ErrorNote message={error} />
+      <p className="muted">
+        知识源把外部检索服务（RAGFlow / Dify / 自建 HTTP 检索）登记到组织目录，个人 agent 通过{" "}
+        <code>GET /api/context/sources</code> 发现可见知识源，并用{" "}
+        <code>POST /api/context/sources/{"{id}"}/retrieve</code>{" "}
+        经控制面代理检索——上游密钥由服务端注入，调用计入审计。MCP 工具目录列出允许 agent
+        连接的 MCP 服务器。
+      </p>
+      {notice && <p className="muted">{notice}</p>}
+
+      <div className="card">
+        <h2>登记知识源</h2>
+        <form
+          className="form-row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              const roles = splitRoles(sourceForm.visible_roles);
+              await createContextSource({
+                name: sourceForm.name,
+                kind: sourceForm.kind,
+                endpoint_url: sourceForm.endpoint_url,
+                secret: sourceForm.secret || undefined,
+                options: parseOptions(sourceForm.options),
+                visible_roles: roles.length ? roles : undefined,
+              });
+              setSourceForm(EMPTY_SOURCE);
+              setNotice("知识源已登记并对本组织启用。");
+              await reload();
+            });
+          }}
+        >
+          <Field label="名称">
+            <input
+              className="input"
+              value={sourceForm.name}
+              placeholder="如 产品文档库"
+              onChange={(e) => setSourceForm({ ...sourceForm, name: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="类型">
+            <select
+              className="input"
+              value={sourceForm.kind}
+              onChange={(e) => setSourceForm({ ...sourceForm, kind: e.target.value })}
+            >
+              <option value="http">http（通用 JSON 检索）</option>
+              <option value="ragflow">ragflow</option>
+              <option value="dify">dify</option>
+            </select>
+          </Field>
+          <Field label="上游检索地址">
+            <input
+              className="input"
+              value={sourceForm.endpoint_url}
+              placeholder="https://ragflow.example.com/api/v1/retrieval"
+              onChange={(e) => setSourceForm({ ...sourceForm, endpoint_url: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="上游密钥（可选）">
+            <input
+              className="input"
+              type="password"
+              autoComplete="off"
+              value={sourceForm.secret}
+              onChange={(e) => setSourceForm({ ...sourceForm, secret: e.target.value })}
+            />
+          </Field>
+          <Field label="附加参数（JSON，可选）">
+            <input
+              className="input"
+              value={sourceForm.options}
+              placeholder='ragflow 需 {"dataset_ids":["ds-1"]}；dify 可带 {"retrieval_model":{...}}'
+              onChange={(e) => setSourceForm({ ...sourceForm, options: e.target.value })}
+            />
+          </Field>
+          <Field label="可见角色（可选）">
+            <input
+              className="input"
+              value={sourceForm.visible_roles}
+              placeholder="留空=全组织可见；如 user, org_admin"
+              onChange={(e) => setSourceForm({ ...sourceForm, visible_roles: e.target.value })}
+            />
+          </Field>
+          <button className="btn" type="submit" style={{ alignSelf: "end" }}>
+            登记
+          </button>
+        </form>
+      </div>
+
+      <DataTable
+        loading={loading}
+        empty={error ? "数据加载失败，请重试" : undefined}
+        headers={[
+          "名称",
+          "类型",
+          "上游检索地址",
+          "密钥",
+          "附加参数",
+          "可见角色",
+          "调用次数",
+          "最近使用",
+          "状态",
+          "操作",
+        ]}
+      >
+        {sources.map((source) => (
+          <tr key={source.id}>
+            <td>{source.name}</td>
+            <td>{source.kind}</td>
+            <td className="muted">{source.endpoint_url}</td>
+            <td className="muted">{source.has_secret ? `****${source.key_hint}` : "—"}</td>
+            <td className="muted">
+              {Object.keys(source.options).length ? JSON.stringify(source.options) : "—"}
+            </td>
+            <td className="muted">
+              {source.visible_roles.length ? source.visible_roles.join(", ") : "全组织"}
+            </td>
+            <td>{source.use_count}</td>
+            <td className="muted">{source.last_used_at ?? "—"}</td>
+            <td>
+              <StatusBadge status={source.status} />
+            </td>
+            <td>
+              <button
+                className="btn secondary small"
+                onClick={() =>
+                  void run(async () => {
+                    await setContextSourceStatus(
+                      source.id,
+                      source.status === "active" ? "disabled" : "active",
+                    );
+                    await reload();
+                  })
+                }
+              >
+                {source.status === "active" ? "停用" : "启用"}
+              </button>
+            </td>
+          </tr>
+        ))}
+      </DataTable>
+
+      <div className="card">
+        <h2>登记 MCP 工具</h2>
+        <form
+          className="form-row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              const roles = splitRoles(mcpForm.visible_roles);
+              await createMcpServer({
+                name: mcpForm.name,
+                transport: mcpForm.transport,
+                endpoint: mcpForm.endpoint,
+                description: mcpForm.description || undefined,
+                visible_roles: roles.length ? roles : undefined,
+              });
+              setMcpForm(EMPTY_MCP);
+              setNotice("MCP 工具已登记并对本组织启用。");
+              await reload();
+            });
+          }}
+        >
+          <Field label="名称">
+            <input
+              className="input"
+              value={mcpForm.name}
+              placeholder="如 filesystem"
+              onChange={(e) => setMcpForm({ ...mcpForm, name: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="传输">
+            <select
+              className="input"
+              value={mcpForm.transport}
+              onChange={(e) => setMcpForm({ ...mcpForm, transport: e.target.value })}
+            >
+              <option value="stdio">stdio</option>
+              <option value="sse">sse</option>
+              <option value="http">http</option>
+            </select>
+          </Field>
+          <Field label={mcpForm.transport === "stdio" ? "启动命令" : "服务地址（URL）"}>
+            <input
+              className="input"
+              value={mcpForm.endpoint}
+              placeholder={
+                mcpForm.transport === "stdio"
+                  ? "npx -y @modelcontextprotocol/server-filesystem /data"
+                  : "https://mcp.example.com/sse"
+              }
+              onChange={(e) => setMcpForm({ ...mcpForm, endpoint: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="描述（可选）">
+            <input
+              className="input"
+              value={mcpForm.description}
+              placeholder="共享盘文件读写"
+              onChange={(e) => setMcpForm({ ...mcpForm, description: e.target.value })}
+            />
+          </Field>
+          <Field label="可见角色（可选）">
+            <input
+              className="input"
+              value={mcpForm.visible_roles}
+              placeholder="留空=全组织可见；如 user, org_admin"
+              onChange={(e) => setMcpForm({ ...mcpForm, visible_roles: e.target.value })}
+            />
+          </Field>
+          <button className="btn" type="submit" style={{ alignSelf: "end" }}>
+            登记
+          </button>
+        </form>
+      </div>
+
+      <DataTable
+        loading={loading}
+        empty={error ? "数据加载失败，请重试" : undefined}
+        headers={["名称", "传输", "端点", "描述", "可见角色", "状态", "操作"]}
+      >
+        {servers.map((server) => (
+          <tr key={server.id}>
+            <td>{server.name}</td>
+            <td>{server.transport}</td>
+            <td className="muted">{server.endpoint}</td>
+            <td className="muted">{server.description}</td>
+            <td className="muted">
+              {server.visible_roles.length ? server.visible_roles.join(", ") : "全组织"}
+            </td>
+            <td>
+              <StatusBadge status={server.status} />
+            </td>
+            <td>
+              <button
+                className="btn secondary small"
+                onClick={() =>
+                  void run(async () => {
+                    await setMcpServerStatus(
+                      server.id,
+                      server.status === "active" ? "disabled" : "active",
+                    );
+                    await reload();
+                  })
+                }
+              >
+                {server.status === "active" ? "停用" : "启用"}
+              </button>
+            </td>
+          </tr>
+        ))}
+      </DataTable>
+    </div>
+  );
+}

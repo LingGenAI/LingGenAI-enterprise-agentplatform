@@ -24,6 +24,7 @@ const descriptions: Record<string, string> = {
   审计日志: "检索当前组织的操作记录，校验日志完整性。",
   设备管理: "查看当前账号已配对的设备。撤销访问后需重新配对。",
   个人接入: "为个人 agent 生成访问令牌（PAT），并可登记自己的模型账号密钥。",
+  上下文服务: "注册企业知识源（RAGFlow / Dify / HTTP 检索）与 MCP 工具目录，按角色控制可见性，供个人 agent 调用。",
   软件许可: "查看席位和有效期，导入 LingGen License Center 签发的离线许可。",
 };
 

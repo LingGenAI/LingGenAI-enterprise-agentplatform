@@ -11,6 +11,7 @@ const paths = {
   approvals: "M8 5H4v16h16V5h-4M8 3h8v4H8zM8 14l3 3 5-6",
   credentials: "M13 14a6 6 0 1 1 1 2l-5 5H3v-5l8-8M16 8h.1",
   models: "M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10",
+  context: "M4 5h16v5H4zM4 14h16v5H4zM7 7.5h.1M7 16.5h.1",
   access: "M12 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0M11 15h10M18 15v3M21 15v3",
   audit: "M19 12V3H4v18h8M8 7h7M8 11h4M19 16a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M18 19l3 3",
   license: "M19 9a7 7 0 1 1-14 0 7 7 0 1 1 14 0M8 15l-1 7 5-3 5 3-1-7M9 9l2 2 4-4",

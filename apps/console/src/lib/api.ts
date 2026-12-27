@@ -189,6 +189,61 @@ export const updateModel = (
 export const setModelStatus = (id: string, status: string) =>
   api<{ model_id: string; status: string }>("POST", `/models/${id}/status`, { status });
 
+export const listContextSources = () =>
+  api<{ sources: ContextSourceItem[] }>("GET", "/context-sources");
+export const createContextSource = (input: {
+  name: string;
+  kind: string;
+  endpoint_url: string;
+  secret?: string | null;
+  options?: Record<string, unknown> | null;
+  visible_roles?: string[];
+}) => api<{ source_id: string; status: string }>("POST", "/context-sources", input);
+export const updateContextSource = (
+  id: string,
+  input: {
+    name?: string;
+    kind?: string;
+    endpoint_url?: string;
+    secret?: string | null;
+    options?: Record<string, unknown> | null;
+    visible_roles?: string[] | null;
+  },
+) => api<{ source_id: string; updated: boolean }>("POST", `/context-sources/${encodeURIComponent(id)}`, input);
+export const setContextSourceStatus = (id: string, status: string) =>
+  api<{ source_id: string; status: string }>(
+    "POST",
+    `/context-sources/${encodeURIComponent(id)}/status`,
+    { status },
+  );
+
+export const listMcpServers = () => api<{ servers: McpServerItem[] }>("GET", "/mcp-servers");
+export const createMcpServer = (input: {
+  name: string;
+  transport: string;
+  endpoint: string;
+  description?: string;
+  visible_roles?: string[];
+}) => api<{ server_id: string; status: string }>("POST", "/mcp-servers", input);
+export const updateMcpServer = (
+  id: string,
+  input: {
+    name?: string;
+    transport?: string;
+    endpoint?: string;
+    description?: string;
+    visible_roles?: string[] | null;
+  },
+) => api<{ server_id: string; updated: boolean }>("POST", `/mcp-servers/${encodeURIComponent(id)}`, input);
+export const setMcpServerStatus = (id: string, status: string) =>
+  api<{ server_id: string; status: string }>("POST", `/mcp-servers/${encodeURIComponent(id)}/status`, {
+    status,
+  });
+
+export const listVisibleContextSources = () =>
+  api<{ sources: VisibleContextSource[] }>("GET", "/context/sources");
+export const listContextTools = () => api<{ tools: ContextTool[] }>("GET", "/context/tools");
+
 export const listPats = () => api<{ tokens: PersonalToken[] }>("GET", "/pats");
 export const createPat = (input: { name: string; expires_in_days: number }) =>
   api<{ id: string; token: string; name: string; scopes: string[]; expires_at: string }>(
@@ -333,3 +388,44 @@ export interface ModelItem {
   input_price_per_1k: number | null;
   output_price_per_1k: number | null;
 }
+
+export interface ContextSourceItem {
+  id: string;
+  name: string;
+  kind: string;
+  endpoint_url: string;
+  has_secret: boolean;
+  key_hint: string;
+  options: Record<string, unknown>;
+  visible_roles: string[];
+  status: string;
+  use_count: number;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface McpServerItem {
+  id: string;
+  name: string;
+  transport: string;
+  endpoint: string;
+  description: string;
+  visible_roles: string[];
+  status: string;
+  created_at: string;
+}
+
+export interface VisibleContextSource {
+  id: string;
+  name: string;
+  kind: string;
+}
+
+export interface ContextTool {
+  id: string;
+  name: string;
+  transport: string;
+  endpoint: string;
+  description: string;
+}
+

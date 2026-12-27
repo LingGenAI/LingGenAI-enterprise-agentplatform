@@ -136,6 +136,35 @@ curl -sS https://<主机名>/api/pats -H "Authorization: Bearer $EAP_SESSION" -H
 curl -sS https://<主机名>/api/v1/models -H "Authorization: Bearer eap_pat_…"
 ```
 
+## 上下文服务：知识源与 MCP 工具目录（V1.1 增量）
+
+个人 agent 除模型网关外，还可经控制面检索企业知识源、发现 MCP 工具：
+
+**管理面（控制台 → 资源管理 → 上下文服务，`/context`；需 `context.manage`，组织管理员默认拥有）**
+
+- **知识源**：名称、类型（`http` 通用 JSON 检索 / `ragflow` / `dify`）、上游检索地址、上游密钥（可选，Fernet 加密、仅显示末四位）、附加参数（JSON）、可见角色（留空=全组织）。API：`GET /api/context-sources`、`POST /api/context-sources`、`POST /api/context-sources/{id}`（改名称/地址/类型/密钥/可见角色）、`POST /api/context-sources/{id}/status`（`active`/`disabled`）。
+  - `ragflow` 需附加参数 `{"dataset_ids":["ds-1"]}`；上游请求体 `{"question","dataset_ids","top_k"}`，命中取 `data.chunks`。
+  - `dify` 可带 `{"retrieval_model":{...}}`（自动并入 `top_k`）；命中取 `records[].segment`。
+  - `http` 请求体 `{"query","top_k"}`；响应含 `hits`/`results`/`chunks`/`documents` 列表时归一化为 `hits`，原始响应随 `raw` 返回。
+- **MCP 工具目录**：名称、传输（`stdio`/`sse`/`http`）、端点（stdio 为启动命令，sse/http 为 URL）、描述、可见角色。API：`GET/POST /api/mcp-servers`、`POST /api/mcp-servers/{id}`、`POST /api/mcp-servers/{id}/status`。
+
+**员工 / agent 侧（会话令牌或 PAT 均可，需 `agent.use`）**
+
+- `GET /api/context/sources` → 本人角色可见的启用知识源 `[{"id","name","kind"}]`。
+- `POST /api/context/sources/{id}/retrieve`，体 `{"query":"…","top_k":5}` → `{"source_id","source_name","kind","count","hits":[{"text","score","source"}],"raw"}`。**上游密钥由控制面服务端注入，agent 看不到**。
+- `GET /api/context/tools` → 可见 MCP 工具 `[{"id","name","transport","endpoint","description"}]`。
+
+约束：停用或对调用者角色不可见的知识源一律 404（不可见即不存在）；`query` 最长 4000 字，`top_k` 1–20；上游失败返回 502 `context source endpoint failed`；每次检索更新 `use_count`/`last_used_at` 并记审计 `context.retrieve`（只记来源、字数、命中数，**不记查询原文**）。管理操作审计：`context_source.*`、`mcp_server.*`。
+
+```bash
+# 员工视角（PAT）
+curl -sS https://<主机名>/api/context/sources -H "Authorization: Bearer $EAP_PAT"
+curl -sS https://<主机名>/api/context/sources/<source_id>/retrieve \
+  -H "Authorization: Bearer $EAP_PAT" -H "Content-Type: application/json" \
+  -d '{"query":"MES 报工流程","top_k":5}'
+```
+
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

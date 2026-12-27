@@ -2,12 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import {
   createMyCredential,
   createPat,
+  listContextTools,
   listMyCredentials,
   listPats,
+  listVisibleContextSources,
   revokePat,
   setMyCredentialStatus,
+  type ContextTool,
   type CredentialItem,
   type PersonalToken,
+  type VisibleContextSource,
 } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
 import { useAuthError } from "./use-auth-error";
@@ -16,6 +20,8 @@ import { useAuthError } from "./use-auth-error";
 export default function AccessPage() {
   const [tokens, setTokens] = useState<PersonalToken[]>([]);
   const [credentials, setCredentials] = useState<CredentialItem[]>([]);
+  const [contextSources, setContextSources] = useState<VisibleContextSource[]>([]);
+  const [tools, setTools] = useState<ContextTool[]>([]);
   const [tokenForm, setTokenForm] = useState({ name: "", expires_in_days: 90 });
   const [issued, setIssued] = useState<{ name: string; token: string; expires_at: string } | null>(
     null,
@@ -26,9 +32,16 @@ export default function AccessPage() {
   const reload = useCallback(
     () =>
       run(async () => {
-        const [pat, mine] = await Promise.all([listPats(), listMyCredentials()]);
+        const [pat, mine, src, mcp] = await Promise.all([
+          listPats(),
+          listMyCredentials(),
+          listVisibleContextSources(),
+          listContextTools(),
+        ]);
         setTokens(pat.tokens);
         setCredentials(mine.credentials);
+        setContextSources(src.sources);
+        setTools(mcp.tools);
       }),
     [run],
   );
@@ -213,6 +226,39 @@ export default function AccessPage() {
           </tr>
         ))}
       </DataTable>
+
+      <div className="card">
+        <h2>可用的上下文与工具</h2>
+        <p className="muted">
+          组织开放给你的知识源与 MCP 工具（按角色可见）。agent 用 PAT 调{" "}
+          <code>GET /api/context/sources</code> 发现知识源、<code>POST /api/context/sources/{"{id}"}/retrieve</code>{" "}
+          检索企业上下文，调 <code>GET /api/context/tools</code> 查看可连接的 MCP 工具。
+        </p>
+        {contextSources.length === 0 && tools.length === 0 && (
+          <p className="muted">暂无可用知识源或工具。</p>
+        )}
+        {contextSources.length > 0 && (
+          <ul>
+            {contextSources.map((source) => (
+              <li key={source.id}>
+                {source.name} <span className="muted">（{source.kind}）</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {tools.length > 0 && (
+          <ul>
+            {tools.map((tool) => (
+              <li key={tool.id}>
+                {tool.name}{" "}
+                <span className="muted">
+                  （{tool.transport} · {tool.endpoint}）
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

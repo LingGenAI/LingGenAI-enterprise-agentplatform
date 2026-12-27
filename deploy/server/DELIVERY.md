@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.6.0（控制面 `control_plane` 0.6.0，含 V1.1 企业模型网关、模型目录与个人接入：访问令牌 PAT + 个人模型账号；0.6.0 在 0.5.x 基础上新增 `/api/pats`、`/api/me/credentials` 与网关 PAT 鉴权）。
+> 适用版本：server v0.7.0（控制面 `control_plane` 0.7.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号）与**上下文服务（知识源目录 + 检索代理、MCP 工具目录）**；0.7.0 在 0.6.0 基础上新增 `/api/context-sources`、`/api/mcp-servers`、`/api/context/sources`、`/api/context/sources/{id}/retrieve`、`/api/context/tools` 与 `context.manage` 权限）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -18,7 +18,7 @@
 发行包内容（自包含，客户只需 Docker）：
 
 ```
-control_plane/            # 控制面源码（FastAPI，34 个模块，非 root uid 10001 运行）
+control_plane/            # 控制面源码（FastAPI，37 个模块，非 root uid 10001 运行）
 apps/console/dist/        # 管理台静态产物（预构建，无需 Node 环境）
 deploy/server/
   docker-compose.yml      # console 发布 80/443；control-plane 仅内部 8000
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.6.0.tar.gz
-cd LingGenAI-Enterprise-Server-0.6.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.6.0.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.7.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.7.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.7.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -218,6 +218,29 @@ curl -sS https://<地址>/api/v1/models -H "Authorization: Bearer eap_pat_…"
 
 审计事件：`pat.create`、`pat.revoke`、`user_credential.create`、`user_credential.status`。
 
+### 7.5 上下文服务：知识源与 MCP 工具目录（V1.1 增量）
+
+员工个人 agent 可通过控制面检索企业知识源（RAGFlow / Dify / 通用 HTTP 检索）、发现可连接的 MCP 工具，上游密钥由控制面服务端注入，agent 不见密钥。
+
+1. **登记知识源**：控制台「资源管理 → 上下文服务」→「登记知识源」填名称、类型（`http` / `ragflow` / `dify`）、上游检索地址、上游密钥（可选）、附加参数（JSON，可选）、可见角色（留空=全组织）。也可调 API：`POST /api/context-sources`（带管理员会话令牌；需 `context.manage` 权限，组织管理员默认拥有）。
+   - `ragflow` 必须带附加参数 `{"dataset_ids":["ds…"]}`；`dify` 可带 `{"retrieval_model":{…}}`；`http` 无附加参数要求。
+   - 改名称/地址/类型/密钥/可见角色：`POST /api/context-sources/{id}`；启停：`POST /api/context-sources/{id}/status`（`active` / `disabled`）。
+2. **登记 MCP 工具**：同一页「登记 MCP 工具」填名称、传输（`stdio` / `sse` / `http`）、端点（stdio 为启动命令，sse/http 为 URL）、描述、可见角色；API：`GET/POST /api/mcp-servers`、`POST /api/mcp-servers/{id}`、`POST /api/mcp-servers/{id}/status`。（本版为工具目录 + 角色可见性；控制面不代理 MCP 传输，工具侧凭据仍由客户端配置。）
+3. **员工 / agent 使用**（会话令牌或 PAT 均可，需 `agent.use`）：
+   - `GET /api/context/sources` → 本人角色可见的启用知识源 `[{"id","name","kind"}]`；
+   - `POST /api/context/sources/{id}/retrieve`，体 `{"query":"…","top_k":5}` → `{"source_id","source_name","kind","count","hits":[{"text","score","source"}],"raw"}`；
+   - `GET /api/context/tools` → 可见 MCP 工具 `[{"id","name","transport","endpoint","description"}]`。
+
+```bash
+# 员工视角（PAT；先按 §7.4 生成）
+curl -sS https://<地址>/api/context/sources -H "Authorization: Bearer $EAP_PAT"
+curl -sS https://<地址>/api/context/sources/<source_id>/retrieve \
+  -H "Authorization: Bearer $EAP_PAT" -H "Content-Type: application/json" \
+  -d '{"query":"MES 报工流程","top_k":5}'
+```
+
+约束：停用或对调用者角色不可见的知识源一律 404（不可见即不存在）；`query` 最长 4000 字，`top_k` 1–20；上游失败返回 502 `context source endpoint failed`；每次检索更新 `use_count`/`last_used_at` 并记审计 `context.retrieve`（只记来源、查询字数、命中数，**不记录查询原文**）。管理操作审计：`context_source.create/update/status`、`mcp_server.create/update/status`。
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -226,7 +249,7 @@ curl -sS https://<地址>/api/v1/models -H "Authorization: Bearer eap_pat_…"
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.6.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.7.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -237,6 +260,7 @@ curl -sS https://<地址>/api/v1/models -H "Authorization: Bearer eap_pat_…"
 | 11 | 密钥移交 | `EAP_CREDENTIAL_ENCRYPTION_KEY` 已存入客户密钥管理系统，交付方不留副本 | ☐ |
 | 12 | 模型网关可用（V1.1） | 控制台登记凭证 + 模型后，`/api/v1/models` 列出该模型；`/api/v1/chat/completions` 返回厂商响应；用量报表出现计量；停用后返回 404 | ☐ |
 | 13 | 个人接入（V1.1 增量） | 员工账号在「个人接入」生成 PAT → 用 PAT 调 `/api/v1/models` 返回 200；吊销后同令牌返回 401；登记个人模型账号后调用（用量记录 `credential_id` 为个人凭证 `ucred_…`），禁用个人凭证后回退组织池 | ☐ |
+| 14 | 上下文服务（V1.1 增量） | 管理员在「上下文服务」登记知识源（含密钥）与 MCP 工具 → 员工用 PAT 调 `GET /api/context/sources` 可见、`POST /api/context/sources/{id}/retrieve` 返回 `hits`（上游收到解密后的密钥）；审计 `context.retrieve` 无查询原文；停用或不可见返回 404；`GET /api/context/tools` 列出可见 MCP 工具 | ☐ |
 
 ---
 
@@ -272,6 +296,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 升级前先做一次手动备份；`caddy-data` 卷不动则自签信任持续有效。
 从 v0.4.0 升级到 v0.5.x：启动时自动应用 migration v13（模型目录）与 v14（可见角色/目录单价），追加式变更，无需手工迁移。自 0.5.1 起管理台静态资源带缓存策略（index.html 每次回源校验、/assets/* 长期缓存且缺失即 404），升级后不会再被旧页面指向已删除的旧资源；若浏览器里仍残留旧页面，强刷一次（⌘⇧R）即可。
 从 v0.5.x 升级到 v0.6.0：自动应用 migration v15（`personal_access_tokens`、`user_credentials`，并重建 `usage_records` 让 `credential_id` 兼容个人/组织两类凭证 id），既有数据保留。
+从 v0.6.x 升级到 v0.7.0：自动应用 migration v16（`context_sources`、`mcp_servers` 两张追加表），并自动补 `context.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
 
 ### 9.3 迁移主机
 
@@ -316,8 +341,8 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.6.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.6.0.tar.gz` 及同名 `.sha256`）。
-- 版本线说明：server 版本（0.6.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）。
+- 本手册对应 **server v0.7.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.7.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.7.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）与上下文服务（§7.5）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
 交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。

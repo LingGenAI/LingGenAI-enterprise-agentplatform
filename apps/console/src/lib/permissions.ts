@@ -6,6 +6,7 @@ export type Permission =
   | "quota.manage"
   | "credentials.manage"
   | "models.manage"
+  | "context.manage"
   | "audit.view"
   | "approvals.handle"
   | "license.manage"
@@ -19,6 +20,7 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     "quota.manage",
     "credentials.manage",
     "models.manage",
+    "context.manage",
     "audit.view",
     "approvals.handle",
     "license.manage",
@@ -30,6 +32,7 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     "quota.manage",
     "credentials.manage",
     "models.manage",
+    "context.manage",
     "audit.view",
     "approvals.handle",
     "agent.use",
@@ -75,6 +78,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { path: "/approvals", label: "审批中心", permission: "approvals.handle" },
   { path: "/credentials", label: "凭证池", permission: "credentials.manage" },
   { path: "/models", label: "模型目录", permission: "models.manage" },
+  { path: "/context", label: "上下文服务", permission: "context.manage" },
   { path: "/license", label: "软件许可", permission: "license.manage", platformOnly: true },
 ];
 

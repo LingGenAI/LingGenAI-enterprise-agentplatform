@@ -4,7 +4,18 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { changePassword, createPat, fetchMe, getToken, licenseStatus, listModels, listUsers } from "@/lib/api";
+import {
+  changePassword,
+  createContextSource,
+  createPat,
+  fetchMe,
+  getToken,
+  licenseStatus,
+  listContextSources,
+  listMcpServers,
+  listModels,
+  listUsers,
+} from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({
   ApiError: class ApiError extends Error {
@@ -49,6 +60,16 @@ vi.mock("@/lib/api", () => ({
   createModel: vi.fn(),
   updateModel: vi.fn(),
   setModelStatus: vi.fn(),
+  listContextSources: vi.fn(async () => ({ sources: [] })),
+  createContextSource: vi.fn(),
+  updateContextSource: vi.fn(),
+  setContextSourceStatus: vi.fn(),
+  listMcpServers: vi.fn(async () => ({ servers: [] })),
+  createMcpServer: vi.fn(),
+  updateMcpServer: vi.fn(),
+  setMcpServerStatus: vi.fn(),
+  listVisibleContextSources: vi.fn(async () => ({ sources: [] })),
+  listContextTools: vi.fn(async () => ({ tools: [] })),
   listPats: vi.fn(async () => ({ tokens: [] })),
   createPat: vi.fn(),
   revokePat: vi.fn(),
@@ -305,4 +326,67 @@ describe("console App authorization", () => {
     expect(container.textContent).toContain("deepseek-upstream");
     expect(container.textContent).toContain("builtin:user");
   });
+
+  it("lets an org admin register a context source on the 上下文服务 page", async () => {
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u9",
+      username: "admin",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["org_admin"],
+      must_change_password: false,
+    });
+    vi.mocked(listContextSources).mockResolvedValueOnce({
+      sources: [
+        {
+          id: "src_1",
+          name: "产品文档库",
+          kind: "http",
+          endpoint_url: "https://kb.example.com/retrieve",
+          has_secret: true,
+          key_hint: "9876",
+          options: {},
+          visible_roles: [],
+          status: "active",
+          use_count: 2,
+          last_used_at: null,
+          created_at: "2026-12-27T00:00:00+00:00",
+        },
+      ],
+    });
+    await renderAt("/context");
+    expect(container.querySelector("h1")?.textContent).toBe("上下文服务");
+    expect(container.querySelector("nav")?.textContent ?? "").toContain("上下文服务");
+    expect(container.textContent).toContain("产品文档库");
+    expect(container.textContent).toContain("https://kb.example.com/retrieve");
+    expect(container.textContent).toContain("全组织");
+
+    const setNativeValue = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const form = container.querySelector("form");
+    const inputs = Array.from(form?.querySelectorAll<HTMLInputElement>("input") ?? []);
+    setNativeValue(inputs[0], "工艺知识库");
+    setNativeValue(inputs[1], "https://kb2.example.com/retrieve");
+    await act(async () => {
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(createContextSource).toHaveBeenCalledWith({
+      name: "工艺知识库",
+      kind: "http",
+      endpoint_url: "https://kb2.example.com/retrieve",
+      secret: undefined,
+      options: undefined,
+      visible_roles: undefined,
+    });
+  });
 });
+

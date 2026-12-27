@@ -509,6 +509,48 @@ MIGRATIONS = (
             "CREATE INDEX idx_usage_org_ts ON usage_records (org_id, ts)",
         ),
     ),
+    Migration(
+        version=16,
+        name="context_sources_and_mcp_servers",
+        statements=(
+            """
+            CREATE TABLE context_sources (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                endpoint_url TEXT NOT NULL,
+                secret_ciphertext TEXT,
+                key_hint TEXT NOT NULL DEFAULT '',
+                options TEXT NOT NULL DEFAULT '{}',
+                visible_roles TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                use_count INTEGER NOT NULL DEFAULT 0,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_context_sources_org ON context_sources (org_id)",
+            """
+            CREATE TABLE mcp_servers (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                transport TEXT NOT NULL,
+                endpoint TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                visible_roles TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_mcp_servers_org ON mcp_servers (org_id)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

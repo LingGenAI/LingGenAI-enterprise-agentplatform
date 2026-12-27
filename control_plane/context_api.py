@@ -1,0 +1,506 @@
+"""Admin + gateway routes for the enterprise context service (V1.1 B9/B5).
+
+Admin surface (dashboard session + ``context.manage``):
+
+* ``GET/POST /context-sources``, ``POST /context-sources/{id}``,
+  ``POST /context-sources/{id}/status`` — the org's knowledge-source registry
+  (RAGFlow / Dify / plain HTTP retrieval endpoints). The upstream credential is
+  stored Fernet-encrypted and never returned; responses carry ``has_secret``
+  and ``key_hint`` (last 4 characters) only.
+* ``GET/POST /mcp-servers``, ``POST /mcp-servers/{id}``,
+  ``POST /mcp-servers/{id}/status`` — the org's MCP tool directory (B5).
+
+Gateway surface (dashboard session or PAT via ``verify_gateway_token`` +
+``agent.use``):
+
+* ``GET /context/sources`` — active sources visible to the caller's roles.
+* ``POST /context/sources/{id}/retrieve`` — proxy one retrieval to the
+  upstream (payload shaped by ``context_proxy``; the upstream credential is
+  injected server-side, so agents never see it). Audited as
+  ``context.retrieve`` without the query text; bumps ``use_count`` and
+  ``last_used_at``.
+* ``GET /context/tools`` — active MCP servers visible to the caller's roles.
+
+Gateway routes answer 401 for an unknown/expired bearer, 403 without
+``agent.use``, and 404 for a source outside the caller's org, disabled, or
+hidden by its role allow-list (invisible == absent).
+"""
+
+from __future__ import annotations
+
+import json
+
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel
+
+from .audit import record_event
+from .config import ControlPlaneConfig
+from .context_catalog import (
+    ContextSource,
+    McpServer,
+    create_mcp_server,
+    create_source,
+    get_source,
+    is_visible,
+    list_mcp_servers,
+    list_sources,
+    record_source_use,
+    set_mcp_server_status,
+    set_source_secret,
+    set_source_status,
+    source_secret_ciphertext,
+    update_mcp_server,
+    update_source,
+    visible_mcp_servers,
+    visible_sources,
+)
+from .context_proxy import (
+    build_retrieve_request,
+    normalize_retrieve_response,
+    validate_query,
+    validate_top_k,
+)
+from .credentials import CredentialCipher
+from .database import Database
+from .http_common import authenticated_user, bearer_token
+from .model_catalog import user_role_ids
+from .model_gateway import SyncTransport, urllib_transport
+from .rbac import has_permission
+from .tokens import verify_gateway_token
+
+
+class SourceCreate(BaseModel):
+    name: str
+    kind: str
+    endpoint_url: str
+    secret: str | None = None
+    options: dict | None = None
+    visible_roles: list[str] = []
+
+
+class SourceUpdate(BaseModel):
+    name: str | None = None
+    kind: str | None = None
+    endpoint_url: str | None = None
+    secret: str | None = None
+    options: dict | None = None
+    visible_roles: list[str] | None = None
+
+
+class SourceStatus(BaseModel):
+    status: str
+
+
+class RetrieveRequest(BaseModel):
+    query: str
+    top_k: int = 5
+
+
+class McpServerCreate(BaseModel):
+    name: str
+    transport: str
+    endpoint: str
+    description: str = ""
+    visible_roles: list[str] = []
+
+
+class McpServerUpdate(BaseModel):
+    name: str | None = None
+    transport: str | None = None
+    endpoint: str | None = None
+    description: str | None = None
+    visible_roles: list[str] | None = None
+
+
+class McpServerStatus(BaseModel):
+    status: str
+
+
+def _cipher(settings: ControlPlaneConfig) -> CredentialCipher:
+    try:
+        return CredentialCipher.from_config(settings.credential_encryption_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+def _serialize_source(source: ContextSource) -> dict:
+    return {
+        "id": source.id,
+        "name": source.name,
+        "kind": source.kind,
+        "endpoint_url": source.endpoint_url,
+        "has_secret": source.has_secret,
+        "key_hint": source.key_hint,
+        "options": json.loads(source.options or "{}"),
+        "visible_roles": list(source.visible_roles),
+        "status": source.status,
+        "use_count": source.use_count,
+        "last_used_at": source.last_used_at,
+        "created_at": source.created_at,
+    }
+
+
+def _serialize_mcp(server: McpServer) -> dict:
+    return {
+        "id": server.id,
+        "name": server.name,
+        "transport": server.transport,
+        "endpoint": server.endpoint,
+        "description": server.description,
+        "visible_roles": list(server.visible_roles),
+        "status": server.status,
+        "created_at": server.created_at,
+    }
+
+
+def register_context_routes(
+    application: FastAPI,
+    database: Database,
+    settings: ControlPlaneConfig,
+    *,
+    transport: SyncTransport | None = None,
+) -> None:
+    proxy_transport = transport or urllib_transport
+
+    def _require_context_admin(conn, user_id: str) -> None:
+        if not has_permission(conn, user_id, "context.manage"):
+            raise HTTPException(status_code=403, detail="context.manage is required")
+
+    def _gateway_actor(conn, authorization: str | None) -> tuple:
+        row = verify_gateway_token(conn, bearer_token(authorization))
+        if row is None:
+            raise HTTPException(status_code=401, detail="unknown or expired token")
+        if not has_permission(conn, row[1], "agent.use"):
+            raise HTTPException(status_code=403, detail="agent.use is required")
+        return row
+
+    # -- admin: knowledge sources -----------------------------------------
+
+    @application.get("/context-sources")
+    def context_source_inventory(
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn:
+            actor = authenticated_user(conn, authorization)
+            _require_context_admin(conn, actor[1])
+            return {
+                "sources": [_serialize_source(source) for source in list_sources(conn, actor[5])]
+            }
+
+    @application.post("/context-sources", status_code=201)
+    def context_source_create(
+        body: SourceCreate,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_context_admin(conn, actor[1])
+            try:
+                source_id = create_source(
+                    conn,
+                    org_id=actor[5],
+                    name=body.name,
+                    kind=body.kind,
+                    endpoint_url=body.endpoint_url,
+                    options=body.options,
+                    visible_roles=body.visible_roles,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            if body.secret:
+                set_source_secret(
+                    conn,
+                    org_id=actor[5],
+                    source_id=source_id,
+                    cipher=_cipher(settings),
+                    secret=body.secret,
+                )
+            record_event(
+                conn,
+                action="context_source.create",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=source_id,
+                detail={
+                    "name": body.name,
+                    "kind": body.kind,
+                    "has_secret": bool(body.secret),
+                },
+            )
+            return {"source_id": source_id, "status": "active"}
+
+    @application.post("/context-sources/{source_id}")
+    def context_source_update(
+        source_id: str,
+        body: SourceUpdate,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_context_admin(conn, actor[1])
+            try:
+                updated = update_source(
+                    conn,
+                    org_id=actor[5],
+                    source_id=source_id,
+                    name=body.name,
+                    kind=body.kind,
+                    endpoint_url=body.endpoint_url,
+                    options=body.options,
+                    visible_roles=body.visible_roles,
+                )
+                if updated and "secret" in body.model_fields_set:
+                    cipher = _cipher(settings) if body.secret else None
+                    updated = set_source_secret(
+                        conn,
+                        org_id=actor[5],
+                        source_id=source_id,
+                        cipher=cipher,
+                        secret=body.secret,
+                    )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            if not updated:
+                raise HTTPException(status_code=404, detail="context source not found")
+            record_event(
+                conn,
+                action="context_source.update",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=source_id,
+                detail={"fields": sorted(body.model_fields_set)},
+            )
+            return {"source_id": source_id, "updated": True}
+
+    @application.post("/context-sources/{source_id}/status")
+    def context_source_status(
+        source_id: str,
+        body: SourceStatus,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_context_admin(conn, actor[1])
+            try:
+                updated = set_source_status(
+                    conn, org_id=actor[5], source_id=source_id, status=body.status
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            if not updated:
+                raise HTTPException(status_code=404, detail="context source not found")
+            record_event(
+                conn,
+                action="context_source.status",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=source_id,
+                detail={"status": body.status},
+            )
+            return {"source_id": source_id, "status": body.status}
+
+    # -- admin: MCP tool directory ----------------------------------------
+
+    @application.get("/mcp-servers")
+    def mcp_server_inventory(
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn:
+            actor = authenticated_user(conn, authorization)
+            _require_context_admin(conn, actor[1])
+            return {
+                "servers": [_serialize_mcp(server) for server in list_mcp_servers(conn, actor[5])]
+            }
+
+    @application.post("/mcp-servers", status_code=201)
+    def mcp_server_create(
+        body: McpServerCreate,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_context_admin(conn, actor[1])
+            try:
+                server_id = create_mcp_server(
+                    conn,
+                    org_id=actor[5],
+                    name=body.name,
+                    transport=body.transport,
+                    endpoint=body.endpoint,
+                    description=body.description,
+                    visible_roles=body.visible_roles,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            record_event(
+                conn,
+                action="mcp_server.create",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=server_id,
+                detail={"name": body.name, "transport": body.transport},
+            )
+            return {"server_id": server_id, "status": "active"}
+
+    @application.post("/mcp-servers/{server_id}")
+    def mcp_server_update(
+        server_id: str,
+        body: McpServerUpdate,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_context_admin(conn, actor[1])
+            try:
+                updated = update_mcp_server(
+                    conn,
+                    org_id=actor[5],
+                    server_id=server_id,
+                    name=body.name,
+                    transport=body.transport,
+                    endpoint=body.endpoint,
+                    description=body.description,
+                    visible_roles=body.visible_roles,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            if not updated:
+                raise HTTPException(status_code=404, detail="MCP server not found")
+            record_event(
+                conn,
+                action="mcp_server.update",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=server_id,
+                detail={"fields": sorted(body.model_fields_set)},
+            )
+            return {"server_id": server_id, "updated": True}
+
+    @application.post("/mcp-servers/{server_id}/status")
+    def mcp_server_status(
+        server_id: str,
+        body: McpServerStatus,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_context_admin(conn, actor[1])
+            try:
+                updated = set_mcp_server_status(
+                    conn, org_id=actor[5], server_id=server_id, status=body.status
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            if not updated:
+                raise HTTPException(status_code=404, detail="MCP server not found")
+            record_event(
+                conn,
+                action="mcp_server.status",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=server_id,
+                detail={"status": body.status},
+            )
+            return {"server_id": server_id, "status": body.status}
+
+    # -- gateway: visible context and tools --------------------------------
+
+    @application.get("/context/sources")
+    def my_context_sources(
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            row = _gateway_actor(conn, authorization)
+            role_ids = user_role_ids(conn, row[1])
+            sources = visible_sources(conn, row[5], role_ids)
+            return {
+                "sources": [
+                    {"id": source.id, "name": source.name, "kind": source.kind}
+                    for source in sources
+                ]
+            }
+
+    @application.post("/context/sources/{source_id}/retrieve")
+    def retrieve_context(
+        source_id: str,
+        body: RetrieveRequest,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            row = _gateway_actor(conn, authorization)
+            try:
+                query = validate_query(body.query)
+                top_k = validate_top_k(body.top_k)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            role_ids = user_role_ids(conn, row[1])
+            source = get_source(conn, row[5], source_id)
+            if (
+                source is None
+                or source.status != "active"
+                or not is_visible(source.visible_roles, role_ids)
+            ):
+                raise HTTPException(status_code=404, detail="context source not found")
+            secret: str | None = None
+            if source.has_secret:
+                ciphertext = source_secret_ciphertext(conn, row[5], source_id)
+                if not ciphertext:
+                    raise HTTPException(status_code=503, detail="context source credential is missing")
+                try:
+                    secret = _cipher(settings).decrypt(ciphertext)
+                except ValueError as exc:
+                    raise HTTPException(status_code=503, detail=str(exc)) from exc
+            url, payload, headers = build_retrieve_request(
+                source.kind, source.endpoint_url, source.options, secret, query, top_k
+            )
+            try:
+                upstream = proxy_transport(url, payload, headers)
+            except (OSError, ValueError) as exc:
+                raise HTTPException(status_code=502, detail="context source endpoint failed") from exc
+            hits = normalize_retrieve_response(source.kind, upstream)
+            record_source_use(conn, source.id)
+            record_event(
+                conn,
+                action="context.retrieve",
+                actor_id=row[1],
+                org_id=row[5],
+                target=source.id,
+                detail={
+                    "source": source.name,
+                    "top_k": top_k,
+                    "query_chars": len(query),
+                    "hits": len(hits),
+                },
+            )
+            return {
+                "source_id": source.id,
+                "source_name": source.name,
+                "kind": source.kind,
+                "count": len(hits),
+                "hits": hits,
+                "raw": upstream,
+            }
+
+    @application.get("/context/tools")
+    def my_context_tools(
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            row = _gateway_actor(conn, authorization)
+            role_ids = user_role_ids(conn, row[1])
+            servers = visible_mcp_servers(conn, row[5], role_ids)
+            return {
+                "tools": [
+                    {
+                        "id": server.id,
+                        "name": server.name,
+                        "transport": server.transport,
+                        "endpoint": server.endpoint,
+                        "description": server.description,
+                    }
+                    for server in servers
+                ]
+            }
+
+
+__all__ = ["register_context_routes"]
