@@ -15,6 +15,9 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 COPY control_plane /app/control_plane
+# The license verifier lives in the vendor tree; ship only that package so the
+# slim image stays free of the full Hermes runtime (tools/ is otherwise absent).
+COPY tools/license_issuer /app/tools/license_issuer
 COPY deploy/server/backup.py /app/backup.py
 
 RUN pip install --no-cache-dir \

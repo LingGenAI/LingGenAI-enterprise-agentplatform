@@ -1,0 +1,6 @@
+*
+!control_plane
+!control_plane/**
+!tools/license_issuer
+!tools/license_issuer/**
+!deploy/server/backup.py

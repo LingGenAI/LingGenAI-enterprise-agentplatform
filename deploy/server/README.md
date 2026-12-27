@@ -33,6 +33,12 @@
 
 前置：Docker 20+ / docker compose v2；本仓库代码。
 
+> **网络受限环境**：Docker Hub 直连超时时，先经镜像源拉取基础镜像再构建：
+> ```bash
+> docker pull docker.m.daocloud.io/library/python:3.12-slim && docker tag docker.m.daocloud.io/library/python:3.12-slim python:3.12-slim
+> docker pull docker.m.daocloud.io/library/caddy:2-alpine && docker tag docker.m.daocloud.io/library/caddy:2-alpine caddy:2-alpine
+> ```
+
 ```bash
 cd deploy/server
 cp .env.example .env

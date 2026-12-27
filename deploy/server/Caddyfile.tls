@@ -22,7 +22,9 @@
 	}
 
 	@foreign header Sec-Fetch-Site cross-site
-	respond @foreign 403
+	handle @foreign {
+		respond 403
+	}
 
 	handle_path /api/* {
 		reverse_proxy {$CONTROL_UPSTREAM:control-plane:8000}

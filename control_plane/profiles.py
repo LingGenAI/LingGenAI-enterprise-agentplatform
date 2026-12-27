@@ -5,25 +5,60 @@ effects cannot participate in that transaction, so callers must not catch and
 suppress failures before committing. Every enterprise user receives a named
 profile whose id is derived from the immutable user id, never from a reusable
 username.
+
+Two deployment shapes share this module:
+
+- the full product (control plane embedded next to the gateway) uses
+  ``HermesProfileAdapter`` against ``hermes_cli``'s profile implementation;
+- the slim enterprise-server image ships no Hermes runtime, so
+  ``RegistryProfileAdapter`` keeps the user↔profile registry working while the
+  directories and gateway routes live with the client runtimes. Session
+  revocation — the actual lock — is SQL done here, never adapter magic.
 """
 
 from __future__ import annotations
 
+import logging
 import sqlite3
+import types
 import uuid
 from pathlib import Path
 
-from hermes_cli.gateway_multiplex_served import notify_multiplexer_profiles_changed
-from hermes_cli.profile_provision import ProfileCreateRequest, provision_profile
-from hermes_cli.profiles import (
-    get_profile_dir,
-    normalize_profile_name,
-    parked_marker_path,
-    profile_exists,
-    profile_is_parked,
-)
-
 from .rbac import create_user
+
+logger = logging.getLogger(__name__)
+
+
+def _load_hermes_profile_api() -> types.SimpleNamespace | None:
+    """Import Hermes' profile entry points once, or None outside the full tree."""
+
+    try:
+        from hermes_cli.gateway_multiplex_served import (
+            notify_multiplexer_profiles_changed,
+        )
+        from hermes_cli.profile_provision import ProfileCreateRequest, provision_profile
+        from hermes_cli.profiles import (
+            get_profile_dir,
+            normalize_profile_name,
+            parked_marker_path,
+            profile_exists,
+            profile_is_parked,
+        )
+    except ImportError:
+        return None
+    return types.SimpleNamespace(
+        notify_multiplexer_profiles_changed=notify_multiplexer_profiles_changed,
+        profile_create_request=ProfileCreateRequest,
+        provision_profile=provision_profile,
+        get_profile_dir=get_profile_dir,
+        normalize_profile_name=normalize_profile_name,
+        parked_marker_path=parked_marker_path,
+        profile_exists=profile_exists,
+        profile_is_parked=profile_is_parked,
+    )
+
+
+_HERMES_PROFILE_API = _load_hermes_profile_api()
 
 
 class HermesProfileAdapter:
@@ -31,7 +66,8 @@ class HermesProfileAdapter:
 
     @staticmethod
     def canonical_name(profile_id: str) -> str:
-        return normalize_profile_name(profile_id)
+        assert _HERMES_PROFILE_API is not None
+        return _HERMES_PROFILE_API.normalize_profile_name(profile_id)
 
     @staticmethod
     def create(profile_id: str) -> Path:
@@ -41,8 +77,9 @@ class HermesProfileAdapter:
         mirrored from the launch profile into an enterprise user's island.
         """
 
-        result = provision_profile(
-            ProfileCreateRequest(
+        assert _HERMES_PROFILE_API is not None
+        result = _HERMES_PROFILE_API.provision_profile(
+            _HERMES_PROFILE_API.profile_create_request(
                 name=profile_id,
                 alias=False,
                 no_skills=True,
@@ -53,44 +90,107 @@ class HermesProfileAdapter:
 
     @staticmethod
     def path(profile_id: str) -> Path:
-        return get_profile_dir(profile_id)
+        assert _HERMES_PROFILE_API is not None
+        return _HERMES_PROFILE_API.get_profile_dir(profile_id)
 
     @staticmethod
     def exists(profile_id: str) -> bool:
-        return profile_exists(profile_id)
+        assert _HERMES_PROFILE_API is not None
+        return _HERMES_PROFILE_API.profile_exists(profile_id)
 
     @staticmethod
     def is_frozen(profile_id: str) -> bool:
-        return profile_is_parked(get_profile_dir(profile_id))
+        assert _HERMES_PROFILE_API is not None
+        return _HERMES_PROFILE_API.profile_is_parked(
+            _HERMES_PROFILE_API.get_profile_dir(profile_id)
+        )
 
     @classmethod
     def freeze(cls, profile_id: str) -> None:
         """Park a live profile so the host gateway drops its execution routes."""
 
         path = cls._live_profile_path(profile_id)
-        parked_marker_path(path).touch()
-        notify_multiplexer_profiles_changed(profile_id)
+        _HERMES_PROFILE_API.parked_marker_path(path).touch()
+        _HERMES_PROFILE_API.notify_multiplexer_profiles_changed(profile_id)
 
     @classmethod
     def resume(cls, profile_id: str) -> None:
         """Unpark a live profile and ask the host gateway to serve it again."""
 
         path = cls._live_profile_path(profile_id)
-        parked_marker_path(path).unlink(missing_ok=True)
-        notify_multiplexer_profiles_changed(profile_id)
+        _HERMES_PROFILE_API.parked_marker_path(path).unlink(missing_ok=True)
+        _HERMES_PROFILE_API.notify_multiplexer_profiles_changed(profile_id)
+
+    @classmethod
+    def _live_profile_path(cls, profile_id: str) -> Path:
+        assert _HERMES_PROFILE_API is not None
+        if not _HERMES_PROFILE_API.profile_exists(profile_id):
+            raise FileNotFoundError(f"Profile {profile_id!r} does not exist")
+        return _HERMES_PROFILE_API.get_profile_dir(profile_id)
+
+
+class RegistryProfileAdapter:
+    """Filesystem-free adapter for the slim enterprise-server image.
+
+    The server owns the user↔profile registry rows; profile directories and
+    gateway routes belong to the client runtimes (server-hosted runtimes are a
+    V2 concern). Provisions and parks are logged no-ops; the security-relevant
+    work — revoking sessions, flipping the user status — happens in
+    ProfileLifecycle's SQL either way.
+    """
 
     @staticmethod
-    def _live_profile_path(profile_id: str) -> Path:
-        if not profile_exists(profile_id):
-            raise FileNotFoundError(f"Profile {profile_id!r} does not exist")
-        return get_profile_dir(profile_id)
+    def canonical_name(profile_id: str) -> str:
+        cleaned = "".join(
+            char if char.isalnum() or char in "-_" else "_" for char in profile_id.lower()
+        ).strip("_")
+        return cleaned or "profile"
+
+    @staticmethod
+    def create(profile_id: str) -> Path | None:
+        logger.debug("registry-mode provisioning for %s (no server filesystem)", profile_id)
+        return None
+
+    @staticmethod
+    def path(profile_id: str) -> Path:
+        raise RuntimeError(
+            "the enterprise server image hosts no profile filesystem; "
+            "profiles live with the client runtimes"
+        )
+
+    @staticmethod
+    def exists(profile_id: str) -> bool:
+        return False
+
+    @staticmethod
+    def is_frozen(profile_id: str) -> bool:
+        return False
+
+    @staticmethod
+    def freeze(profile_id: str) -> None:
+        logger.debug("registry-mode freeze for %s (sessions revoked by SQL)", profile_id)
+
+    @staticmethod
+    def resume(profile_id: str) -> None:
+        logger.debug("registry-mode resume for %s", profile_id)
+
+
+def default_profile_adapter() -> HermesProfileAdapter | RegistryProfileAdapter:
+    """Pick the adapter for this deployment: full tree when importable."""
+
+    if _HERMES_PROFILE_API is None:
+        return RegistryProfileAdapter()
+    return HermesProfileAdapter()
 
 
 class ProfileLifecycle:
     """Coordinate control-plane user state with one Hermes Profile per user."""
 
-    def __init__(self, adapter: HermesProfileAdapter | None = None) -> None:
-        self._adapter = adapter or HermesProfileAdapter()
+    def __init__(
+        self,
+        adapter: HermesProfileAdapter | RegistryProfileAdapter | None = None,
+    ) -> None:
+        self._adapter = adapter or default_profile_adapter()
 
     def provision_user(
         self,
@@ -235,4 +335,9 @@ class ProfileLifecycle:
         )
 
 
-__all__ = ["HermesProfileAdapter", "ProfileLifecycle"]
+__all__ = [
+    "HermesProfileAdapter",
+    "ProfileLifecycle",
+    "RegistryProfileAdapter",
+    "default_profile_adapter",
+]
