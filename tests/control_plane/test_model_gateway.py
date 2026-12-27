@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from control_plane import ControlPlaneConfig, Database, create_app
 from control_plane.credentials import CredentialCipher, add_credential
-from control_plane.model_catalog import create_model, set_model_status
+from control_plane.model_catalog import create_model, set_model_status, set_model_visible_roles
 from control_plane.quota import begin_request, upsert_policy
 from control_plane.rbac import assign_role, create_organization, create_user
 from control_plane.sessions import issue_session
@@ -459,3 +459,49 @@ def test_streaming_upstream_error_returns_502_and_releases_the_slot(
     assert stream.closed
     assert _inflight(database) == 0
     assert _usage_rows(database) == []
+
+
+def test_role_visibility_hides_models_from_users_without_a_matching_role(
+    config: ControlPlaneConfig, database: Database
+) -> None:
+    seeded = _seed(database, config)
+    with database.connect() as conn, conn:
+        set_model_visible_roles(
+            conn,
+            org_id=seeded["org_id"],
+            model_id=seeded["lite_id"],
+            roles=["builtin:org_admin"],
+        )
+        boss_id = create_user(conn, seeded["org_id"], "boss")
+        assign_role(conn, boss_id, "builtin:org_admin")
+        boss_token = issue_session(conn, boss_id, idp="local", ttl_seconds=3600).token
+    calls: list[str] = []
+
+    def transport(url: str, payload: dict, headers: dict) -> dict:
+        calls.append(payload["model"])
+        return _response()
+
+    with TestClient(create_app(config, gateway_transport=transport)) as client:
+        alice_headers = {"Authorization": f"Bearer {seeded['token']}"}
+        listed = client.get("/v1/models", headers=alice_headers).json()
+        assert [item["id"] for item in listed["data"]] == ["deepseek-chat"]
+        hidden = client.post(
+            "/v1/chat/completions",
+            json={"model": "deepseek-lite", "messages": []},
+            headers={**alice_headers, "X-Request-Id": "req-h"},
+        )
+        assert hidden.status_code == 404
+
+        boss_headers = {"Authorization": f"Bearer {boss_token}"}
+        boss_listed = client.get("/v1/models", headers=boss_headers).json()
+        assert [item["id"] for item in boss_listed["data"]] == ["deepseek-chat", "deepseek-lite"]
+        visible = client.post(
+            "/v1/chat/completions",
+            json={"model": "deepseek-lite", "messages": []},
+            headers={**boss_headers, "X-Request-Id": "req-b"},
+        )
+        assert visible.status_code == 200
+
+    assert calls == ["deepseek-lite-upstream"]
+    assert [row[1] for row in _usage_rows(database)] == ["deepseek-lite"]
+    assert _inflight(database) == 0

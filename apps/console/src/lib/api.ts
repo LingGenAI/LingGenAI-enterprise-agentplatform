@@ -170,10 +170,21 @@ export const createModel = (input: {
   provider: string;
   upstream_url: string;
   upstream_model?: string;
+  visible_roles?: string[];
+  input_price_per_1k?: number | null;
+  output_price_per_1k?: number | null;
 }) => api<{ model_id: string; status: string }>("POST", "/models", input);
 export const updateModel = (
   id: string,
-  input: { display_name?: string; provider?: string; upstream_url?: string; upstream_model?: string },
+  input: {
+    display_name?: string;
+    provider?: string;
+    upstream_url?: string;
+    upstream_model?: string;
+    visible_roles?: string[] | null;
+    input_price_per_1k?: number | null;
+    output_price_per_1k?: number | null;
+  },
 ) => api<{ model_id: string; updated: boolean }>("POST", `/models/${id}`, input);
 export const setModelStatus = (id: string, status: string) =>
   api<{ model_id: string; status: string }>("POST", `/models/${id}/status`, { status });
@@ -287,4 +298,7 @@ export interface ModelItem {
   upstream_url: string;
   upstream_model: string;
   status: string;
+  visible_roles: string[];
+  input_price_per_1k: number | null;
+  output_price_per_1k: number | null;
 }

@@ -240,6 +240,9 @@ describe("console App authorization", () => {
           upstream_url: "https://llm.example.com/v1/chat/completions",
           upstream_model: "deepseek-upstream",
           status: "active",
+          visible_roles: ["builtin:user"],
+          input_price_per_1k: 0.002,
+          output_price_per_1k: 0.008,
         },
       ],
     });
@@ -248,5 +251,6 @@ describe("console App authorization", () => {
     expect(container.querySelector("nav")?.textContent ?? "").toContain("模型目录");
     expect(container.textContent).toContain("deepseek-chat");
     expect(container.textContent).toContain("deepseek-upstream");
+    expect(container.textContent).toContain("builtin:user");
   });
 });

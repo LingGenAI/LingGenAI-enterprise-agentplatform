@@ -67,7 +67,7 @@
 
 ## V1.1 Backlog（按交付顺序）
 
-- [x] **B1 模型目录 + 企业模型网关**（已交付，control_plane 0.5.0）：migration v13 `models` 表（name / display_name / provider / upstream_url / upstream_model / status，按 org 隔离）+ 管理面 `GET/POST /models`、`POST /models/{id}/status`、`POST /models/{id}`（`models.manage` 权限，审计 `model.create` / `model.status` / `model.update`）+ 控制台「模型目录」页 + 网关 `GET /v1/models`（分发）与 `POST /v1/chat/completions`（按条目上游地址转发并改写上游模型 ID、按 Provider 从凭证池取密钥、配额拦截/降级、并发上限、计量，支持 SSE 流式）。验收：管理员在控制台登记模型 → 用户 `/v1/models` 可见 → `/v1/chat/completions` 走目录上游并记账；停用即 404（tests/control_plane/test_model_gateway.py、test_model_catalog.py 共 15 项）。
+- [x] **B1 模型目录 + 企业模型网关**（已交付，control_plane 0.5.0）：migration v13 `models` 表（name / display_name / provider / upstream_url / upstream_model / status，按 org 隔离）+ migration v14（`model_roles` 角色级可见性、`input_price_per_1k` / `output_price_per_1k` 目录单价）+ 管理面 `GET/POST /models`、`POST /models/{id}/status`、`POST /models/{id}`（`models.manage` 权限，审计 `model.create` / `model.status` / `model.update`）+ 控制台「模型目录」页 + 网关 `GET /v1/models`（分发，按组织 + 角色可见性过滤）与 `POST /v1/chat/completions`（按条目上游地址转发并改写上游模型 ID、按 Provider 从凭证池取密钥、配额拦截/降级（降级目标同样校验可见性）、并发上限、计量，支持 SSE 流式）；目录单价优先于平台 `model_rates` 进入用量报表计费。验收：管理员在控制台登记模型（可选可见角色与单价）→ 目标用户 `/v1/models` 可见 → `/v1/chat/completions` 走目录上游并记账、报表按目录单价计费；停用或不可见即 404（tests/control_plane/test_model_gateway.py、test_model_catalog.py）。
 - [ ] **B2 Agent 预设模板库**：预设模板 CRUD（系统提示词/技能集/工具集/默认模型/配额引用）+ 团队/用户绑定 + provision 时自动套用。验收：新建用户自动继承其团队预设。
 - [ ] **B3 技能包管理**：上传 ZIP → 校验 → 组织技能库 → 绑定预设 → 桌面端同步。验收：上传一次技能包后目标用户桌面端可见并注入提示词。
 - [ ] **B4 LDAP/AD 认证**：LDAP bind 登录 + 现有 OIDC/本地账号并存；TOTP 作为可选第二步。验收：企业 AD 账号直接登录管理台与桌面端。
@@ -76,4 +76,4 @@
 ## 备注
 
 - Weftrix 为 0.1.0，以上能力为其文章自述（未实测）；LingGen 控制面 0.4.0 为 107 项测试 + 容器 E2E 验证过的交付物。
-- 本文档为规划稿；**V1.1 进展：B1 已交付（control_plane 0.5.0，122 项测试），B2–B4 未开始**。B1 交付范围见 `deploy/server/README.md`「企业模型网关（V1.1）」；尚未含：按角色/团队级模型可见性（当前 org 级）、单价字段进目录（现仍由 `model_rates` 维护）、桌面端自动消费 `/v1/models`。
+- 本文档为规划稿；**V1.1 进展：B1 已交付（control_plane 0.5.0，126 项测试），B2–B4 未开始**。B1 交付范围见 `deploy/server/README.md`「企业模型网关（V1.1）」：模型目录（org 隔离 + 角色级可见性 + 目录单价）→ 管理面 → 控制台 → 网关下发 `GET /v1/models` 与 `/v1/chat/completions` 路由（配额/并发/降级、凭证池、计量、SSE 流式）；目录单价优先于 `model_rates` 参与报表计费。尚未含：桌面端自动消费 `/v1/models`（客户端模型选型仍由桌面端自身配置）。

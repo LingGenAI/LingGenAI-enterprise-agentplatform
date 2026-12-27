@@ -34,7 +34,13 @@ from .config import ControlPlaneConfig
 from .credentials import CredentialCipher, PoolEmptyError, acquire_credential
 from .database import Database
 from .license import LicenseError, LicenseService
-from .model_catalog import ModelEntry, list_active_models, resolve_active_model
+from .model_catalog import (
+    ModelEntry,
+    is_visible_to,
+    list_active_models,
+    resolve_active_model,
+    user_role_ids,
+)
 from .quota import begin_request, check_concurrency, check_period_quota, end_request
 from .rbac import has_permission
 from .sessions import verify_session
@@ -212,7 +218,12 @@ class ModelGateway:
                 raise HTTPException(status_code=401, detail="unknown or expired session")
             if not has_permission(conn, row[1], "agent.use"):
                 raise HTTPException(status_code=403, detail="agent.use is required")
-            return list_active_models(conn, row[5])
+            role_ids = user_role_ids(conn, row[1])
+            return [
+                entry
+                for entry in list_active_models(conn, row[5])
+                if is_visible_to(entry, role_ids)
+            ]
 
     # -- admission --------------------------------------------------------
 
@@ -231,8 +242,9 @@ class ModelGateway:
             requested = payload.get("model")
             if not isinstance(requested, str) or not requested:
                 raise HTTPException(status_code=400, detail="model is required")
+            role_ids = user_role_ids(conn, user_id)
             entry = resolve_active_model(conn, org_id, requested)
-            if entry is None:
+            if entry is None or not is_visible_to(entry, role_ids):
                 raise HTTPException(
                     status_code=404,
                     detail=f"model is not available in this organization: {requested}",
@@ -245,12 +257,18 @@ class ModelGateway:
                     raise HTTPException(
                         status_code=500, detail="degrade policy is missing a target model"
                     )
-                entry = resolve_active_model(conn, org_id, decision.degrade_model)
-                if entry is None:
+                target = resolve_active_model(conn, org_id, decision.degrade_model)
+                if target is None:
                     raise HTTPException(
                         status_code=500,
                         detail="degrade policy is missing a target model",
                     )
+                if not is_visible_to(target, role_ids):
+                    raise HTTPException(
+                        status_code=500,
+                        detail="degrade policy target model is not visible to this user",
+                    )
+                entry = target
             refusal = check_concurrency(conn, user_id)
             if refusal is not None:
                 raise _concurrency_refusal(refusal)

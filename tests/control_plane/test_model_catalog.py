@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -12,14 +13,19 @@ from control_plane import ControlPlaneConfig, Database, create_app
 from control_plane.model_catalog import (
     create_model,
     get_model,
+    is_visible_to,
     list_active_models,
     list_models,
     resolve_active_model,
+    set_model_pricing,
     set_model_status,
+    set_model_visible_roles,
     update_model,
 )
 from control_plane.rbac import assign_role, create_organization, create_user
+from control_plane.reports import set_model_rate, usage_report
 from control_plane.sessions import issue_session
+from control_plane.usage import UsageSummary, record_usage
 
 
 @pytest.fixture
@@ -261,3 +267,178 @@ def test_models_api_requires_models_manage_and_audits_changes(tmp_path: Path) ->
     assert "model.create" in actions
     assert "model.status" in actions
     assert "model.update" in actions
+
+
+def test_visible_roles_narrow_a_model_to_matching_roles(database: Database) -> None:
+    org = _seed_org(database)
+    other_org = _seed_org(database, "Globex")
+    with database.connect() as conn, conn:
+        model_id = create_model(
+            conn,
+            org_id=org,
+            name="vip-model",
+            provider="deepseek",
+            upstream_url="https://llm.example.com/v1/chat/completions",
+            visible_roles=["org_admin", "builtin:user"],  # names and ids both resolve
+        )
+        entry = resolve_active_model(conn, org, "vip-model")
+        assert entry is not None
+        assert entry.visible_roles == ("builtin:org_admin", "builtin:user")
+        assert is_visible_to(entry, {"builtin:user"})
+        assert not is_visible_to(entry, {"builtin:auditor"})
+
+        open_id = create_model(
+            conn,
+            org_id=org,
+            name="open-model",
+            provider="deepseek",
+            upstream_url="https://llm.example.com/v1/chat/completions",
+        )
+        open_entry = get_model(conn, org, open_id)
+        assert open_entry is not None and open_entry.visible_roles == ()
+        assert is_visible_to(open_entry, set())
+
+        with pytest.raises(ValueError, match="unknown role"):
+            create_model(
+                conn,
+                org_id=org,
+                name="bad-role-model",
+                provider="deepseek",
+                upstream_url="https://llm.example.com/v1/chat/completions",
+                visible_roles=["no_such_role"],
+            )
+
+        assert set_model_visible_roles(conn, org_id=org, model_id=model_id, roles=["auditor"])
+        assert resolve_active_model(conn, org, "vip-model").visible_roles == ("builtin:auditor",)
+        assert [e.name for e in list_models(conn, org)] == ["open-model", "vip-model"]
+        assert set_model_visible_roles(conn, org_id=org, model_id=model_id, roles=[])
+        assert resolve_active_model(conn, org, "vip-model").visible_roles == ()
+        assert not set_model_visible_roles(conn, org_id=other_org, model_id=model_id, roles=[])
+
+
+def test_catalog_prices_override_model_rates_per_organization(database: Database) -> None:
+    org = _seed_org(database)
+    other_org = _seed_org(database, "Globex")
+    now = datetime.now(timezone.utc)
+    day = now.date().isoformat()
+    summary = UsageSummary(
+        input_tokens=1000, output_tokens=500, tool_calls=0, usage_source="provider", estimated=False
+    )
+    with database.connect() as conn, conn:
+        model_id = create_model(
+            conn,
+            org_id=org,
+            name="priced-model",
+            provider="deepseek",
+            upstream_url="https://llm.example.com/v1/chat/completions",
+            input_price_per_1k=0.002,
+            output_price_per_1k=0.008,
+        )
+        entry = get_model(conn, org, model_id)
+        assert entry is not None
+        assert (entry.input_price_per_1k, entry.output_price_per_1k) == (0.002, 0.008)
+
+        with pytest.raises(ValueError, match="set together"):
+            create_model(
+                conn,
+                org_id=org,
+                name="half-priced",
+                provider="deepseek",
+                upstream_url="https://llm.example.com/v1/chat/completions",
+                input_price_per_1k=0.001,
+            )
+        with pytest.raises(ValueError, match="non-negative"):
+            set_model_pricing(
+                conn, org_id=org, model_id=model_id,
+                input_price_per_1k=-0.001, output_price_per_1k=0.002,
+            )
+        with pytest.raises(ValueError, match="set together"):
+            set_model_pricing(
+                conn, org_id=org, model_id=model_id,
+                input_price_per_1k=0.001, output_price_per_1k=None,
+            )
+
+        set_model_rate(conn, model="priced-model", input_price_per_1k=9.0, output_price_per_1k=9.0)
+        user_a = create_user(conn, org, "alice")
+        user_b = create_user(conn, other_org, "bob")
+        assert record_usage(
+            conn, request_id="req-a", org_id=org, user_id=user_a,
+            model="priced-model", summary=summary, ts=now,
+        )
+        assert record_usage(
+            conn, request_id="req-b", org_id=other_org, user_id=user_b,
+            model="priced-model", summary=summary, ts=now,
+        )
+
+    with database.connect() as conn:
+        own = usage_report(conn, scope="model", start=day, end=day, org_id=org)
+        assert [row.key for row in own.rows] == ["priced-model"]
+        assert own.rows[0].cost == pytest.approx((1000 * 0.002 + 500 * 0.008) / 1000.0)
+        assert own.unrated_models == []
+
+        # Another org has no catalog row: the operator rate still applies there.
+        fallback = usage_report(conn, scope="model", start=day, end=day, org_id=other_org)
+        assert fallback.rows[0].cost == pytest.approx((1000 * 9.0 + 500 * 9.0) / 1000.0)
+        assert fallback.unrated_models == []
+
+    with database.connect() as conn, conn:
+        assert set_model_pricing(
+            conn, org_id=org, model_id=model_id,
+            input_price_per_1k=None, output_price_per_1k=None,
+        )
+    with database.connect() as conn:
+        cleared = usage_report(conn, scope="model", start=day, end=day, org_id=org)
+        assert cleared.rows[0].cost == pytest.approx((1000 * 9.0 + 500 * 9.0) / 1000.0)
+
+
+def test_models_api_accepts_visibility_roles_and_prices(tmp_path: Path) -> None:
+    config, admin_token, _ = _api(tmp_path)
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    with TestClient(create_app(config)) as client:
+        created = client.post(
+            "/models",
+            headers=headers,
+            json={
+                "name": "priced-model",
+                "provider": "deepseek",
+                "upstream_url": "https://llm.example.com/v1/chat/completions",
+                "visible_roles": ["user"],
+                "input_price_per_1k": 0.002,
+                "output_price_per_1k": 0.008,
+            },
+        )
+        assert created.status_code == 200
+        model_id = created.json()["model_id"]
+        item = client.get("/models", headers=headers).json()["models"][0]
+        assert item["visible_roles"] == ["builtin:user"]
+        assert (item["input_price_per_1k"], item["output_price_per_1k"]) == (0.002, 0.008)
+
+        assert client.post(
+            f"/models/{model_id}", headers=headers, json={"visible_roles": []}
+        ).status_code == 200
+        item = client.get("/models", headers=headers).json()["models"][0]
+        assert item["visible_roles"] == []
+        assert item["input_price_per_1k"] == 0.002  # a roles-only update keeps prices
+
+        assert client.post(
+            f"/models/{model_id}",
+            headers=headers,
+            json={"input_price_per_1k": None, "output_price_per_1k": None},
+        ).status_code == 200
+        item = client.get("/models", headers=headers).json()["models"][0]
+        assert item["input_price_per_1k"] is None and item["output_price_per_1k"] is None
+
+        bad = client.post(
+            f"/models/{model_id}", headers=headers, json={"input_price_per_1k": 0.001}
+        )
+        assert bad.status_code == 400
+        assert client.post(
+            "/models",
+            headers=headers,
+            json={
+                "name": "bad-role-model",
+                "provider": "deepseek",
+                "upstream_url": "https://llm.example.com/v1/chat/completions",
+                "visible_roles": ["no_such_role"],
+            },
+        ).status_code == 400

@@ -107,6 +107,8 @@ curl -sS -N https://<主机名>/api/v1/chat/completions \
 - 权限：`models.manage` 管理「模型目录」（`platform_admin` / `org_admin` 内置拥有）；`agent.use` 调用网关（内置角色 `user` 即有）。
 - 停用（`disabled`）的模型既不出现在 `/v1/models`，调用也返回 404，不消耗凭证。
 - 模型目录条目按组织隔离：组织 A 的目录对组织 B 不可见、不可调用。
+- **可见角色（可选）**：条目设置 `visible_roles`（角色 id 或角色名，如 `user`、`org_admin`、自建角色名）后，只有持有这些角色的用户能在 `/v1/models` 看到并调用该模型；留空 = 全组织可见。降级目标模型对调用者不可见时按配置错误拒绝（500）。
+- **目录单价（可选）**：条目可设 `input_price_per_1k` / `output_price_per_1k`（每 1K tokens，须成对设置，同为 0 或正数；置空清除）。用量报表优先用本组织目录单价计费，未设时回退到平台 `model_rates`；两者都无则列入 `unrated_models`。
 
 ## TLS
 

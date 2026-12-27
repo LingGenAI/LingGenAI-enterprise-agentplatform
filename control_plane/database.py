@@ -421,6 +421,21 @@ MIGRATIONS = (
             "CREATE INDEX idx_models_org_status ON models (org_id, status)",
         ),
     ),
+    Migration(
+        version=14,
+        name="model_visibility_and_pricing",
+        statements=(
+            "ALTER TABLE models ADD COLUMN input_price_per_1k REAL",
+            "ALTER TABLE models ADD COLUMN output_price_per_1k REAL",
+            """
+            CREATE TABLE model_roles (
+                model_id TEXT NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+                role_id TEXT NOT NULL,
+                PRIMARY KEY (model_id, role_id)
+            )
+            """,
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

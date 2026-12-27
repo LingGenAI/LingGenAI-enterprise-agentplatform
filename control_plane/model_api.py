@@ -18,7 +18,9 @@ from .model_catalog import (
     ModelEntry,
     create_model,
     list_models,
+    set_model_pricing,
     set_model_status,
+    set_model_visible_roles,
     update_model,
 )
 from .rbac import has_permission
@@ -30,6 +32,9 @@ class ModelCreate(BaseModel):
     upstream_url: str
     display_name: str = ""
     upstream_model: str = ""
+    visible_roles: list[str] = []
+    input_price_per_1k: float | None = None
+    output_price_per_1k: float | None = None
 
 
 class ModelUpdate(BaseModel):
@@ -37,6 +42,9 @@ class ModelUpdate(BaseModel):
     provider: str = ""
     upstream_url: str = ""
     upstream_model: str = ""
+    visible_roles: list[str] | None = None
+    input_price_per_1k: float | None = None
+    output_price_per_1k: float | None = None
 
 
 class ModelStatus(BaseModel):
@@ -57,6 +65,9 @@ def _serialize(entry: ModelEntry) -> dict:
         "upstream_url": entry.upstream_url,
         "upstream_model": entry.upstream_model,
         "status": entry.status,
+        "visible_roles": list(entry.visible_roles),
+        "input_price_per_1k": entry.input_price_per_1k,
+        "output_price_per_1k": entry.output_price_per_1k,
     }
 
 
@@ -89,6 +100,9 @@ def register_model_routes(application: FastAPI, database: Database) -> None:
                     provider=body.provider,
                     upstream_url=body.upstream_url,
                     upstream_model=body.upstream_model or None,
+                    input_price_per_1k=body.input_price_per_1k,
+                    output_price_per_1k=body.output_price_per_1k,
+                    visible_roles=body.visible_roles,
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -148,6 +162,18 @@ def register_model_routes(application: FastAPI, database: Database) -> None:
                     upstream_url=body.upstream_url or None,
                     upstream_model=body.upstream_model or None,
                 )
+                if updated and "visible_roles" in body.model_fields_set and body.visible_roles is not None:
+                    updated = set_model_visible_roles(
+                        conn, org_id=actor[5], model_id=model_id, roles=body.visible_roles
+                    )
+                if updated and ({"input_price_per_1k", "output_price_per_1k"} & body.model_fields_set):
+                    updated = set_model_pricing(
+                        conn,
+                        org_id=actor[5],
+                        model_id=model_id,
+                        input_price_per_1k=body.input_price_per_1k,
+                        output_price_per_1k=body.output_price_per_1k,
+                    )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
             if not updated:
@@ -158,6 +184,7 @@ def register_model_routes(application: FastAPI, database: Database) -> None:
                 actor_id=actor[1],
                 org_id=actor[5],
                 target=model_id,
+                detail={"fields": sorted(body.model_fields_set)},
             )
             return {"model_id": model_id, "updated": True}
 

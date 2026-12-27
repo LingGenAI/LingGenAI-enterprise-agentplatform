@@ -14,6 +14,9 @@ const EMPTY_FORM = {
   provider: "deepseek",
   upstream_url: "",
   upstream_model: "",
+  visible_roles: "",
+  input_price: "",
+  output_price: "",
 };
 
 /** 模型目录：企业模型网关的服务清单——模型别名 → 上游地址/模型 + 凭证池 Provider。 */
@@ -47,12 +50,28 @@ export default function ModelsPage() {
           onSubmit={(event) => {
             event.preventDefault();
             void run(async () => {
+              const roles = form.visible_roles
+                .split(",")
+                .map((role) => role.trim())
+                .filter(Boolean);
+              const priced = form.input_price.trim() !== "" || form.output_price.trim() !== "";
               await createModel({
                 name: form.name,
                 display_name: form.display_name || undefined,
                 provider: form.provider,
                 upstream_url: form.upstream_url,
                 upstream_model: form.upstream_model || undefined,
+                visible_roles: roles.length ? roles : undefined,
+                input_price_per_1k: priced
+                  ? form.input_price.trim() === ""
+                    ? null
+                    : Number(form.input_price)
+                  : undefined,
+                output_price_per_1k: priced
+                  ? form.output_price.trim() === ""
+                    ? null
+                    : Number(form.output_price)
+                  : undefined,
               });
               setForm(EMPTY_FORM);
               setNotice("模型已登记并对本组织启用。");
@@ -102,6 +121,30 @@ export default function ModelsPage() {
               onChange={(e) => setForm({ ...form, upstream_model: e.target.value })}
             />
           </Field>
+          <Field label="可见角色（可选）">
+            <input
+              className="input"
+              value={form.visible_roles}
+              placeholder="留空=全组织可见；如 user, org_admin"
+              onChange={(e) => setForm({ ...form, visible_roles: e.target.value })}
+            />
+          </Field>
+          <Field label="输入单价（每 1K tokens，可选）">
+            <input
+              className="input"
+              value={form.input_price}
+              placeholder="如 0.002"
+              onChange={(e) => setForm({ ...form, input_price: e.target.value })}
+            />
+          </Field>
+          <Field label="输出单价（每 1K tokens，可选）">
+            <input
+              className="input"
+              value={form.output_price}
+              placeholder="如 0.008"
+              onChange={(e) => setForm({ ...form, output_price: e.target.value })}
+            />
+          </Field>
           <button className="btn" type="submit" style={{ alignSelf: "end" }}>
             登记
           </button>
@@ -111,7 +154,17 @@ export default function ModelsPage() {
       <DataTable
         loading={loading}
         empty={error ? "数据加载失败，请重试" : undefined}
-        headers={["模型名", "显示名", "Provider", "上游模型 ID", "上游地址", "状态", "操作"]}
+        headers={[
+          "模型名",
+          "显示名",
+          "Provider",
+          "上游模型 ID",
+          "上游地址",
+          "可见角色",
+          "单价（每 1K 输入/输出）",
+          "状态",
+          "操作",
+        ]}
       >
         {models.map((model) => (
           <tr key={model.id}>
@@ -120,6 +173,14 @@ export default function ModelsPage() {
             <td>{model.provider}</td>
             <td className="muted">{model.upstream_model}</td>
             <td className="muted">{model.upstream_url}</td>
+            <td className="muted">
+              {model.visible_roles.length ? model.visible_roles.join(", ") : "全组织"}
+            </td>
+            <td className="muted">
+              {model.input_price_per_1k === null
+                ? "—"
+                : `${model.input_price_per_1k} / ${model.output_price_per_1k}`}
+            </td>
             <td>
               <StatusBadge status={model.status} />
             </td>

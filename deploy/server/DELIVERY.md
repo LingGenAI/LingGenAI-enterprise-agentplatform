@@ -1,0 +1,302 @@
+# LingGenAI Enterprise Server 交付手册
+
+> 适用版本：server v0.5.0（控制面 `control_plane` 0.5.0，含 V1.1 企业模型网关与模型目录）。
+> 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
+> 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
+
+---
+
+## 1. 交付物清单
+
+| 物品 | 获取方式 | 校验方式 |
+|---|---|---|
+| 发行包 `LingGenAI-Enterprise-Server-<版本>.tar.gz` | GitHub Release（或私有分发渠道） | `shasum -a 256 -c`（对照同名 `.sha256` 文件） |
+| 根证书 `caddy-local-root.crt`（仅自签部署） | 部署后从容器导出（见 §6.2） | `openssl verify` |
+| 一次性管理员密码 | **不随文档交付**，打印在 control-plane 首启日志 | §5 现场获取 |
+| 本手册、README | 发行包内 `deploy/server/` | — |
+
+发行包内容（自包含，客户只需 Docker）：
+
+```
+control_plane/            # 控制面源码（FastAPI，32 个模块，非 root uid 10001 运行）
+apps/console/dist/        # 管理台静态产物（预构建，无需 Node 环境）
+deploy/server/
+  docker-compose.yml      # console 发布 80/443；control-plane 仅内部 8000
+  Dockerfile.control-plane / Dockerfile.console / *.dockerignore
+  Caddyfile.tls / Caddyfile.plain
+  backup.py               # SQLite 在线备份（原子快照 + quick_check 校验）
+  linggen-backup.service / linggen-backup.timer   # systemd 夜间备份
+  .env.example            # 全部环境变量样例（22 个 EAP_ 键）
+  README.md / DELIVERY.md
+```
+
+**红线**：`.env`（含 `EAP_CREDENTIAL_ENCRYPTION_KEY`）绝不入包、绝不走聊天/邮件；密钥只在客户现场生成（§4.3）。
+
+---
+
+## 2. 客户环境要求
+
+| 项 | 最低要求 | 说明 |
+|---|---|---|
+| 操作系统 | Linux x86_64/arm64（systemd 可选） | 任何能跑 Docker 的发行版 |
+| Docker | 20+，含 docker compose v2 | `docker compose version` 可验证 |
+| 端口 | 80、443 入站（或自选高位端口） | 仅 console 对外；control-plane 不映射宿主机 |
+| 资源 | 2 vCPU / 2GB RAM / 10GB 磁盘 | 单机 SQLite 架构；容器内含 HEALTHCHECK |
+| 网络 | 服务器可达 Docker Hub 或镜像源；客户端可访问服务器 443 | 气隙/受限网络见 §4.1 |
+| 域名（可选） | 有公网域名 + 80/443 可达 → 自动 ACME 证书 | 无域名走自签 + 客户端信任（§6.2） |
+
+---
+
+## 3. 架构一句话
+
+```
+浏览器 ──HTTPS──> Caddy(console 容器, 80/443)
+                    ├─ 静态资源 apps/console/dist
+                    └─ /api/* 反代 ──> control-plane:8000 (仅容器网络, healthy 门禁)
+                                          └─ SQLite (eap-data 卷 /var/lib/linggen)
+```
+
+单机单副本、TLS 单入口、数据库不出容器卷——这是 V1 的明确边界（多副本/PostgreSQL/SSO 属 V2 路线，交付时不要对客户做超出此边界的承诺）。
+
+---
+
+## 4. 安装步骤
+
+### 4.1 受限网络准备（按需）
+
+Docker Hub 直连超时（国内网络常见），先经镜像源拉基础镜像再构建，Dockerfile 引用不变：
+
+```bash
+docker pull docker.m.daocloud.io/library/python:3.12-slim \
+  && docker tag docker.m.daocloud.io/library/python:3.12-slim python:3.12-slim
+docker pull docker.m.daocloud.io/library/caddy:2-alpine \
+  && docker tag docker.m.daocloud.io/library/caddy:2-alpine caddy:2-alpine
+```
+
+完全气隙环境：在有网的机器上 `docker compose build` 后 `docker save` 两个镜像，随安装介质携带，客户侧 `docker load`。
+
+### 4.2 解压与校验
+
+```bash
+tar -xzf LingGenAI-Enterprise-Server-0.5.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.5.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.5.0.tar.gz.sha256   # 必须输出 OK
+```
+
+### 4.3 生成环境变量（现场一次性动作）
+
+```bash
+cp .env.example .env
+chmod 600 .env
+# 生成凭据加密密钥（必填；丢失=已存凭据不可解，务必备份到客户密钥管理系统）
+openssl rand -hex 32   # 填入 EAP_CREDENTIAL_ENCRYPTION_KEY=
+```
+
+`.env` 关键项：
+
+| 键 | 必填 | 说明 |
+|---|---|---|
+| `EAP_CREDENTIAL_ENCRYPTION_KEY` | ✅ | 32 字节十六进制；泄密即全部凭据作废 |
+| `HTTP_PORT` / `HTTPS_PORT` | — | 默认 80/443；非 root 或端口冲突时改高位（如 8080/8443） |
+| `SITE_ADDRESS` | — | 公网域名→ACME 自动证书；留空 localhost→自签 |
+| `EAP_BOOTSTRAP_ADMIN_PASSWORD` | — | **建议不设**，让系统生成一次性密码走 §5 交接 |
+
+### 4.4 构建并启动
+
+```bash
+docker compose up -d --build
+docker compose ps        # 预期：console Up；control-plane Up (healthy)
+```
+
+---
+
+## 5. 首次启动与管理员交接（核心交付动作）
+
+这一步是把"管理权"交给客户指定管理员的正式流程，不要跳过：
+
+1. **取一次性密码**（只存在于首启日志，不落盘）：
+
+   ```bash
+   docker compose logs control-plane | grep 一次性密码
+   # 输出形如：初始管理员已创建：组织=默认组织 用户名=admin 一次性密码=xxxxxx
+   ```
+
+2. 客户管理员在浏览器打开 `https://<主机地址>[:端口]/`，用 **组织=默认组织、用户名=admin、一次性密码** 登录。
+3. 登录后整台锁定在 **强制修改初始密码页**：新密码 ≥12 位、不得与当前相同。改密成功自动进入控制台，**一次性密码立即作废**（旧值再登录返回 401）。
+4. 在控制台完成：创建客户自己的管理员账号 → 建组织/团队/用户 → 按需新建各业务账号 → 最后可在"用户与团队"停用初始 admin（可选，建议保留一个备份管理员）。
+
+**验收点**：交接完成后，交付工程师当场用一次性密码重试登录，必须失败（401）。
+
+---
+
+## 6. HTTPS 证书
+
+### 6.1 域名部署（推荐，生产形态）
+
+`.env` 设 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期 Let's Encrypt 证书（80 端口需公网可达）。无需任何手动证书操作。
+
+### 6.2 内网/localhost 自签部署
+
+Caddy 用内置本地 CA 签发；**根证书持久化在 `caddy-data` 卷**，容器重建不变，客户端只需信任一次：
+
+```bash
+# 部署机上导出根证书，分发给客户端
+docker compose exec -T console cat /data/caddy/pki/authorities/local/root.crt > caddy-local-root.crt
+```
+
+客户端信任（macOS，免 sudo）：
+
+```bash
+security add-trusted-cert -r trustRoot -p ssl \
+  -k ~/Library/Keychains/login.keychain-db caddy-local-root.crt
+```
+
+客户端信任（Linux）：
+
+```bash
+sudo cp caddy-local-root.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates
+```
+
+Firefox 使用独立信任库：设置 → 隐私与安全 → 证书 → 导入。浏览器仍报警告时先硬刷新（⌘⇧R / Ctrl+F5）。
+
+---
+
+## 7. 企业模型网关（V1.1 新增）
+
+控制面内置 OpenAI 兼容的企业模型网关：客户端（桌面端 / 任意 OpenAI SDK）用**自己的会话令牌**调用 `/api/v1/models` 与 `/api/v1/chat/completions`，由网关完成 模型目录解析 → 配额/并发 → 凭证池取密钥 → 转发上游 → 计量。
+
+> 网络要求：control-plane 容器需能出网访问你在目录里登记的上游地址（如 `https://api.deepseek.com/v1/chat/completions`）；气隙环境把上游指向内网模型服务即可。
+
+### 7.1 配置步骤（控制台 → 资源管理）
+
+1. **凭证池**：添加 Provider 凭证（如 Provider=`deepseek`、密钥=`sk-...`）——同一 Provider 可放多把 key，网关按 LRU 轮转。
+2. **模型目录**：登记模型条目：模型名（网关别名，如 `deepseek-chat`）、Provider（决定用哪组凭证）、上游地址（完整 chat-completions URL）、上游模型 ID（留空=同名）、显示名；可选：
+   - **可见角色**：逗号分隔的角色 id 或角色名（如 `user`、`org_admin`）；留空=全组织可见；设置后仅持有这些角色的用户可见/可调用。
+   - **目录单价**：输入/输出单价（每 1K tokens，须成对设置；置空清除）。用量报表优先按目录单价计费，未设时回退平台费率。
+3. **配额**（可选）：在「配额」页为组织/用户设置日/月 token 上限与超限动作（拦截，或降级到目录中另一模型）。
+4. 客户端侧确认：用管理台同一套账号拿会话令牌，即可调用 `/api/v1/models`。
+
+### 7.2 验收命令
+
+```bash
+# 1) 模型分发面：应只列出当前组织已启用且当前角色可见的模型
+curl -sS https://<地址>/api/v1/models -H "Authorization: Bearer $EAP_TOKEN"
+
+# 2) 对话转发（非流式）：model 用网关别名
+curl -sS https://<地址>/api/v1/chat/completions \
+  -H "Authorization: Bearer $EAP_TOKEN" -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-chat","messages":[{"role":"user","content":"用一句话介绍你自己"}]}'
+
+# 3) 流式（SSE）
+curl -sS -N https://<地址>/api/v1/chat/completions \
+  -H "Authorization: Bearer $EAP_TOKEN" -H "Content-Type: application/json" \
+  -d '{"model":"deepseek-chat","stream":true,"messages":[{"role":"user","content":"hello"}]}'
+```
+
+### 7.3 语义要点（向客户解释）
+
+- 停用（`disabled`）或不可见（角色不匹配）的模型：`/v1/models` 不出现，调用返回 **404**，不消耗凭证。
+- 模型目录**按组织隔离**：组织 A 的目录对组织 B 不可见、不可调用。
+- `stream: true` 以 SSE 透传；网关向厂商请求 `stream_options.include_usage` 并取末包 usage 记账；末包缺 usage 记 estimated（报表单列，不混入精确计费）。
+- 上游故障返回 502；凭证池无可用 key 返回 503；配额/并发超限返回 429（detail 含 scope/limit/current）。
+
+---
+
+## 8. 交付验收清单（逐项打勾，双方签字）
+
+| # | 验收项 | 通过标准 | 结果 |
+|---|---|---|---|
+| 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
+| 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.5.0`、不含数据库路径 | ☐ |
+| 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
+| 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
+| 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
+| 7 | 登录锁定 | 连续 5 次错误密码后第 6 次返回 429（15 分钟后自动解锁） | ☐ |
+| 8 | 备份可用 | `docker compose exec -T control-plane python /app/backup.py /var/lib/linggen/backups` 输出 `integrity: ok` | ☐ |
+| 9 | 指标暴露 | `curl -s https://<地址>/api/metrics | grep eap_build_info` 有输出（未关闭 metrics 时） | ☐ |
+| 10 | 重启不丢数据 | `docker compose restart` 后管理员登录仍正常（数据库在卷中） | ☐ |
+| 11 | 密钥移交 | `EAP_CREDENTIAL_ENCRYPTION_KEY` 已存入客户密钥管理系统，交付方不留副本 | ☐ |
+| 12 | 模型网关可用（V1.1） | 控制台登记凭证 + 模型后，`/api/v1/models` 列出该模型；`/api/v1/chat/completions` 返回厂商响应；用量报表出现计量；停用后返回 404 | ☐ |
+
+---
+
+## 9. 日常运维（移交客户）
+
+### 9.1 备份与恢复
+
+```bash
+# 手动备份（在线、原子快照、自带完整性校验）
+docker compose exec -T control-plane python /app/backup.py /var/lib/linggen/backups --keep 7
+
+# 恢复：停栈 → 拷回 → 起栈
+docker compose down
+docker cp <backup>.db linggen-enterprise-server-control-plane-1:/var/lib/linggen/control_plane.db
+docker compose up -d
+```
+
+systemd 客户机可启用发行包内定时器（每日 03:00，保留 7 份）：
+
+```bash
+sudo cp linggen-backup.service linggen-backup.timer /etc/systemd/system/
+sudo systemctl enable --now linggen-backup.timer
+```
+
+### 9.2 升级
+
+```bash
+tar -xzf LingGenAI-Enterprise-Server-<新版本>.tar.gz -C <新目录>
+cd <新目录>/deploy/server && cp <旧部署>/.env .
+docker compose up -d --build     # schema migration 启动时自动按版本应用
+```
+
+升级前先做一次手动备份；`caddy-data` 卷不动则自签信任持续有效。
+从 v0.4.0 升级到 v0.5.0：启动时自动应用 migration v13（模型目录）与 v14（可见角色/目录单价），追加式变更，无需手工迁移。
+
+### 9.3 迁移主机
+
+停栈 → 备份 → 新机解压发行包 → `.env` 原样拷贝（密钥必须同值，否则旧凭据不可解）→ 恢复数据库 → 起栈。
+
+### 9.4 日志与监控
+
+```bash
+docker compose logs -f control-plane     # JSON 访问日志 + 运行日志
+curl -s https://<地址>/api/metrics       # Prometheus 文本格式（eap_* 前缀，基数有界）
+```
+
+Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`。不希望暴露指标时设 `EAP_METRICS_ENABLED=false`。
+
+---
+
+## 10. 安全基线（交付时向客户说明）
+
+- control-plane **不映射宿主机端口**，唯一入口是 Caddy TLS 边缘；跨站请求（`Sec-Fetch-Site: cross-site`）在边缘直接 403。
+- 容器内进程以非 root（uid 10001）运行。
+- 本地登录失败 5 次锁定 15 分钟（未知账号同样计数，防用户名枚举）。
+- CORS 默认关闭；多域名控制台需显式 `EAP_ALLOWED_ORIGINS` 白名单。
+- `/health` 不泄露内部路径；`.env` 权限 600；一次性密码不落盘。
+- 密钥与密码一律不进聊天、邮件、文档；客户侧走密钥管理系统/密码管理器。
+
+---
+
+## 11. 故障排查
+
+| 症状 | 定位 | 处置 |
+|---|---|---|
+| `docker compose ps` 显示 restarting | `docker compose logs control-plane` 看首行 traceback | 常见：`.env` 缺 `EAP_CREDENTIAL_ENCRYPTION_KEY` |
+| build 时 `pull python:3.12-slim` 超时 | 网络不通 Docker Hub | §4.1 镜像源或 `docker save/load` 离线导入 |
+| build 报 `COPY apps/console/dist: not found` | 发行包不完整或目录被挪 | 重新解压官方 tarball 并过 sha256 校验 |
+| control-plane 一直 unhealthy | `docker compose logs control-plane`；`docker compose exec -T control-plane curl -sf localhost:8000/health` | 数据库卷权限/磁盘满；修复后 `docker compose restart control-plane` |
+| 浏览器证书告警 | 域名→DNS/80 端口；自签→根证书未装 | §6；Firefox 需单独导入 |
+| 登录 429 | 锁定保护触发 | 等 15 分钟或管理员重置（本期通过数据库/重启进程不解除，属预期设计） |
+| 升级后数据"丢了" | 检查是否在新目录起栈、`eap-data` 卷属新 project | 同目录升级，或按 §8.3 迁移流程走 |
+
+---
+
+## 12. 版本与支持
+
+- 本手册对应 **server v0.5.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.5.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.5.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）。
+- V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
+
+交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。

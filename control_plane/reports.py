@@ -1,10 +1,11 @@
 """Usage and billing reports over daily rollups, with CSV export (R5.5).
 
-Dimensions: organization, team, user, model. Amounts come from operator-set
-``model_rates``; models without a rate are listed in ``unrated_models`` instead
-of being silently priced at zero. Estimated usage is reported separately in the
-summary meta so it is never blended into exact billing figures. No payment
-gateway is involved in V1.
+Dimensions: organization, team, user, model. Amounts come from the org's own
+model-catalog prices (``models.input_price_per_1k`` / ``output_price_per_1k``)
+when set, else from operator-set ``model_rates``; models without a rate are
+listed in ``unrated_models`` instead of being silently priced at zero. Estimated
+usage is reported separately in the summary meta so it is never blended into
+exact billing figures. No payment gateway is involved in V1.
 """
 
 from __future__ import annotations
@@ -108,14 +109,16 @@ def usage_report(
         f"""
         SELECT {key_sql} AS key,
                SUM(d.input_tokens), SUM(d.output_tokens), SUM(d.requests), SUM(d.tool_calls),
-               SUM(CASE WHEN r.model IS NOT NULL
-                        THEN (d.input_tokens * r.input_price_per_1k
-                              + d.output_tokens * r.output_price_per_1k) / 1000.0
+               SUM(CASE WHEN COALESCE(c.input_price_per_1k, r.input_price_per_1k) IS NOT NULL
+                        THEN (d.input_tokens * COALESCE(c.input_price_per_1k, r.input_price_per_1k)
+                              + d.output_tokens * COALESCE(c.output_price_per_1k, r.output_price_per_1k)) / 1000.0
                         ELSE 0 END),
-               COUNT(DISTINCT CASE WHEN r.model IS NULL THEN d.model END)
+               COUNT(DISTINCT CASE WHEN COALESCE(c.input_price_per_1k, r.input_price_per_1k) IS NULL
+                                   THEN d.model END)
         FROM usage_daily d
         LEFT JOIN users u ON u.id = d.user_id
         LEFT JOIN model_rates r ON r.model = d.model
+        LEFT JOIN models c ON c.org_id = d.org_id AND c.name = d.model
         WHERE {where}
         GROUP BY {group_sql}
         ORDER BY key
@@ -128,7 +131,8 @@ def usage_report(
             f"""
             SELECT DISTINCT d.model FROM usage_daily d
             LEFT JOIN model_rates r ON r.model = d.model
-            WHERE {where} AND r.model IS NULL
+            LEFT JOIN models c ON c.org_id = d.org_id AND c.name = d.model
+            WHERE {where} AND COALESCE(c.input_price_per_1k, r.input_price_per_1k) IS NULL
             """,
             params,
         ).fetchall()
