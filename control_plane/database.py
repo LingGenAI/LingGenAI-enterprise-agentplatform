@@ -551,6 +551,41 @@ MIGRATIONS = (
             "CREATE INDEX idx_mcp_servers_org ON mcp_servers (org_id)",
         ),
     ),
+    Migration(
+        version=17,
+        name="agent_presets_and_assignments",
+        statements=(
+            """
+            CREATE TABLE agent_presets (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                system_prompt TEXT NOT NULL DEFAULT '',
+                model TEXT NOT NULL DEFAULT '',
+                skills TEXT NOT NULL DEFAULT '[]',
+                tools TEXT NOT NULL DEFAULT '[]',
+                quota_policy_id TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_agent_presets_org ON agent_presets (org_id)",
+            """
+            CREATE TABLE agent_preset_assignments (
+                org_id TEXT NOT NULL,
+                target_type TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                preset_id TEXT NOT NULL REFERENCES agent_presets(id) ON DELETE CASCADE,
+                assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (org_id, target_type, target_id)
+            )
+            """,
+            "CREATE INDEX idx_agent_preset_assignments_preset ON agent_preset_assignments (preset_id)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

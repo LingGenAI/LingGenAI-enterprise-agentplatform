@@ -9,7 +9,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/server/Dockerfile.control-plane
-    image: linggen/enterprise-control-plane:0.7.0
+    image: linggen/enterprise-control-plane:0.8.0
     restart: unless-stopped
     environment:
       EAP_DATABASE_PATH: /var/lib/linggen/control_plane.db
@@ -43,7 +43,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/server/Dockerfile.console
-    image: linggen/enterprise-server:0.7.0
+    image: linggen/enterprise-server:0.8.0
     restart: unless-stopped
     depends_on:
       control-plane:

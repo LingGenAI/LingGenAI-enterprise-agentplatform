@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   createMyCredential,
   createPat,
+  getMyPreset,
   listContextTools,
   listMyCredentials,
   listPats,
@@ -11,6 +12,8 @@ import {
   type ContextTool,
   type CredentialItem,
   type PersonalToken,
+  type PresetContent,
+  type PresetSource,
   type VisibleContextSource,
 } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
@@ -22,6 +25,8 @@ export default function AccessPage() {
   const [credentials, setCredentials] = useState<CredentialItem[]>([]);
   const [contextSources, setContextSources] = useState<VisibleContextSource[]>([]);
   const [tools, setTools] = useState<ContextTool[]>([]);
+  const [myPreset, setMyPreset] = useState<PresetContent | null>(null);
+  const [presetSource, setPresetSource] = useState<PresetSource | null>(null);
   const [tokenForm, setTokenForm] = useState({ name: "", expires_in_days: 90 });
   const [issued, setIssued] = useState<{ name: string; token: string; expires_at: string } | null>(
     null,
@@ -32,16 +37,19 @@ export default function AccessPage() {
   const reload = useCallback(
     () =>
       run(async () => {
-        const [pat, mine, src, mcp] = await Promise.all([
+        const [pat, mine, src, mcp, preset] = await Promise.all([
           listPats(),
           listMyCredentials(),
           listVisibleContextSources(),
           listContextTools(),
+          getMyPreset(),
         ]);
         setTokens(pat.tokens);
         setCredentials(mine.credentials);
         setContextSources(src.sources);
         setTools(mcp.tools);
+        setMyPreset(preset.preset);
+        setPresetSource(preset.resolved_from);
       }),
     [run],
   );
@@ -226,6 +234,39 @@ export default function AccessPage() {
           </tr>
         ))}
       </DataTable>
+
+      <div className="card">
+        <h2>我的 Agent 预设</h2>
+        <p className="muted">
+          按「本人绑定 → 所属团队 → 上级团队」解析出的生效预设；个人 agent 可调{" "}
+          <code>GET /api/me/preset</code> 获取同一结果。
+        </p>
+        {myPreset ? (
+          <>
+            <p>
+              <strong>{myPreset.name}</strong>
+              {myPreset.model && <span className="muted"> · 默认模型 {myPreset.model}</span>}
+              {presetSource && (
+                <span className="muted">
+                  {" "}
+                  · 来自{presetSource.target_type === "user" ? "用户绑定" : "团队绑定"}{" "}
+                  {presetSource.target_label || presetSource.target_id}
+                </span>
+              )}
+            </p>
+            {myPreset.description && <p className="muted">{myPreset.description}</p>}
+            {myPreset.skills.length > 0 && (
+              <p className="muted">技能：{myPreset.skills.join("、")}</p>
+            )}
+            {myPreset.tools.length > 0 && <p className="muted">工具：{myPreset.tools.join("、")}</p>}
+            {myPreset.system_prompt && (
+              <pre style={{ whiteSpace: "pre-wrap" }}>{myPreset.system_prompt}</pre>
+            )}
+          </>
+        ) : (
+          <p className="muted">当前未绑定任何 Agent 预设。</p>
+        )}
+      </div>
 
       <div className="card">
         <h2>可用的上下文与工具</h2>

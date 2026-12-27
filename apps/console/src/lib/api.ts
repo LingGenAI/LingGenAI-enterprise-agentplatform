@@ -240,6 +240,47 @@ export const setMcpServerStatus = (id: string, status: string) =>
     status,
   });
 
+export const listPresets = () => api<{ presets: AgentPresetItem[] }>("GET", "/presets");
+export const createPreset = (input: {
+  name: string;
+  description?: string;
+  system_prompt?: string;
+  model?: string;
+  skills?: string[];
+  tools?: string[];
+  quota_policy_id?: string;
+}) => api<{ preset_id: string; status: string }>("POST", "/presets", input);
+export const updatePreset = (
+  id: string,
+  input: {
+    name?: string;
+    description?: string;
+    system_prompt?: string;
+    model?: string;
+    skills?: string[];
+    tools?: string[];
+    quota_policy_id?: string;
+  },
+) => api<{ preset_id: string; updated: boolean }>("POST", `/presets/${encodeURIComponent(id)}`, input);
+export const setPresetStatus = (id: string, status: string) =>
+  api<{ preset_id: string; status: string }>("POST", `/presets/${encodeURIComponent(id)}/status`, {
+    status,
+  });
+export const assignPreset = (id: string, input: { target_type: string; target_id: string }) =>
+  api<{ preset_id: string; target_type: string; target_id: string; assigned: boolean }>(
+    "POST",
+    `/presets/${encodeURIComponent(id)}/assignments`,
+    input,
+  );
+export const unassignPreset = (id: string, input: { target_type: string; target_id: string }) =>
+  api<{ preset_id: string; target_type: string; target_id: string; removed: boolean }>(
+    "POST",
+    `/presets/${encodeURIComponent(id)}/assignments/remove`,
+    input,
+  );
+export const getMyPreset = () =>
+  api<{ preset: PresetContent | null; resolved_from: PresetSource | null }>("GET", "/me/preset");
+
 export const listVisibleContextSources = () =>
   api<{ sources: VisibleContextSource[] }>("GET", "/context/sources");
 export const listContextTools = () => api<{ tools: ContextTool[] }>("GET", "/context/tools");
@@ -427,5 +468,44 @@ export interface ContextTool {
   transport: string;
   endpoint: string;
   description: string;
+}
+
+export interface PresetAssignment {
+  target_type: string;
+  target_id: string;
+  target_label: string;
+  assigned_at: string;
+}
+
+export interface AgentPresetItem {
+  id: string;
+  name: string;
+  description: string;
+  system_prompt: string;
+  model: string;
+  skills: string[];
+  tools: string[];
+  quota_policy_id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  assignments: PresetAssignment[];
+}
+
+export interface PresetContent {
+  id: string;
+  name: string;
+  description: string;
+  system_prompt: string;
+  model: string;
+  skills: string[];
+  tools: string[];
+  quota_policy_id: string;
+}
+
+export interface PresetSource {
+  target_type: string;
+  target_id: string;
+  target_label: string;
 }
 

@@ -14,6 +14,7 @@ import {
   listContextSources,
   listMcpServers,
   listModels,
+  listPresets,
   listUsers,
 } from "@/lib/api";
 
@@ -70,6 +71,13 @@ vi.mock("@/lib/api", () => ({
   setMcpServerStatus: vi.fn(),
   listVisibleContextSources: vi.fn(async () => ({ sources: [] })),
   listContextTools: vi.fn(async () => ({ tools: [] })),
+  listPresets: vi.fn(async () => ({ presets: [] })),
+  createPreset: vi.fn(),
+  updatePreset: vi.fn(),
+  setPresetStatus: vi.fn(),
+  assignPreset: vi.fn(),
+  unassignPreset: vi.fn(),
+  getMyPreset: vi.fn(async () => ({ preset: null, resolved_from: null })),
   listPats: vi.fn(async () => ({ tokens: [] })),
   createPat: vi.fn(),
   revokePat: vi.fn(),
@@ -388,5 +396,50 @@ describe("console App authorization", () => {
       visible_roles: undefined,
     });
   });
+
+  it("shows the preset library with assignments on the 预设模板 page", async () => {
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u10",
+      username: "admin",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["org_admin"],
+      must_change_password: false,
+    });
+    vi.mocked(listPresets).mockResolvedValueOnce({
+      presets: [
+        {
+          id: "preset_1",
+          name: "产线助手",
+          description: "面向产线员工的默认助理",
+          system_prompt: "你是产线助手",
+          model: "deepseek-chat",
+          skills: ["mes-sop"],
+          tools: ["terminal"],
+          quota_policy_id: "quota_1",
+          status: "active",
+          created_at: "2026-12-27T00:00:00+00:00",
+          updated_at: "2026-12-27T00:00:00+00:00",
+          assignments: [
+            {
+              target_type: "team",
+              target_id: "team_1",
+              target_label: "plant",
+              assigned_at: "2026-12-27T00:00:00+00:00",
+            },
+          ],
+        },
+      ],
+    });
+    await renderAt("/presets");
+    expect(container.querySelector("h1")?.textContent).toBe("预设模板");
+    expect(container.querySelector("nav")?.textContent ?? "").toContain("预设模板");
+    expect(container.textContent).toContain("产线助手");
+    expect(container.textContent).toContain("deepseek-chat");
+    expect(container.textContent).toContain("mes-sop");
+    expect(container.textContent).toContain("plant");
+    expect(container.textContent).toContain("解绑");
+  });
 });
+
 

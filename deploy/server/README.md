@@ -165,6 +165,33 @@ curl -sS https://<主机名>/api/context/sources/<source_id>/retrieve \
 ```
 
 
+## Agent 预设模板（V1.1 增量）
+
+把系统提示词、默认模型（模型目录中的模型名）、技能、工具与配额策略引用打包成「Agent 预设」，指派给团队或用户；个人 agent 通过 `GET /api/me/preset` 获取本人生效预设，桌面端据此套用同一个 persona。
+
+**管理面（控制台 → 资源管理 → 预设模板，`/presets`；需 `presets.manage`，组织管理员默认拥有）**
+
+- 预设库：`GET /api/presets`（含各预设的 `assignments`：`target_type`/`target_id`/`target_label`）、`POST /api/presets`（`name`、`description`、`system_prompt`、`model`、`skills[]`、`tools[]`、`quota_policy_id`）、`POST /api/presets/{id}`（同字段，仅改传入项）、`POST /api/presets/{id}/status`（`active`/`disabled`）。
+- 绑定：`POST /api/presets/{id}/assignments`，体 `{"target_type":"team"|"user","target_id":"…"}`；同一目标只挂一个预设（重新指派即替换）；`POST /api/presets/{id}/assignments/remove` 解绑。目标必须是本组织的团队/用户。
+
+**员工 / agent 侧（会话令牌或 PAT 均可，需 `agent.use`）**
+
+- `GET /api/me/preset` → `{"preset":{…}|null,"resolved_from":{"target_type","target_id","target_label"}|null}`。
+
+**生效解析（读时解析，新建用户自动继承）**：本人绑定（启用中）→ 所属团队 → 逐级上级团队（跳过停用预设、防父环）。`model` 必须在模型目录中存在；`quota_policy_id` 必须指向本组织可见的配额策略。审计：`preset.create` / `preset.update` / `preset.status` / `preset.assign` / `preset.unassign`。
+
+约束：`system_prompt` ≤ 8000 字；`skills`/`tools` 各 ≤ 50 项、每项 ≤ 64 字（自动去重）；同组织预设名唯一。
+
+```bash
+# 管理面：登记预设并挂到团队
+curl -sS https://<主机名>/api/presets -H "Authorization: Bearer $EAP_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"产线助手","system_prompt":"你是产线助手，先查 SOP 再回答。","model":"deepseek-chat","skills":["mes-sop"],"tools":["terminal","files"]}'
+curl -sS https://<主机名>/api/presets/<preset_id>/assignments -H "Authorization: Bearer $EAP_TOKEN" -H "Content-Type: application/json" \
+  -d '{"target_type":"team","target_id":"<team_id>"}'
+# 员工视角（PAT）：本人生效预设
+curl -sS https://<主机名>/api/me/preset -H "Authorization: Bearer $EAP_PAT"
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

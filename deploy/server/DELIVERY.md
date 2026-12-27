@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.7.0（控制面 `control_plane` 0.7.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号）与**上下文服务（知识源目录 + 检索代理、MCP 工具目录）**；0.7.0 在 0.6.0 基础上新增 `/api/context-sources`、`/api/mcp-servers`、`/api/context/sources`、`/api/context/sources/{id}/retrieve`、`/api/context/tools` 与 `context.manage` 权限）。
+> 适用版本：server v0.8.0（控制面 `control_plane` 0.8.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号）、上下文服务（知识源目录 + 检索代理、MCP 工具目录）与 **Agent 预设模板**；0.8.0 在 0.7.0 基础上新增 `/api/presets`、`/api/presets/{id}`、`/api/presets/{id}/status`、`/api/presets/{id}/assignments`、`/api/presets/{id}/assignments/remove`、`/api/me/preset` 与 `presets.manage` 权限）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -18,7 +18,7 @@
 发行包内容（自包含，客户只需 Docker）：
 
 ```
-control_plane/            # 控制面源码（FastAPI，37 个模块，非 root uid 10001 运行）
+control_plane/            # 控制面源码（FastAPI，39 个模块，非 root uid 10001 运行）
 apps/console/dist/        # 管理台静态产物（预构建，无需 Node 环境）
 deploy/server/
   docker-compose.yml      # console 发布 80/443；control-plane 仅内部 8000
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.7.0.tar.gz
-cd LingGenAI-Enterprise-Server-0.7.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.7.0.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.8.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.8.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.8.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -241,6 +241,29 @@ curl -sS https://<地址>/api/context/sources/<source_id>/retrieve \
 
 约束：停用或对调用者角色不可见的知识源一律 404（不可见即不存在）；`query` 最长 4000 字，`top_k` 1–20；上游失败返回 502 `context source endpoint failed`；每次检索更新 `use_count`/`last_used_at` 并记审计 `context.retrieve`（只记来源、查询字数、命中数，**不记录查询原文**）。管理操作审计：`context_source.create/update/status`、`mcp_server.create/update/status`。
 
+### 7.6 Agent 预设模板（V1.1 增量）
+
+把系统提示词、默认模型（模型目录中的模型名）、技能、工具与配额策略引用打包成「Agent 预设」，团队级或用户级下发，个人 agent 通过一个接口拿到本人生效预设。
+
+1. **登记预设**：控制台「资源管理 → 预设模板」→「登记预设」填名称、描述、默认模型（可选，必须是本组织模型目录中的模型名）、技能（逗号分隔）、工具（逗号分隔）、配额策略 ID（可选，本组织可见的配额策略）、系统提示词。API：`GET/POST /api/presets`、`POST /api/presets/{id}`（仅改传入字段）、`POST /api/presets/{id}/status`（`active` / `disabled`）；需 `presets.manage` 权限（组织管理员默认拥有）。
+2. **指派**：`POST /api/presets/{id}/assignments`，体 `{"target_type":"team"|"user","target_id":"…"}`；同一目标只挂一个预设，重新指派即替换；解绑：`POST /api/presets/{id}/assignments/remove`。目标必须是本组织的团队/用户。
+3. **生效规则**（读时解析，无额外下发步骤）：本人绑定（启用中）→ 所属团队 → 逐级上级团队；停用的预设自动跳过；父链成环有深度上限保护。**新建用户加入团队即自动继承该团队预设**。个人 agent / 桌面端用会话令牌或 PAT 调 `GET /api/me/preset`（需 `agent.use`）：
+
+```bash
+# 管理面（组织管理员会话令牌）：登记预设并挂到团队
+curl -sS https://<地址>/api/presets -H "Authorization: Bearer $EAP_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"产线助手","system_prompt":"你是产线助手，先查 SOP 再回答。","model":"deepseek-chat","skills":["mes-sop"],"tools":["terminal","files"]}'
+curl -sS https://<地址>/api/presets/<preset_id>/assignments -H "Authorization: Bearer $EAP_TOKEN" -H "Content-Type: application/json" \
+  -d '{"target_type":"team","target_id":"<team_id>"}'
+
+# 员工视角（PAT，先按 §7.4 生成）：本人生效预设
+curl -sS https://<地址>/api/me/preset -H "Authorization: Bearer $EAP_PAT"
+# → {"preset":{"id","name","description","system_prompt","model","skills","tools","quota_policy_id"},
+#    "resolved_from":{"target_type":"team","target_id":"team_…","target_label":"plant"}}；无预设时两者均为 null
+```
+
+约束：同组织预设名唯一；`system_prompt` ≤ 8000 字；`skills` / `tools` 各 ≤ 50 项、每项 ≤ 64 字（自动去重）；`model` 不在模型目录或 `quota_policy_id` 不属于本组织返回 400；管理操作审计 `preset.create/update/status/assign/unassign`。
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -249,7 +272,7 @@ curl -sS https://<地址>/api/context/sources/<source_id>/retrieve \
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.7.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.8.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -261,6 +284,7 @@ curl -sS https://<地址>/api/context/sources/<source_id>/retrieve \
 | 12 | 模型网关可用（V1.1） | 控制台登记凭证 + 模型后，`/api/v1/models` 列出该模型；`/api/v1/chat/completions` 返回厂商响应；用量报表出现计量；停用后返回 404 | ☐ |
 | 13 | 个人接入（V1.1 增量） | 员工账号在「个人接入」生成 PAT → 用 PAT 调 `/api/v1/models` 返回 200；吊销后同令牌返回 401；登记个人模型账号后调用（用量记录 `credential_id` 为个人凭证 `ucred_…`），禁用个人凭证后回退组织池 | ☐ |
 | 14 | 上下文服务（V1.1 增量） | 管理员在「上下文服务」登记知识源（含密钥）与 MCP 工具 → 员工用 PAT 调 `GET /api/context/sources` 可见、`POST /api/context/sources/{id}/retrieve` 返回 `hits`（上游收到解密后的密钥）；审计 `context.retrieve` 无查询原文；停用或不可见返回 404；`GET /api/context/tools` 列出可见 MCP 工具 | ☐ |
+| 15 | Agent 预设模板（V1.1 增量） | 管理员在「预设模板」登记预设（提示词 + 默认模型 + 技能 + 工具 + 配额引用）并指派给团队 → 该团队**新建**员工用 PAT 调 `GET /api/me/preset` 立即返回该预设（`resolved_from.target_type=team`）；给该员工单独指派其它预设后改为用户绑定；停用预设后回落团队/上级团队或返回 `preset:null` | ☐ |
 
 ---
 
@@ -297,6 +321,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 从 v0.4.0 升级到 v0.5.x：启动时自动应用 migration v13（模型目录）与 v14（可见角色/目录单价），追加式变更，无需手工迁移。自 0.5.1 起管理台静态资源带缓存策略（index.html 每次回源校验、/assets/* 长期缓存且缺失即 404），升级后不会再被旧页面指向已删除的旧资源；若浏览器里仍残留旧页面，强刷一次（⌘⇧R）即可。
 从 v0.5.x 升级到 v0.6.0：自动应用 migration v15（`personal_access_tokens`、`user_credentials`，并重建 `usage_records` 让 `credential_id` 兼容个人/组织两类凭证 id），既有数据保留。
 从 v0.6.x 升级到 v0.7.0：自动应用 migration v16（`context_sources`、`mcp_servers` 两张追加表），并自动补 `context.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
+从 v0.7.x 升级到 v0.8.0：自动应用 migration v17（`agent_presets`、`agent_preset_assignments` 两张追加表），并自动补 `presets.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
 
 ### 9.3 迁移主机
 
@@ -341,8 +366,8 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.7.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.7.0.tar.gz` 及同名 `.sha256`）。
-- 版本线说明：server 版本（0.7.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）与上下文服务（§7.5）。
+- 本手册对应 **server v0.8.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.8.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.8.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）与 Agent 预设模板（§7.6）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
 交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。
