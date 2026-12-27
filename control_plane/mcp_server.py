@@ -35,10 +35,9 @@ from .audit import record_event
 from .config import VERSION, ControlPlaneConfig
 from .context_catalog import (
     get_source,
-    is_visible,
+    list_sources,
     record_source_use,
     source_secret_ciphertext,
-    visible_sources,
 )
 from .context_proxy import (
     build_retrieve_request,
@@ -52,6 +51,7 @@ from .http_common import gateway_actor
 from .model_catalog import is_visible_to, list_active_models, user_role_ids
 from .model_gateway import SyncTransport, urllib_transport
 from .presets import resolve_effective_preset
+from .resource_grants import can_access, has_grant
 from .skills import resolve_effective_skills
 
 PROTOCOL_VERSION = "2025-03-26"
@@ -146,6 +146,13 @@ def register_mcp_server_routes(
             entry
             for entry in list_active_models(conn, row[5])
             if is_visible_to(entry, role_ids)
+            or has_grant(
+                conn,
+                org_id=row[5],
+                resource_type="model",
+                resource_id=entry.id,
+                user_id=row[1],
+            )
         ]
         return {
             "models": [
@@ -160,7 +167,17 @@ def register_mcp_server_routes(
         return {
             "sources": [
                 {"id": source.id, "name": source.name, "kind": source.kind}
-                for source in visible_sources(conn, row[5], role_ids)
+                for source in list_sources(conn, row[5])
+                if source.status == "active"
+                and can_access(
+                    conn,
+                    org_id=row[5],
+                    resource_type="context_source",
+                    resource_id=source.id,
+                    user_id=row[1],
+                    role_ids=role_ids,
+                    visible_roles=source.visible_roles,
+                )
             ]
         }
 
@@ -179,10 +196,14 @@ def register_mcp_server_routes(
             raise ToolError(str(exc)) from exc
         role_ids = user_role_ids(conn, row[1])
         source = get_source(conn, row[5], source_id.strip())
-        if (
-            source is None
-            or source.status != "active"
-            or not is_visible(source.visible_roles, role_ids)
+        if source is None or source.status != "active" or not can_access(
+            conn,
+            org_id=row[5],
+            resource_type="context_source",
+            resource_id=source.id,
+            user_id=row[1],
+            role_ids=role_ids,
+            visible_roles=source.visible_roles,
         ):
             raise ToolError("context source not found")
         secret: str | None = None

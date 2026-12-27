@@ -20,6 +20,8 @@ from datetime import UTC, datetime
 
 from cryptography.fernet import Fernet, InvalidToken
 
+from .resource_grants import granted_resource_ids, restricted_resource_ids
+
 
 class PoolEmptyError(LookupError):
     """No active credential exists for the requested org/provider pool."""
@@ -131,7 +133,9 @@ def acquire_credential(
 
     The caller's personal key wins over the org pool: when ``user_id`` has an
     active credential for ``provider`` it serves the request; otherwise the
-    checkout falls back to the shared org pool.
+    checkout falls back to the shared org pool. An org credential that carries
+    any resource grant is whitelist-only (V1.1 B8): only granted users/teams may
+    check it out; zero grants keeps the shared-pool behavior.
     """
 
     if user_id:
@@ -152,16 +156,31 @@ def acquire_credential(
                 (moment, row[0]),
             )
             return SelectedCredential(row[0], cipher.decrypt(row[1]), row[2], provider)
-    row = conn.execute(
+    rows = conn.execute(
         """
         SELECT id, secret_ciphertext, key_hint
         FROM credentials
         WHERE org_id = ? AND provider = ? AND status = 'active'
         ORDER BY last_used_at IS NULL DESC, last_used_at ASC, use_count ASC, id ASC
-        LIMIT 1
         """,
         (org_id, provider),
-    ).fetchone()
+    ).fetchall()
+    if rows:
+        restricted = restricted_resource_ids(conn, org_id=org_id, resource_type="credential")
+        if restricted:
+            allowed = (
+                granted_resource_ids(
+                    conn, org_id=org_id, resource_type="credential", user_id=user_id
+                )
+                if user_id
+                else set()
+            )
+            rows = [
+                candidate
+                for candidate in rows
+                if candidate[0] not in restricted or candidate[0] in allowed
+            ]
+    row = rows[0] if rows else None
     if row is None:
         raise PoolEmptyError(f"no active credential for {org_id}/{provider}")
     moment = (now or datetime.now(UTC)).isoformat()

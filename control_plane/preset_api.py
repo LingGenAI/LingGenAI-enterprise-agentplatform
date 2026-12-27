@@ -38,6 +38,7 @@ from .presets import (
     update_preset,
 )
 from .rbac import has_permission
+from .resource_grants import can_manage
 from .tokens import verify_gateway_token
 
 
@@ -92,6 +93,11 @@ def _serialize_preset(preset: AgentPreset, assignments: list[dict] | None = None
 def register_preset_routes(application: FastAPI, database: Database) -> None:
     def _require_admin(conn, user_id: str) -> None:
         if not has_permission(conn, user_id, "presets.manage"):
+            raise HTTPException(status_code=403, detail="presets.manage is required")
+
+    def _require_manage(conn, user_id: str, org_id: str, preset_id: str) -> None:
+        """Module permission or a delegated manage grant for this preset (V1.1 B8)."""
+        if not can_manage(conn, org_id=org_id, resource_type="preset", resource_id=preset_id, actor_id=user_id):
             raise HTTPException(status_code=403, detail="presets.manage is required")
 
     def _gateway_actor(conn, authorization: str | None) -> tuple:
@@ -168,7 +174,7 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], preset_id)
             try:
                 updated = update_preset(
                     conn,
@@ -204,7 +210,7 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], preset_id)
             try:
                 updated = set_preset_status(
                     conn, org_id=actor[5], preset_id=preset_id, status=body.status
@@ -233,7 +239,7 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], preset_id)
             try:
                 assigned = assign_preset(
                     conn,
@@ -269,7 +275,7 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], preset_id)
             removed = unassign_preset(
                 conn,
                 org_id=actor[5],

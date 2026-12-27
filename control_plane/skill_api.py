@@ -36,6 +36,7 @@ from .audit import record_event
 from .database import Database
 from .http_common import authenticated_user, gateway_actor
 from .rbac import has_permission
+from .resource_grants import can_manage
 
 
 class SkillStatusInput(BaseModel):
@@ -66,6 +67,11 @@ def _serialize_version(version: skill_store.SkillVersion, current_version_id: st
 def register_skill_routes(application: FastAPI, database: Database) -> None:
     def _require_admin(conn, user_id: str) -> None:
         if not has_permission(conn, user_id, "skills.manage"):
+            raise HTTPException(status_code=403, detail="skills.manage is required")
+
+    def _require_manage(conn, user_id: str, org_id: str, skill_id: str) -> None:
+        """Module permission or a delegated manage grant for this skill (V1.1 B8)."""
+        if not can_manage(conn, org_id=org_id, resource_type="skill", resource_id=skill_id, actor_id=user_id):
             raise HTTPException(status_code=403, detail="skills.manage is required")
 
     # -- admin: skill library ------------------------------------------------
@@ -175,7 +181,7 @@ def register_skill_routes(application: FastAPI, database: Database) -> None:
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], skill_id)
             switched = skill_store.switch_current_version(
                 conn, org_id=actor[5], skill_id=skill_id, version_id=body.version_id
             )
@@ -199,7 +205,7 @@ def register_skill_routes(application: FastAPI, database: Database) -> None:
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], skill_id)
             try:
                 updated = skill_store.set_skill_status(
                     conn, org_id=actor[5], skill_id=skill_id, status=body.status
@@ -228,7 +234,7 @@ def register_skill_routes(application: FastAPI, database: Database) -> None:
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], skill_id)
             org_id = actor[5]
             package = skill_store.get_package(conn, org_id, skill_id)
             if package is None:
@@ -283,7 +289,7 @@ def register_skill_routes(application: FastAPI, database: Database) -> None:
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], skill_id)
             org_id = actor[5]
             package = skill_store.get_package(conn, org_id, skill_id)
             if package is None:

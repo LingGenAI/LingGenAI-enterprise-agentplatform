@@ -7,7 +7,7 @@ import { Icon, type Glyph } from "./Icon";
 
 const groups: Record<string, Glyph[]> = {
   工作台: ["home", "access", "developer"],
-  组织与访问: ["orgs", "users", "roles", "service-accounts", "devices"],
+  组织与访问: ["orgs", "users", "roles", "service-accounts", "resource-grants", "devices"],
   资源管理: ["quota", "reports", "credentials", "models", "context", "presets", "skills", "client-versions"],
   安全与治理: ["approvals", "audit", "license"],
 };

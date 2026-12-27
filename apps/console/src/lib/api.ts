@@ -826,3 +826,45 @@ export interface OpenApiDocument {
 
 export const getPublicOpenApi = () =>
   api<OpenApiDocument>("GET", "/public-api/openapi.json");
+
+
+/** ---- 资源级授权（V1.1 B8） ---- */
+
+export interface ResourceGrantItem {
+  id: string;
+  principal_type: string;
+  principal_id: string;
+  principal_label: string;
+  level: string;
+  granted_by: string | null;
+  created_at: string;
+}
+
+export interface ResourceGrantList {
+  resource_type: string;
+  resource_id: string;
+  grants: ResourceGrantItem[];
+}
+
+export interface ResourceGrantInput {
+  resource_type: string;
+  resource_id: string;
+  principal_type: string;
+  principal_id: string;
+}
+
+export const listResourceGrants = (resourceType: string, resourceId: string) =>
+  api<ResourceGrantList>(
+    "GET",
+    `/resource-grants?resource_type=${encodeURIComponent(resourceType)}&resource_id=${encodeURIComponent(resourceId)}`,
+  );
+
+export const createResourceGrant = (input: ResourceGrantInput & { level: string }) =>
+  api<{ grant_id: string; grant: ResourceGrantItem | null }>("POST", "/resource-grants", input);
+
+export const revokeResourceGrant = (input: ResourceGrantInput) =>
+  api<{ resource_type: string; resource_id: string; revoked: boolean }>(
+    "POST",
+    "/resource-grants/revoke",
+    input,
+  );

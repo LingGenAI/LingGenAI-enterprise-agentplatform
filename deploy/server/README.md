@@ -314,6 +314,20 @@ curl -sS -X POST https://<主机名>/api/mcp -H "Authorization: Bearer eap_svc_�
 curl -sS https://<主机名>/api/public-api/openapi.json
 ```
 
+## 资源级授权（V1.1 增量）
+
+- migration v23 新表 `resource_grants`（`org_id, resource_type, resource_id, principal_type ∈ user|team, principal_id, level ∈ access|manage`，唯一约束 + upsert）；主体为团队时用户继承其所属团队及上级团队授权。
+- **access**：越过 `visible_roles` —— 模型/知识源/MCP 服务器在网关可见与可用（`/v1/models`、`/context/sources`、检索、`/context/tools`、只读代理、平台 MCP 工具）；**组织凭证**一旦存在任一授权即转为白名单（仅获授权用户/团队可取用），无授权的凭证保持全组织共享。
+- **manage**：无需模块权限即可管理单个资源（预设：更新/状态/指配；技能包：切版本/状态/绑定；知识源与 MCP 服务器：更新/状态；模型：更新/状态；组织凭证：状态）；列表/新建/上传仍需模块权限，被授权者不能转授权。
+- `preset`/`skill` 仅支持 `manage`（使用授权沿用各自的指配/绑定表）。
+- 接口（需对应资源类型的模块权限）：`GET /api/resource-grants?resource_type=&resource_id=`、`POST /api/resource-grants`、`POST /api/resource-grants/revoke`；审计 `resource_grant.create`/`revoke`。控制台「资源授权」页。
+
+```bash
+curl -sS -X POST https://<主机名>/api/resource-grants -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" \
+  -d '{"resource_type":"context_source","resource_id":"src_…","principal_type":"user","principal_id":"u_alice","level":"access"}'
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

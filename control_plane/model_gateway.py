@@ -34,6 +34,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .config import ControlPlaneConfig
 from .credentials import CredentialCipher, PoolEmptyError, acquire_credential
+from .resource_grants import has_grant
 from .database import Database
 from .license import LicenseError, LicenseService
 from .model_catalog import (
@@ -225,6 +226,13 @@ class ModelGateway:
                 entry
                 for entry in list_active_models(conn, row[5])
                 if is_visible_to(entry, role_ids)
+                or has_grant(
+                    conn,
+                    org_id=row[5],
+                    resource_type="model",
+                    resource_id=entry.id,
+                    user_id=row[1],
+                )
             ]
 
     # -- admission --------------------------------------------------------
@@ -246,7 +254,16 @@ class ModelGateway:
                 raise HTTPException(status_code=400, detail="model is required")
             role_ids = user_role_ids(conn, user_id)
             entry = resolve_active_model(conn, org_id, requested)
-            if entry is None or not is_visible_to(entry, role_ids):
+            if entry is None or not (
+                is_visible_to(entry, role_ids)
+                or has_grant(
+                    conn,
+                    org_id=org_id,
+                    resource_type="model",
+                    resource_id=entry.id,
+                    user_id=user_id,
+                )
+            ):
                 raise HTTPException(
                     status_code=404,
                     detail=f"model is not available in this organization: {requested}",
@@ -265,7 +282,16 @@ class ModelGateway:
                         status_code=500,
                         detail="degrade policy is missing a target model",
                     )
-                if not is_visible_to(target, role_ids):
+                if not (
+                    is_visible_to(target, role_ids)
+                    or has_grant(
+                        conn,
+                        org_id=org_id,
+                        resource_type="model",
+                        resource_id=target.id,
+                        user_id=user_id,
+                    )
+                ):
                     raise HTTPException(
                         status_code=500,
                         detail="degrade policy target model is not visible to this user",

@@ -34,6 +34,8 @@ describe("console permission model", () => {
     expect(hasPermission(["user"], "service_accounts.manage")).toBe(false);
     expect(canVisit(["org_admin"], "/service-accounts")).toBe(true);
     expect(canVisit(["user"], "/service-accounts")).toBe(false);
+    expect(canVisit(["org_admin"], "/resource-grants")).toBe(true);
+    expect(canVisit(["user"], "/resource-grants")).toBe(false);
 
     const platformNav = visibleNav(["platform_admin"]);
     expect(platformNav.map((entry) => entry.path)).toContain("/license");

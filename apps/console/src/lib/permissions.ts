@@ -96,6 +96,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { path: "/skills", label: "技能包", permission: "skills.manage" },
   { path: "/client-versions", label: "客户端版本", permission: "clients.manage" },
   { path: "/service-accounts", label: "服务账号", permission: "service_accounts.manage" },
+  { path: "/resource-grants", label: "资源授权", permission: "users.manage" },
   { path: "/license", label: "软件许可", permission: "license.manage", platformOnly: true },
 ];
 

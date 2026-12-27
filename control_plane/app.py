@@ -26,6 +26,7 @@ from .mcp_proxy import McpTransport
 from .mcp_proxy_api import register_mcp_proxy_routes
 from .mcp_server import register_mcp_server_routes
 from .public_openapi import register_public_api_routes
+from .resource_grant_api import register_resource_grant_routes
 from .service_account_api import register_service_account_routes
 from .database import Database
 from .directory_api import register_directory_routes
@@ -267,6 +268,7 @@ def create_app(
     register_client_version_routes(application, database)
     register_service_account_routes(application, database)
     register_public_api_routes(application)
+    register_resource_grant_routes(application, database)
     register_mcp_server_routes(application, database, settings, transport=context_transport)
     register_gateway_routes(
         application,

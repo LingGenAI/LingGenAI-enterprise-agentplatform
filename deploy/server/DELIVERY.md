@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.13.0（控制面 `control_plane` 0.13.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号 + **服务账号/服务令牌**）、上下文服务（知识源目录 + 检索代理、MCP 工具目录与只读 MCP 传输代理）、Agent 预设模板、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理，以及**对外 OpenAPI 文档**与**平台 MCP 端点**；0.13.0 在 0.12.0 基础上新增 `/api/service-accounts`（含 `/{id}`、`/{id}/status`、`/{id}/tokens`、`/{id}/tokens/{token_id}/revoke`）、`GET /api/public-api/openapi.json`、`POST /api/mcp` 与 `service_accounts.manage` 权限）。
+> 适用版本：server v0.14.0（控制面 `control_plane` 0.14.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号 + 服务账号/服务令牌）、上下文服务（知识源目录 + 检索代理、MCP 工具目录与只读 MCP 传输代理）、Agent 预设模板、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理、对外 OpenAPI 文档与平台 MCP 端点，以及**资源级授权（resource_grants）**；0.14.0 在 0.13.0 基础上新增 `GET/POST /api/resource-grants`、`POST /api/resource-grants/revoke`：按资源把单个知识源/模型/MCP 服务器/组织凭证/预设/技能包授权给用户或团队（access=可见可用，manage=委托管理），并贯穿网关可见性、凭证池白名单与 6 类资源的管理写接口）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -18,7 +18,7 @@
 发行包内容（自包含，客户只需 Docker）：
 
 ```
-control_plane/            # 控制面源码（FastAPI，53 个模块，非 root uid 10001 运行）
+control_plane/            # 控制面源码（FastAPI，54 个模块，非 root uid 10001 运行）
 apps/console/dist/        # 管理台静态产物（预构建，无需 Node 环境）
 deploy/server/
   docker-compose.yml      # console 发布 80/443；control-plane 仅内部 8000
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.13.0.tar.gz
-cd LingGenAI-Enterprise-Server-0.13.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.13.0.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.14.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.14.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.14.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -411,6 +411,40 @@ curl -sS -X POST https://<地址>/api/mcp -H "Authorization: Bearer eap_svc_…"
 curl -sS https://<地址>/api/public-api/openapi.json
 ```
 
+### 7.12 资源级授权（V1.1 增量）
+
+**数据模型**（migration v23：`resource_grants(id, org_id, resource_type, resource_id, principal_type, principal_id, level, granted_by, created_at)`，`UNIQUE(resource_type, resource_id, principal_type, principal_id)`）
+
+- 在模块权限码（`context.manage`、`models.manage`、`presets.manage`、`skills.manage`、`credentials.manage`）之上，把**单个资源**授权给某个主体（`principal_type` = `user` | `team`；用户自动继承所属团队及所有上级团队的授权，循环安全）。
+- 两个级别：**`access`**（访问/可用）与 **`manage`**（委托管理）；`manage` 隐含 `access`，`access` 不隐含 `manage`。
+- 资源类型：`context_source`、`mcp_server`、`model`、`credential` 支持 `access`+`manage`；`preset`、`skill` 的使用授权由既有指配表（预设指配 / 技能绑定）承担，**仅支持 `manage`**（`level=access` 返回 400）。
+
+**语义**
+
+- `access`：越过 `visible_roles` 角色限制 —— ① 模型：`GET /v1/models`、对话补全、平台 MCP `list_models`；② 知识源：`GET /context/sources`、检索（`/context/sources/{id}/retrieve` 与 MCP `retrieve_context`）；③ MCP 服务器：`GET /context/tools` 与只读代理端点（不可见 404，授权后进入代理校验）；④ 组织凭证：**白名单模式** —— 某条组织凭证一旦存在任何授权记录，只有获授权用户/团队可取用；没有任何授权的凭证仍全组织共享（行为不变）。
+- `manage`：无需模块权限即可对该资源执行原模块管理写操作 —— 预设（更新/状态/指配/取消指配）、技能包（切版本/状态/绑定/解绑）、知识源（更新/状态）、MCP 服务器（更新/状态）、模型（更新/状态）、组织凭证（状态）；**列表、新建、上传等模块级操作仍需模块权限**，被授权者不能转授权（不能创建/撤销授权）。
+- 授权管理接口需对应资源类型的模块权限（按组织隔离）：
+
+| 接口 | 说明 |
+|---|---|
+| `GET /api/resource-grants?resource_type=&resource_id=` | 某资源的授权清单（含主体显示名/级别/授权人/时间） |
+| `POST /api/resource-grants` | `{"resource_type","resource_id","principal_type","principal_id","level":"access"\|"manage"}`，同一主体重复授权按 `level` 覆盖（upsert）；审计 `resource_grant.create` |
+| `POST /api/resource-grants/revoke` | `{"resource_type","resource_id","principal_type","principal_id"}`，不存在返回 404；审计 `resource_grant.revoke` |
+
+- 控制台新增「资源授权」页（组织与访问分组，`users.manage` 可见）：选择资源类型与资源 ID 查询授权清单、为主体（用户/团队）授权、撤销、按资源类型自动锁定级别（预设/技能只能 manage）；后端仍按资源类型独立校验模块权限。
+
+```bash
+# 管理员：把受限知识源 src_… 授权给用户 u_alice（access），撤销同理
+curl -sS -X POST https://<地址>/api/resource-grants -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" \
+  -d '{"resource_type":"context_source","resource_id":"src_…","principal_type":"user","principal_id":"u_alice","level":"access"}'
+curl -sS "https://<地址>/api/resource-grants?resource_type=context_source&resource_id=src_…" \
+  -H "Authorization: Bearer <会话令牌>"
+curl -sS -X POST https://<地址>/api/resource-grants/revoke -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" \
+  -d '{"resource_type":"context_source","resource_id":"src_…","principal_type":"user","principal_id":"u_alice"}'
+```
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -419,7 +453,7 @@ curl -sS https://<地址>/api/public-api/openapi.json
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.13.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.14.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -438,6 +472,7 @@ curl -sS https://<地址>/api/public-api/openapi.json
 | 19 | 客户端版本治理（V1.1 增量） | 管理员在「客户端版本」登记 `0.3.1` 发布并设为正式版；设备心跳 `POST /api/devices/heartbeat {"version":"0.2.0"}` 返回 `target_version:0.3.1`、`update_available:true`；设最低支持版本 `0.3.0` 后该设备 `upgrade_required:true` 且任务拉取 403，升级上报 `0.3.1` 后恢复；灰度版仅命中对应比例设备，退役灰度或把旧版重新设为正式版即回滚；版本看板按版本统计设备数与低于最低版本数 | ☐ |
 | 20 | MCP 只读传输代理（V1.1 增量） | 管理员登记 `transport=http` 的 MCP 服务器并带上游令牌、`proxy_mode=read_only` 与 `read_only_tools` 白名单；员工用 PAT 调 `GET /api/context/mcp/{id}/tools` 只看到 `readOnlyHint=true` 或白名单内的工具（标 `readOnlyHint=false` 的一律不出现）；`POST /api/context/mcp/{id}/call` 转发只读工具成功且审计 `mcp.tool_call` 不记参数值，调用写工具 403、未知工具 404；上游收到服务端注入的 Bearer 令牌；`proxy_mode=off` 或 stdio/sse 服务器返回 409；停用或不可见服务器 404 | ☐ |
 | 21 | 服务账号 / 对外 API / 平台 MCP 端点（V1.1 增量） | 管理员在「服务账号」页创建服务账号（指派 `user` 角色）并签发 `eap_svc_…` 令牌（明文仅显示一次）；用该令牌调 `GET /api/v1/models` 成功且只看到该角色可见的模型，调 `GET /api/service-accounts` 得 401；吊销令牌或停用服务账号后立即 401；`GET /api/public-api/openapi.json` 无需鉴权返回 OpenAPI 3.1 契约（含 `/v1/models`…`/mcp` 共 11 个路径）；「对外 API」页展示端点表与 curl 示例；`POST /api/mcp` 依次完成 `initialize`（返回协议版本与 `serverInfo`）、`tools/list`（5 个工具）、`tools/call` 的 `list_models` / `list_context_sources` / `retrieve_context`（经控制面代理并注入上游密钥）/ `get_my_preset`，未知方法返回 `-32601`、未知工具 `-32602`，`notifications/initialized` 返回 202，审计 `mcp_endpoint.call` 不记参数值 | ☐ |
+| 22 | 资源级授权（V1.1 增量） | 管理员在「资源授权」页（或 `POST /api/resource-grants`）把某知识源/模型/MCP 服务器（`visible_roles` 限管理员角色）以 `level=access` 授权给普通用户或团队：该用户立即在 `GET /api/context/sources`、`/v1/models`、`/api/context/tools` 看到该资源并可用（检索/调用）；撤销后恢复不可见；团队授权对其子团队成员生效；组织凭证被授予任一授权后仅获授权者可取用（其余用户取到 401/503 池空），取消全部授权或停用凭证后行为恢复；把某预设 `level=manage` 授权给无 `presets.manage` 的用户后，该用户可更新/停用该预设但看不到预设列表、对其它预设仍 403、也不能再转授权；`preset`/`skill` 的 `level=access` 返回 400；审计 `resource_grant.create`/`resource_grant.revoke` | ☐ |
 
 ---
 
@@ -480,6 +515,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 从 v0.10.x 升级到 v0.11.0：自动应用 migration v20（`devices` 追加 `client_version` / `client_version_seen_at` 列；新增 `client_releases`、`client_version_policies` 表），并自动补 `clients.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
 从 v0.11.x 升级到 v0.12.0：自动应用 migration v21（`mcp_servers` 追加 `proxy_mode`（默认 `off`，仅目录）/`secret_ciphertext`/`key_hint`/`read_only_tools`/`use_count`/`last_used_at` 列），无新权限；既有 MCP 服务器保持仅目录，行为不变。
 从 v0.12.x 升级到 v0.13.0：自动应用 migration v22（新增 `service_accounts`、`service_account_roles`、`service_tokens` 表），并自动补 `service_accounts.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
+从 v0.13.x 升级到 v0.14.0：自动应用 migration v23（新增 `resource_grants` 表），无新权限；存量资源在没有任何授权记录时行为不变（仍按角色可见性 / 组织共享凭证池）。
 
 ### 9.3 迁移主机
 
@@ -524,8 +560,8 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.13.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.13.0.tar.gz` 及同名 `.sha256`）。
-- 版本线说明：server 版本（0.13.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）、服务账号 / 对外 OpenAPI / 平台 MCP 端点（§7.11）。
+- 本手册对应 **server v0.14.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.14.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.14.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）、服务账号 / 对外 OpenAPI / 平台 MCP 端点（§7.11）、资源级授权（§7.12）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
 交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。

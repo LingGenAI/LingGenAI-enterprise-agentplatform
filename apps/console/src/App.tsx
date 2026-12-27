@@ -20,6 +20,7 @@ import PresetsPage from "@/pages/PresetsPage";
 import SkillsPage from "@/pages/SkillsPage";
 import ClientVersionsPage from "@/pages/ClientVersionsPage";
 import ServiceAccountsPage from "@/pages/ServiceAccountsPage";
+import ResourceGrantsPage from "@/pages/ResourceGrantsPage";
 import DeveloperPage from "@/pages/DeveloperPage";
 import DevicesPage from "@/pages/DevicesPage";
 import AccessPage from "@/pages/AccessPage";
@@ -152,6 +153,8 @@ function PageFor({ path, roles }: { path: string; roles: string[] }) {
       return <ClientVersionsPage />;
     case "/service-accounts":
       return <ServiceAccountsPage />;
+    case "/resource-grants":
+      return <ResourceGrantsPage />;
     case "/developer":
       return <DeveloperPage />;
     case "/devices":

@@ -40,6 +40,7 @@ from .database import Database
 from .http_common import authenticated_user
 from .quota import upsert_policy
 from .rbac import has_permission
+from .resource_grants import can_manage
 
 
 class FlowDefinition(BaseModel):
@@ -71,6 +72,15 @@ class CredentialStatus(BaseModel):
 def _require(conn, user_id: str, permission: str) -> None:
     if not has_permission(conn, user_id, permission):
         raise HTTPException(status_code=403, detail=f"{permission} is required")
+
+
+def _require_manage_credential(conn, user_id: str, org_id: str, credential_id: str) -> None:
+    """Module permission or a delegated manage grant for this credential (V1.1 B8)."""
+
+    if not can_manage(
+        conn, org_id=org_id, resource_type="credential", resource_id=credential_id, actor_id=user_id
+    ):
+        raise HTTPException(status_code=403, detail="credentials.manage is required")
 
 
 def _cipher(settings: ControlPlaneConfig) -> CredentialCipher:
@@ -322,7 +332,7 @@ def register_admin_routes(
     ) -> dict[str, str]:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require(conn, actor[1], "credentials.manage")
+            _require_manage_credential(conn, actor[1], actor[5], credential_id)
             try:
                 set_credential_status(conn, credential_id, body.status)
             except ValueError as exc:

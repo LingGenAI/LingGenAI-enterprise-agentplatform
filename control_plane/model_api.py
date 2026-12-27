@@ -24,6 +24,7 @@ from .model_catalog import (
     update_model,
 )
 from .rbac import has_permission
+from .resource_grants import can_manage
 
 
 class ModelCreate(BaseModel):
@@ -54,6 +55,13 @@ class ModelStatus(BaseModel):
 def _require(conn, user_id: str, permission: str) -> None:
     if not has_permission(conn, user_id, permission):
         raise HTTPException(status_code=403, detail=f"{permission} is required")
+
+
+def _require_manage(conn, user_id: str, org_id: str, model_id: str) -> None:
+    """Module permission or a delegated manage grant for this model (V1.1 B8)."""
+
+    if not can_manage(conn, org_id=org_id, resource_type="model", resource_id=model_id, actor_id=user_id):
+        raise HTTPException(status_code=403, detail="models.manage is required")
 
 
 def _serialize(entry: ModelEntry) -> dict:
@@ -124,7 +132,7 @@ def register_model_routes(application: FastAPI, database: Database) -> None:
     ) -> dict[str, str]:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require(conn, actor[1], "models.manage")
+            _require_manage(conn, actor[1], actor[5], model_id)
             try:
                 updated = set_model_status(
                     conn, org_id=actor[5], model_id=model_id, status=body.status
@@ -151,7 +159,7 @@ def register_model_routes(application: FastAPI, database: Database) -> None:
     ) -> dict[str, object]:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require(conn, actor[1], "models.manage")
+            _require_manage(conn, actor[1], actor[5], model_id)
             try:
                 updated = update_model(
                     conn,

@@ -125,6 +125,9 @@ vi.mock("@/lib/api", () => ({
     info: { title: "LingGenAI Enterprise Server — External API", version: "0.13.0" },
     paths: {},
   })),
+  listResourceGrants: vi.fn(async () => ({ resource_type: "", resource_id: "", grants: [] })),
+  createResourceGrant: vi.fn(),
+  revokeResourceGrant: vi.fn(),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -822,5 +825,103 @@ describe("console App authorization", () => {
     expect(
       container.querySelector('a[href="https://cp.example.com/public-api/openapi.json"]'),
     ).toBeTruthy();
+  });
+
+  it("loads, grants and revokes resource-level authorization on the 资源授权 page", async () => {
+    const api = await import("@/lib/api");
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u1",
+      username: "admin",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["org_admin"],
+      must_change_password: false,
+    });
+    const grant = {
+      id: "rg_1",
+      principal_type: "user",
+      principal_id: "u_2",
+      principal_label: "alice",
+      level: "access",
+      granted_by: "u1",
+      created_at: "2026-12-20T00:00:00+00:00",
+    };
+    vi.mocked(api.listResourceGrants).mockResolvedValueOnce({
+      resource_type: "context_source",
+      resource_id: "src_1",
+      grants: [grant],
+    });
+    vi.mocked(api.listResourceGrants).mockResolvedValue({
+      resource_type: "context_source",
+      resource_id: "src_1",
+      grants: [grant],
+    });
+    vi.mocked(api.createResourceGrant).mockResolvedValueOnce({ grant_id: "rg_2", grant: null });
+    vi.mocked(api.revokeResourceGrant).mockResolvedValueOnce({
+      resource_type: "context_source",
+      resource_id: "src_1",
+      revoked: true,
+    });
+    await renderAt("/resource-grants");
+    expect(container.querySelector("h1")?.textContent).toBe("资源授权");
+    expect(container.querySelector("nav")?.textContent ?? "").toContain("资源授权");
+
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+    const resourceInput = container.querySelector<HTMLInputElement>(
+      'input[placeholder="如 src_… / model_… / preset id"]',
+    );
+    expect(resourceInput).toBeTruthy();
+    await act(async () => {
+      setter?.call(resourceInput, "src_1");
+      resourceInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      resourceInput?.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.listResourceGrants).toHaveBeenCalledWith("context_source", "src_1");
+    expect(container.textContent).toContain("alice");
+    expect(container.textContent).toContain("访问（access）");
+
+    const principalInput = container.querySelector<HTMLInputElement>(
+      'input[placeholder="用户 id 或团队 id"]',
+    );
+    expect(principalInput).toBeTruthy();
+    await act(async () => {
+      setter?.call(principalInput, "u_2");
+      principalInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      principalInput?.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.createResourceGrant).toHaveBeenCalledWith({
+      resource_type: "context_source",
+      resource_id: "src_1",
+      principal_type: "user",
+      principal_id: "u_2",
+      level: "access",
+    });
+
+    const revoke = Array.from(container.querySelectorAll("button")).find((b) =>
+      (b.textContent ?? "").includes("撤销"),
+    );
+    expect(revoke).toBeTruthy();
+    await act(async () => {
+      revoke?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.revokeResourceGrant).toHaveBeenCalledWith({
+      resource_type: "context_source",
+      resource_id: "src_1",
+      principal_type: "user",
+      principal_id: "u_2",
+    });
   });
 });

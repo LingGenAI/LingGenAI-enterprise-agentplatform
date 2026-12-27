@@ -41,7 +41,6 @@ from .context_catalog import (
     create_mcp_server,
     create_source,
     get_source,
-    is_visible,
     list_mcp_servers,
     list_sources,
     record_source_use,
@@ -52,8 +51,6 @@ from .context_catalog import (
     source_secret_ciphertext,
     update_mcp_server,
     update_source,
-    visible_mcp_servers,
-    visible_sources,
 )
 from .context_proxy import (
     build_retrieve_request,
@@ -64,6 +61,7 @@ from .context_proxy import (
 from .credentials import CredentialCipher
 from .database import Database
 from .http_common import authenticated_user, bearer_token
+from .resource_grants import can_access, can_manage
 from .model_catalog import user_role_ids
 from .model_gateway import SyncTransport, urllib_transport
 from .rbac import has_permission
@@ -179,6 +177,14 @@ def register_context_routes(
         if not has_permission(conn, user_id, "context.manage"):
             raise HTTPException(status_code=403, detail="context.manage is required")
 
+    def _require_manage(conn, user_id: str, org_id: str, resource_type: str, resource_id: str) -> None:
+        """Module permission or a delegated manage grant on one source/server (V1.1 B8)."""
+
+        if not can_manage(
+            conn, org_id=org_id, resource_type=resource_type, resource_id=resource_id, actor_id=user_id
+        ):
+            raise HTTPException(status_code=403, detail="context.manage is required")
+
     def _gateway_actor(conn, authorization: str | None) -> tuple:
         row = verify_gateway_token(conn, bearer_token(authorization))
         if row is None:
@@ -250,7 +256,7 @@ def register_context_routes(
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_context_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], "context_source", source_id)
             try:
                 updated = update_source(
                     conn,
@@ -293,7 +299,7 @@ def register_context_routes(
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_context_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], "context_source", source_id)
             try:
                 updated = set_source_status(
                     conn, org_id=actor[5], source_id=source_id, status=body.status
@@ -378,7 +384,7 @@ def register_context_routes(
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_context_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], "mcp_server", server_id)
             try:
                 updated = update_mcp_server(
                     conn,
@@ -423,7 +429,7 @@ def register_context_routes(
     ) -> dict:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require_context_admin(conn, actor[1])
+            _require_manage(conn, actor[1], actor[5], "mcp_server", server_id)
             try:
                 updated = set_mcp_server_status(
                     conn, org_id=actor[5], server_id=server_id, status=body.status
@@ -451,7 +457,20 @@ def register_context_routes(
         with database.connect() as conn, conn:
             row = _gateway_actor(conn, authorization)
             role_ids = user_role_ids(conn, row[1])
-            sources = visible_sources(conn, row[5], role_ids)
+            sources = [
+                source
+                for source in list_sources(conn, row[5])
+                if source.status == "active"
+                and can_access(
+                    conn,
+                    org_id=row[5],
+                    resource_type="context_source",
+                    resource_id=source.id,
+                    user_id=row[1],
+                    role_ids=role_ids,
+                    visible_roles=source.visible_roles,
+                )
+            ]
             return {
                 "sources": [
                     {"id": source.id, "name": source.name, "kind": source.kind}
@@ -477,7 +496,15 @@ def register_context_routes(
             if (
                 source is None
                 or source.status != "active"
-                or not is_visible(source.visible_roles, role_ids)
+                or not can_access(
+                    conn,
+                    org_id=row[5],
+                    resource_type="context_source",
+                    resource_id=source.id,
+                    user_id=row[1],
+                    role_ids=role_ids,
+                    visible_roles=source.visible_roles,
+                )
             ):
                 raise HTTPException(status_code=404, detail="context source not found")
             secret: str | None = None
@@ -527,7 +554,20 @@ def register_context_routes(
         with database.connect() as conn, conn:
             row = _gateway_actor(conn, authorization)
             role_ids = user_role_ids(conn, row[1])
-            servers = visible_mcp_servers(conn, row[5], role_ids)
+            servers = [
+                server
+                for server in list_mcp_servers(conn, row[5])
+                if server.status == "active"
+                and can_access(
+                    conn,
+                    org_id=row[5],
+                    resource_type="mcp_server",
+                    resource_id=server.id,
+                    user_id=row[1],
+                    role_ids=role_ids,
+                    visible_roles=server.visible_roles,
+                )
+            ]
             return {
                 "tools": [
                     {

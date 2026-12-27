@@ -737,6 +737,28 @@ MIGRATIONS = (
             "CREATE INDEX idx_service_tokens_sa ON service_tokens (service_account_id)",
         ),
     ),
+    Migration(
+        version=23,
+        name="resource_grants",
+        statements=(
+            """
+            CREATE TABLE resource_grants (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                resource_type TEXT NOT NULL,
+                resource_id TEXT NOT NULL,
+                principal_type TEXT NOT NULL,
+                principal_id TEXT NOT NULL,
+                level TEXT NOT NULL DEFAULT 'access',
+                granted_by TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (resource_type, resource_id, principal_type, principal_id)
+            )
+            """,
+            "CREATE INDEX idx_resource_grants_resource ON resource_grants (org_id, resource_type, resource_id)",
+            "CREATE INDEX idx_resource_grants_principal ON resource_grants (org_id, principal_type, principal_id)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

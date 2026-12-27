@@ -30,7 +30,6 @@ from .config import ControlPlaneConfig
 from .context_catalog import (
     McpServer,
     get_mcp_server,
-    is_visible,
     mcp_server_secret_ciphertext,
     record_mcp_server_use,
 )
@@ -47,6 +46,7 @@ from .mcp_proxy import (
     validate_tool_call,
 )
 from .model_catalog import user_role_ids
+from .resource_grants import can_access
 
 
 class McpCallRequest(BaseModel):
@@ -84,7 +84,15 @@ def register_mcp_proxy_routes(
         if (
             server is None
             or server.status != "active"
-            or not is_visible(server.visible_roles, role_ids)
+            or not can_access(
+                conn,
+                org_id=row[5],
+                resource_type="mcp_server",
+                resource_id=server.id,
+                user_id=row[1],
+                role_ids=role_ids,
+                visible_roles=server.visible_roles,
+            )
         ):
             raise HTTPException(status_code=404, detail="MCP server not found")
         if server.transport != "http":
