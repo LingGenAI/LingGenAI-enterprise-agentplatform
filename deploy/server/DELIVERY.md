@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.5.0（控制面 `control_plane` 0.5.0，含 V1.1 企业模型网关与模型目录）。
+> 适用版本：server v0.5.1（控制面 `control_plane` 0.5.1，含 V1.1 企业模型网关与模型目录；0.5.1 修补管理台静态资源缓存策略）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.5.0.tar.gz
-cd LingGenAI-Enterprise-Server-0.5.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.5.0.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.5.1.tar.gz
+cd LingGenAI-Enterprise-Server-0.5.1/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.5.1.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -208,7 +208,7 @@ curl -sS -N https://<地址>/api/v1/chat/completions \
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.5.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.5.1`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -251,7 +251,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 ```
 
 升级前先做一次手动备份；`caddy-data` 卷不动则自签信任持续有效。
-从 v0.4.0 升级到 v0.5.0：启动时自动应用 migration v13（模型目录）与 v14（可见角色/目录单价），追加式变更，无需手工迁移。
+从 v0.4.0 升级到 v0.5.x：启动时自动应用 migration v13（模型目录）与 v14（可见角色/目录单价），追加式变更，无需手工迁移。自 0.5.1 起管理台静态资源带缓存策略（index.html 每次回源校验、/assets/* 长期缓存且缺失即 404），升级后不会再被旧页面指向已删除的旧资源；若浏览器里仍残留旧页面，强刷一次（⌘⇧R）即可。
 
 ### 9.3 迁移主机
 
@@ -295,7 +295,7 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.5.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.5.0.tar.gz` 及同名 `.sha256`）。
+- 本手册对应 **server v0.5.1**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.5.1.tar.gz` 及同名 `.sha256`）。
 - 版本线说明：server 版本（0.5.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
