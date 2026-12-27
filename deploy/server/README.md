@@ -58,6 +58,20 @@ docker compose logs control-plane | grep 一次性密码
 #    登录 https://<主机名>/ → 按提示强制修改初始密码后才能使用管理台
 ```
 
+### 自签证书信任（内网/localhost 部署）
+
+`SITE_ADDRESS` 不是公网域名时，Caddy 用内置本地 CA 签发自签证书，浏览器首次会拒绝。把根证书装入客户端信任链一次即可（根证书持久在 `caddy-data` 卷中，容器重建不变）：
+
+```bash
+# 导出根证书（在部署机或任一能访问 Docker 的机器）
+docker compose exec -T console cat /data/caddy/pki/authorities/local/root.crt > caddy-local-root.crt
+# macOS：装入当前用户钥匙串并信任（Safari/Chrome 即生效）
+security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db caddy-local-root.crt
+```
+
+Linux 客户端：`cp caddy-local-root.crt /usr/local/share/ca-certificates/ && update-ca-certificates`。
+Firefox 自带独立信任库，需在 设置→隐私与安全→证书→导入 中单独导入。生产环境应设 `SITE_ADDRESS=<域名>` 走 ACME 自动签发公网证书。
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。
