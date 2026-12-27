@@ -24,7 +24,7 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
 from .audit import record_event
-from .context_catalog import get_source
+from .context_catalog import get_mcp_server, get_source
 from .database import Database
 from .http_common import authenticated_user, bearer_token
 from .presets import (
@@ -52,6 +52,7 @@ class PresetCreate(BaseModel):
     skills: list[str] = []
     tools: list[str] = []
     context_sources: list[str] = []
+    mcp_servers: list[str] = []
     quota_policy_id: str = ""
 
 
@@ -63,6 +64,7 @@ class PresetUpdate(BaseModel):
     skills: list[str] | None = None
     tools: list[str] | None = None
     context_sources: list[str] | None = None
+    mcp_servers: list[str] | None = None
     quota_policy_id: str | None = None
 
 
@@ -85,6 +87,7 @@ def _serialize_preset(preset: AgentPreset, assignments: list[dict] | None = None
         "skills": list(preset.skills),
         "tools": list(preset.tools),
         "context_sources": list(preset.context_sources),
+        "mcp_servers": list(preset.mcp_servers),
         "quota_policy_id": preset.quota_policy_id,
         "status": preset.status,
         "created_at": preset.created_at,
@@ -158,6 +161,7 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
                     skills=body.skills,
                     tools=body.tools,
                     context_sources=body.context_sources,
+                    mcp_servers=body.mcp_servers,
                     quota_policy_id=body.quota_policy_id,
                 )
             except ValueError as exc:
@@ -193,6 +197,7 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
                     skills=body.skills,
                     tools=body.tools,
                     context_sources=body.context_sources,
+                    mcp_servers=body.mcp_servers,
                     quota_policy_id=body.quota_policy_id,
                 )
             except ValueError as exc:
@@ -334,6 +339,30 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
                 ):
                     continue
                 resolved_sources.append({"id": source.id, "name": source.name, "kind": source.kind})
+            resolved_mcp: list[dict] = []
+            for server_id in preset.mcp_servers:
+                server = get_mcp_server(conn, row[5], server_id)
+                if server is None or server.status != "active":
+                    continue
+                if not can_access(
+                    conn,
+                    org_id=row[5],
+                    resource_type="mcp_server",
+                    resource_id=server.id,
+                    user_id=row[1],
+                    role_ids=role_ids,
+                    visible_roles=server.visible_roles,
+                ):
+                    continue
+                resolved_mcp.append(
+                    {
+                        "id": server.id,
+                        "name": server.name,
+                        "transport": server.transport,
+                        "endpoint": server.endpoint,
+                        "proxy_mode": server.proxy_mode,
+                    }
+                )
             return {
                 "preset": {
                     "id": preset.id,
@@ -344,9 +373,11 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
                     "skills": list(preset.skills),
                     "tools": list(preset.tools),
                     "context_sources": list(preset.context_sources),
+                    "mcp_servers": list(preset.mcp_servers),
                     "quota_policy_id": preset.quota_policy_id,
                 },
                 "resolved_context_sources": resolved_sources,
+                "resolved_mcp_servers": resolved_mcp,
                 "resolved_from": {
                     "target_type": effective.target_type,
                     "target_id": effective.target_id,

@@ -35,16 +35,24 @@ re-embeds them; an embedding failure never blocks ingestion or retrieval.
 from __future__ import annotations
 
 import hashlib
+import io
 import math
+import os
 import re
 import sqlite3
 import struct
 import uuid
+import zipfile
 from dataclasses import dataclass
+from xml.etree import ElementTree
 
 from .embeddings import EmbeddingUnavailable
 
 EMBEDDING_DIM = 512
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
+MAX_DOCX_XML_BYTES = 20 * 1024 * 1024
+IMPORT_FORMATS = ("docx", "markdown", "txt")
+_W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 SEMANTIC_WEIGHT = 0.65
 LEXICAL_WEIGHT = 0.35
 CHUNK_SIZE = 480
@@ -500,6 +508,101 @@ def reindex_source(
     }
 
 
+def _decode_text(content: bytes) -> str:
+    for encoding in ("utf-8-sig", "gb18030"):
+        try:
+            text = content.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        return text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    raise ValueError("text file must be encoded as UTF-8 or GB18030")
+
+
+def _docx_paragraph_text(paragraph: ElementTree.Element) -> str:
+    parts: list[str] = []
+    for node in paragraph.iter():
+        if node.tag == f"{_W_NS}t" and node.text:
+            parts.append(node.text)
+        elif node.tag == f"{_W_NS}tab":
+            parts.append("\t")
+        elif node.tag in (f"{_W_NS}br", f"{_W_NS}cr"):
+            parts.append("\n")
+    return "".join(parts)
+
+
+def _docx_lines(element: ElementTree.Element) -> list[str]:
+    """Flatten a WordprocessingML body: paragraphs (incl. tables) → text lines.
+
+    A paragraph's runs are concatenated; table rows become ``cell | cell`` lines.
+    Nested paragraphs (text boxes inside a run) are not walked separately so
+    their text appears exactly once, inline in the owning paragraph.
+    """
+
+    if element.tag == f"{_W_NS}p":
+        return [_docx_paragraph_text(element)]
+    if element.tag == f"{_W_NS}tbl":
+        lines: list[str] = []
+        for row in element.findall(f"{_W_NS}tr"):
+            cells = []
+            for cell in row.findall(f"{_W_NS}tc"):
+                cell_text = " ".join(line for line in _docx_lines(cell) if line)
+                if cell_text:
+                    cells.append(cell_text)
+            if cells:
+                lines.append(" | ".join(cells))
+        return lines
+    lines = []
+    for child in element:
+        lines.extend(_docx_lines(child))
+    return lines
+
+
+def _extract_docx(content: bytes) -> str:
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(content))
+    except zipfile.BadZipFile as exc:
+        raise ValueError("invalid docx file: not a zip archive") from exc
+    with archive:
+        try:
+            info = archive.getinfo("word/document.xml")
+        except KeyError as exc:
+            raise ValueError("invalid docx file: word/document.xml is missing") from exc
+        if info.file_size > MAX_DOCX_XML_BYTES:
+            raise ValueError("invalid docx file: document.xml is too large")
+        try:
+            root = ElementTree.fromstring(archive.read(info))
+        except ElementTree.ParseError as exc:
+            raise ValueError("invalid docx file: document.xml is not valid XML") from exc
+    body = root.find(f"{_W_NS}body")
+    lines = _docx_lines(body if body is not None else root)
+    text = "\n".join(line.strip() for line in lines if line.strip())
+    if not text:
+        raise ValueError("docx file contains no extractable text")
+    return text
+
+
+def extract_text(filename: str, content: bytes) -> tuple[str, str]:
+    """Extract plain text from an uploaded document → ``(format, text)``.
+
+    Supports ``.docx`` (stdlib zip + WordprocessingML), ``.md`` / ``.markdown``
+    (stored as plain text, line endings normalized) and ``.txt`` (UTF-8 or
+    GB18030). Raises ``ValueError`` for unsupported / oversized / broken files.
+    """
+
+    if len(content) > MAX_IMPORT_BYTES:
+        raise ValueError(f"file exceeds the {MAX_IMPORT_BYTES} byte import limit")
+    extension = os.path.splitext(filename)[1].lower()
+    if extension == ".docx":
+        return "docx", _extract_docx(content)
+    if extension in (".md", ".markdown"):
+        return "markdown", _decode_text(content)
+    if extension == ".txt":
+        return "txt", _decode_text(content)
+    raise ValueError(
+        f"unsupported document format {extension or '(none)'} (supported: .docx, .md, .markdown, .txt)"
+    )
+
+
 def serialize_document(document: KbDocument) -> dict:
     return {
         "id": document.id,
@@ -518,8 +621,11 @@ __all__ = [
     "CHUNK_OVERLAP",
     "CHUNK_SIZE",
     "EMBEDDING_DIM",
+    "IMPORT_FORMATS",
     "LEXICAL_WEIGHT",
     "MAX_DOCUMENT_CHARS",
+    "MAX_DOCX_XML_BYTES",
+    "MAX_IMPORT_BYTES",
     "MAX_TITLE_CHARS",
     "SEMANTIC_WEIGHT",
     "IngestResult",
@@ -529,6 +635,7 @@ __all__ = [
     "delete_document",
     "document_counts",
     "embed_text",
+    "extract_text",
     "list_documents",
     "pack_embedding",
     "pack_vector",

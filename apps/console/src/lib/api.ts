@@ -388,6 +388,23 @@ export const reindexContextSource = (sourceId: string) =>
     semantic_dim: number;
     semantic_model: string;
   }>("POST", `/context-sources/${encodeURIComponent(sourceId)}/reindex`);
+export const importKbDocument = (
+  sourceId: string,
+  input: { filename: string; content_base64: string; title?: string },
+) =>
+  api<{
+    document_id: string;
+    title: string;
+    filename: string;
+    format: string;
+    char_count: number;
+    chunk_count: number;
+    replaced: boolean;
+    semantic_chunks: number;
+    semantic_dim: number;
+    semantic_model: string | null;
+    semantic_error: string | null;
+  }>("POST", `/context-sources/${encodeURIComponent(sourceId)}/documents/import`, input);
 export const deleteKbDocument = (sourceId: string, documentId: string) =>
   api<{ source_id: string; document_id: string; deleted: boolean }>(
     "POST",
@@ -432,6 +449,7 @@ export const createPreset = (input: {
   skills?: string[];
   tools?: string[];
   context_sources?: string[];
+  mcp_servers?: string[];
   quota_policy_id?: string;
 }) => api<{ preset_id: string; status: string }>("POST", "/presets", input);
 export const updatePreset = (
@@ -444,6 +462,7 @@ export const updatePreset = (
     skills?: string[];
     tools?: string[];
     context_sources?: string[];
+    mcp_servers?: string[];
     quota_policy_id?: string;
   },
 ) => api<{ preset_id: string; updated: boolean }>("POST", `/presets/${encodeURIComponent(id)}`, input);
@@ -467,6 +486,7 @@ export const getMyPreset = () =>
   api<{
     preset: PresetContent | null;
     resolved_context_sources?: ResolvedContextSource[];
+    resolved_mcp_servers?: ResolvedMcpServer[];
     resolved_from: PresetSource | null;
   }>("GET", "/me/preset");
 
@@ -724,6 +744,7 @@ export interface AgentPresetItem {
   skills: string[];
   tools: string[];
   context_sources: string[];
+  mcp_servers: string[];
   quota_policy_id: string;
   status: string;
   created_at: string;
@@ -746,7 +767,16 @@ export interface PresetContent {
   skills: string[];
   tools: string[];
   context_sources: string[];
+  mcp_servers: string[];
   quota_policy_id: string;
+}
+
+export interface ResolvedMcpServer {
+  id: string;
+  name: string;
+  transport: string;
+  endpoint: string;
+  proxy_mode: string;
 }
 
 export interface PresetSource {

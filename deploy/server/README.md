@@ -356,6 +356,20 @@ curl -sS -X POST https://<主机名>/api/models -H "Authorization: Bearer <会�
 curl -sS -X POST https://<主机名>/api/context-sources/src_…/reindex -H "Authorization: Bearer <会话令牌>"
 ```
 
+## 多格式文档导入与预设挂载 MCP 服务（V1.2 增量）
+
+- **文件导入** `POST /api/context-sources/{id}/documents/import`（仅 builtin 源；`context.manage` 或该源 B8 `manage`）：`{"filename","content_base64","title"?}`，base64（可带 `data:…;base64,` 前缀），解码 ≤5 MB（超出 413）。支持 `.docx`（纯标准库解析：段落按序、表格行 `单元格 | 单元格`、tab/换行保留）、`.md`/`.markdown`（纯文本，CRLF→LF）、`.txt`（UTF-8/BOM/GB18030 自动识别）；其他扩展名 400。`title` 缺省取文件主文件名，同标题覆盖（`replaced: true`）；与正文入库共用分块、哈希向量与语义向量流程，响应在正文入库字段外增 `filename`/`format`/`char_count`；审计 `context_source.document.import`（不记正文）。
+- **预设挂载 MCP 服务**（migration v26：`agent_presets.mcp_servers`，默认 `[]`）：`POST /api/presets`、`POST /api/presets/{id}` 接受 `mcp_servers`（去重、≤20、本组织已存在 MCP 服务；传 `[]` 清空）；`GET /api/me/preset` 与平台 MCP `get_my_preset` 返回 `preset.mcp_servers` 原文与 `resolved_mcp_servers: [{"id","name","transport","endpoint","proxy_mode"}]`（仅启用且当前用户可见/有 B8 授权的服务）。
+- **控制台**：上下文服务页内置知识库文档面板新增「导入 DOCX / MD / TXT」按钮；预设模板页新增「挂载 MCP 服务（逗号分隔）」输入与「MCP 服务」列。
+
+```bash
+B64=$(base64 < 设备点检规程.docx | tr -d '\n')
+curl -sS -X POST https://<主机名>/api/context-sources/src_…/documents/import -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" -d "{\"filename\":\"设备点检规程.docx\",\"content_base64\":\"$B64\"}"
+curl -sS -X POST https://<主机名>/api/presets/preset_… -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" -d '{"mcp_servers":["mcp_…"]}'
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

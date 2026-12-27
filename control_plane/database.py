@@ -805,6 +805,13 @@ MIGRATIONS = (
             "ALTER TABLE kb_chunks ADD COLUMN semantic_model TEXT",
         ),
     ),
+    Migration(
+        version=26,
+        name="preset_mcp_servers",
+        statements=(
+            "ALTER TABLE agent_presets ADD COLUMN mcp_servers TEXT NOT NULL DEFAULT '[]'",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

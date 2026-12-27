@@ -28,7 +28,10 @@ hidden by its role allow-list (invisible == absent).
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
+import os
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
@@ -68,9 +71,12 @@ from .embeddings import (
 )
 from .http_common import authenticated_user, bearer_token
 from .knowledge_base import (
+    MAX_IMPORT_BYTES,
+    MAX_TITLE_CHARS,
     add_document,
     delete_document,
     document_counts,
+    extract_text,
     list_documents,
     reindex_source,
     retrieve_builtin,
@@ -113,6 +119,12 @@ class RetrieveRequest(BaseModel):
 class DocumentInput(BaseModel):
     title: str
     text: str
+
+
+class DocumentImport(BaseModel):
+    filename: str
+    content_base64: str
+    title: str = ""
 
 
 class McpServerCreate(BaseModel):
@@ -451,6 +463,97 @@ def register_context_routes(
                 detail={"document_id": document_id},
             )
             return {"source_id": source_id, "document_id": document_id, "deleted": True}
+
+    @application.post("/context-sources/{source_id}/documents/import")
+    def context_source_document_import(
+        source_id: str,
+        body: DocumentImport,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_manage(conn, actor[1], actor[5], "context_source", source_id)
+            source = _require_builtin_source(conn, actor[5], source_id)
+            filename = os.path.basename(body.filename.strip())
+            if not filename or len(filename) > 255:
+                raise HTTPException(status_code=400, detail="filename must be 1-255 characters")
+            encoded = body.content_base64.strip()
+            if encoded.startswith("data:") and "," in encoded:
+                encoded = encoded.split(",", 1)[1]
+            try:
+                raw = base64.b64decode(encoded, validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise HTTPException(
+                    status_code=400, detail="content_base64 is not valid base64"
+                ) from exc
+            if len(raw) > MAX_IMPORT_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"file exceeds the {MAX_IMPORT_BYTES} byte import limit",
+                )
+            try:
+                source_format, text = extract_text(filename, raw)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            title = body.title.strip()
+            if not title:
+                title = os.path.splitext(filename)[0].strip() or filename
+            title = title[:MAX_TITLE_CHARS]
+            embedding_model = active_embedding_model(conn, actor[5])
+            embed_many = (
+                (
+                    lambda texts: embed_texts(
+                        conn, settings, org_id=actor[5], model=embedding_model, texts=texts
+                    )
+                )
+                if embedding_model is not None
+                else None
+            )
+            try:
+                result = add_document(
+                    conn,
+                    org_id=actor[5],
+                    source_id=source.id,
+                    title=title,
+                    text=text,
+                    created_by=actor[1],
+                    embed_many=embed_many,
+                    semantic_model=embedding_model.name if embedding_model is not None else None,
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            record_event(
+                conn,
+                action="context_source.document.import",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=source.id,
+                detail={
+                    "document_id": result.document_id,
+                    "title": title,
+                    "filename": filename,
+                    "format": source_format,
+                    "char_count": len(text),
+                    "chunk_count": result.chunk_count,
+                    "replaced": result.replaced,
+                    "semantic_chunks": result.semantic_chunks,
+                    "semantic_model": result.semantic_model,
+                    "semantic_error": result.semantic_error is not None,
+                },
+            )
+            return {
+                "document_id": result.document_id,
+                "title": title,
+                "filename": filename,
+                "format": source_format,
+                "char_count": len(text),
+                "chunk_count": result.chunk_count,
+                "replaced": result.replaced,
+                "semantic_chunks": result.semantic_chunks,
+                "semantic_dim": result.semantic_dim,
+                "semantic_model": result.semantic_model,
+                "semantic_error": result.semantic_error,
+            }
 
     @application.post("/context-sources/{source_id}/reindex")
     def context_source_reindex(

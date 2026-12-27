@@ -5,6 +5,7 @@ import {
   createMcpServer,
   deleteKbDocument,
   listContextSources,
+  importKbDocument,
   listKbDocuments,
   listMcpServers,
   reindexContextSource,
@@ -55,6 +56,18 @@ function parseOptions(raw: string): Record<string, unknown> | undefined {
 }
 
 /** 上下文服务：企业知识源（RAGFlow / Dify / HTTP 检索 / 内置知识库）与 MCP 工具目录，按角色控制可见性。 */
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const value = String(reader.result ?? "");
+      resolve(value.includes(",") ? value.slice(value.indexOf(",") + 1) : value);
+    };
+    reader.onerror = () => reject(new Error("文件读取失败"));
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function ContextPage() {
   const [sources, setSources] = useState<ContextSourceItem[]>([]);
   const [servers, setServers] = useState<McpServerItem[]>([]);
@@ -256,6 +269,7 @@ export default function ContextPage() {
         <div className="card">
           <h2>内置知识库文档 · {docSource.name}</h2>
           <p className="muted">
+            支持正文入库与文件导入（DOCX / Markdown / TXT，UTF-8 或 GB18030，≤5 MB；DOCX 用纯标准库解析段落与表格）；
             正文按 480 字分块、重叠 60 字，用本地哈希向量（512 维，字符二元组 + 英文单词）入库；
             模型目录若登记了启用的 <code>kind=embedding</code> 模型，同时为每个分块写入语义向量（OpenAI 兼容
             /embeddings，走组织凭证池），检索按「0.65 × 语义 + 0.35 × 词汇」融合排序；未配置 embedding 模型或
@@ -277,6 +291,38 @@ export default function ContextPage() {
           >
             重建语义索引
           </button>
+          <label className="btn secondary small" style={{ marginLeft: 8 }}>
+            导入 DOCX / MD / TXT
+            <input
+              type="file"
+              accept=".docx,.md,.markdown,.txt"
+              style={{ display: "none" }}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                void run(async () => {
+                  const content_base64 = await readFileAsBase64(file);
+                  const result = await importKbDocument(docSource.id, {
+                    filename: file.name,
+                    content_base64,
+                  });
+                  const semantic =
+                    result.semantic_chunks > 0
+                      ? `，语义向量 ${result.semantic_chunks} 条`
+                      : result.semantic_error
+                        ? `，语义向量缺失：${result.semantic_error}`
+                        : "";
+                  setNotice(
+                    `${result.filename}（${result.format}）已${result.replaced ? "覆盖" : "导入"}为「${result.title}」：${result.char_count} 字 / ${result.chunk_count} 个分块${semantic}。`,
+                  );
+                  const refreshed = await listKbDocuments(docSource.id);
+                  setDocuments(refreshed.documents);
+                  await reload();
+                });
+              }}
+            />
+          </label>
           <form
             className="form-row"
             onSubmit={(event) => {

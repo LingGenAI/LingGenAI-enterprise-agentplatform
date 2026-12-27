@@ -18,6 +18,7 @@ const EMPTY_PRESET = {
   skills: "",
   tools: "",
   context_sources: "",
+  mcp_servers: "",
   quota_policy_id: "",
 };
 
@@ -77,6 +78,7 @@ export default function PresetsPage() {
                 skills: splitList(form.skills),
                 tools: splitList(form.tools),
                 context_sources: splitList(form.context_sources),
+                mcp_servers: splitList(form.mcp_servers),
                 quota_policy_id: form.quota_policy_id || undefined,
               });
               setForm(EMPTY_PRESET);
@@ -132,6 +134,14 @@ export default function PresetsPage() {
               value={form.context_sources}
               placeholder="知识源 id，如 src_…（内置知识库与外部检索源均可），生效预设经 /api/me/preset 解析返回"
               onChange={(e) => setForm({ ...form, context_sources: e.target.value })}
+            />
+          </Field>
+          <Field label="挂载 MCP 服务（逗号分隔）">
+            <input
+              className="input"
+              value={form.mcp_servers}
+              placeholder="MCP 服务 id，如 mcp_…（生效预设经 /api/me/preset 返回 resolved_mcp_servers）"
+              onChange={(e) => setForm({ ...form, mcp_servers: e.target.value })}
             />
           </Field>
           <Field label="配额策略 ID（可选）">
@@ -224,6 +234,7 @@ export default function PresetsPage() {
           "技能",
           "工具",
           "知识源",
+          "MCP 服务",
           "配额引用",
           "绑定",
           "状态",
@@ -241,6 +252,9 @@ export default function PresetsPage() {
               {(preset.context_sources ?? []).length
                 ? (preset.context_sources ?? []).join(", ")
                 : "—"}
+            </td>
+            <td className="muted">
+              {(preset.mcp_servers ?? []).length ? (preset.mcp_servers ?? []).join(", ") : "—"}
             </td>
             <td className="muted">{preset.quota_policy_id || "—"}</td>
             <td className="muted">

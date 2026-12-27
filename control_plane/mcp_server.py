@@ -34,6 +34,7 @@ from fastapi.responses import JSONResponse
 from .audit import record_event
 from .config import VERSION, ControlPlaneConfig
 from .context_catalog import (
+    get_mcp_server,
     get_source,
     list_sources,
     record_source_use,
@@ -131,6 +132,32 @@ def _preset_payload(effective, conn=None, row: tuple | None = None) -> dict:
             ):
                 continue
             resolved_sources.append({"id": source.id, "name": source.name, "kind": source.kind})
+        resolved_mcp: list[dict] = []
+        for server_id in preset.mcp_servers:
+            server = get_mcp_server(conn, row[5], server_id)
+            if server is None or server.status != "active":
+                continue
+            if not can_access(
+                conn,
+                org_id=row[5],
+                resource_type="mcp_server",
+                resource_id=server.id,
+                user_id=row[1],
+                role_ids=role_ids,
+                visible_roles=server.visible_roles,
+            ):
+                continue
+            resolved_mcp.append(
+                {
+                    "id": server.id,
+                    "name": server.name,
+                    "transport": server.transport,
+                    "endpoint": server.endpoint,
+                    "proxy_mode": server.proxy_mode,
+                }
+            )
+    else:
+        resolved_mcp = []
     return {
         "preset": {
             "id": preset.id,
@@ -141,9 +168,11 @@ def _preset_payload(effective, conn=None, row: tuple | None = None) -> dict:
             "skills": list(preset.skills),
             "tools": list(preset.tools),
             "context_sources": list(preset.context_sources),
+            "mcp_servers": list(preset.mcp_servers),
             "quota_policy_id": preset.quota_policy_id,
         },
         "resolved_context_sources": resolved_sources,
+        "resolved_mcp_servers": resolved_mcp,
         "resolved_from": {
             "target_type": effective.target_type,
             "target_id": effective.target_id,

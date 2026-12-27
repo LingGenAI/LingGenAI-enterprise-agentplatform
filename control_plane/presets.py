@@ -35,6 +35,7 @@ STATUSES = ("active", "disabled")
 MAX_SKILLS = 50
 MAX_TOOLS = 50
 MAX_CONTEXT_SOURCES = 20
+MAX_MCP_SERVERS = 20
 MAX_ENTRY_CHARS = 64
 MAX_SYSTEM_PROMPT_CHARS = 8000
 MAX_DESCRIPTION_CHARS = 500
@@ -42,7 +43,7 @@ MAX_TREE_DEPTH = 32
 
 _PRESET_COLUMNS = (
     "id, org_id, name, description, system_prompt, model, skills, tools, "
-    "quota_policy_id, status, created_at, updated_at, context_sources"
+    "quota_policy_id, status, created_at, updated_at, context_sources, mcp_servers"
 )
 
 
@@ -57,6 +58,7 @@ class AgentPreset:
     skills: tuple[str, ...]
     tools: tuple[str, ...]
     context_sources: tuple[str, ...]
+    mcp_servers: tuple[str, ...]
     quota_policy_id: str
     status: str
     created_at: str
@@ -137,6 +139,27 @@ def _validate_context_sources(
     return json.dumps(cleaned, ensure_ascii=False)
 
 
+def _validate_mcp_servers(
+    conn: sqlite3.Connection, org_id: str, items: Sequence[str]
+) -> str:
+    """Dedupe MCP server ids and require each to be an MCP server of this org."""
+
+    cleaned: list[str] = []
+    for item in items:
+        entry = (item or "").strip()
+        if entry and entry not in cleaned:
+            cleaned.append(entry)
+    if len(cleaned) > MAX_MCP_SERVERS:
+        raise ValueError(f"mcp_servers must have at most {MAX_MCP_SERVERS} entries")
+    for entry in cleaned:
+        row = conn.execute(
+            "SELECT 1 FROM mcp_servers WHERE id = ? AND org_id = ?", (entry, org_id)
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"mcp server not found in this organization: {entry}")
+    return json.dumps(cleaned, ensure_ascii=False)
+
+
 def _validate_model(conn: sqlite3.Connection, org_id: str, model: str) -> str:
     clean = (model or "").strip()
     if not clean:
@@ -184,7 +207,7 @@ def _validate_quota_policy(conn: sqlite3.Connection, org_id: str, policy_id: str
 def _preset_from_row(row: tuple) -> AgentPreset:
     (
         id_, org_id, name, description, system_prompt, model, skills, tools,
-        quota_policy_id, status, created_at, updated_at, context_sources,
+        quota_policy_id, status, created_at, updated_at, context_sources, mcp_servers,
     ) = row
     return AgentPreset(
         id=id_,
@@ -196,6 +219,7 @@ def _preset_from_row(row: tuple) -> AgentPreset:
         skills=tuple(json.loads(skills or "[]")),
         tools=tuple(json.loads(tools or "[]")),
         context_sources=tuple(json.loads(context_sources or "[]")),
+        mcp_servers=tuple(json.loads(mcp_servers or "[]")),
         quota_policy_id=quota_policy_id,
         status=status,
         created_at=created_at,
@@ -217,6 +241,7 @@ def create_preset(
     skills: Sequence[str] = (),
     tools: Sequence[str] = (),
     context_sources: Sequence[str] = (),
+    mcp_servers: Sequence[str] = (),
     quota_policy_id: str = "",
 ) -> str:
     clean_name = _validate_name(name)
@@ -226,8 +251,8 @@ def create_preset(
             """
             INSERT INTO agent_presets (
                 id, org_id, name, description, system_prompt, model,
-                skills, tools, quota_policy_id, context_sources
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                skills, tools, quota_policy_id, context_sources, mcp_servers
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 preset_id,
@@ -240,6 +265,7 @@ def create_preset(
                 _validate_list(tools, "tools", MAX_TOOLS),
                 _validate_quota_policy(conn, org_id, quota_policy_id),
                 _validate_context_sources(conn, org_id, context_sources),
+                _validate_mcp_servers(conn, org_id, mcp_servers),
             ),
         )
     except sqlite3.IntegrityError as exc:
@@ -275,6 +301,7 @@ def update_preset(
     skills: Sequence[str] | None = None,
     tools: Sequence[str] | None = None,
     context_sources: Sequence[str] | None = None,
+    mcp_servers: Sequence[str] | None = None,
     quota_policy_id: str | None = None,
 ) -> bool:
     """Change one preset's fields (None = leave unchanged); False when absent."""
@@ -304,6 +331,9 @@ def update_preset(
     if context_sources is not None:
         updates.append("context_sources = ?")
         params.append(_validate_context_sources(conn, org_id, context_sources))
+    if mcp_servers is not None:
+        updates.append("mcp_servers = ?")
+        params.append(_validate_mcp_servers(conn, org_id, mcp_servers))
     if quota_policy_id is not None:
         updates.append("quota_policy_id = ?")
         params.append(_validate_quota_policy(conn, org_id, quota_policy_id))

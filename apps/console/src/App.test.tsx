@@ -78,6 +78,7 @@ vi.mock("@/lib/api", () => ({
   addKbDocument: vi.fn(),
   deleteKbDocument: vi.fn(),
   reindexContextSource: vi.fn(),
+  importKbDocument: vi.fn(),
   listMcpServers: vi.fn(async () => ({ servers: [] })),
   createMcpServer: vi.fn(),
   updateMcpServer: vi.fn(),
@@ -468,6 +469,7 @@ describe("console App authorization", () => {
           skills: ["mes-sop"],
           tools: ["terminal"],
           context_sources: ["src_9"],
+          mcp_servers: ["mcp_7"],
           quota_policy_id: "quota_1",
           status: "active",
           created_at: "2026-12-27T00:00:00+00:00",
@@ -490,6 +492,7 @@ describe("console App authorization", () => {
     expect(container.textContent).toContain("deepseek-chat");
     expect(container.textContent).toContain("mes-sop");
     expect(container.textContent).toContain("src_9");
+    expect(container.textContent).toContain("mcp_7");
     expect(container.textContent).toContain("plant");
     expect(container.textContent).toContain("解绑");
   });
@@ -1063,6 +1066,34 @@ describe("console App authorization", () => {
     });
     expect(api.reindexContextSource).toHaveBeenCalledWith("src_kb");
     expect(container.textContent).toContain("语义索引已重建：2/2 个分块，模型 emb-small，3 维");
+
+    vi.mocked(api.importKbDocument).mockResolvedValueOnce({
+      document_id: "doc_3",
+      title: "notes",
+      filename: "notes.txt",
+      format: "txt",
+      char_count: 11,
+      chunk_count: 1,
+      replaced: false,
+      semantic_chunks: 0,
+      semantic_dim: 0,
+      semantic_model: null,
+      semantic_error: null,
+    });
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const upload = new File(["hello world"], "notes.txt", { type: "text/plain" });
+    Object.defineProperty(fileInput, "files", { value: [upload], configurable: true });
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(api.importKbDocument).toHaveBeenCalledWith("src_kb", {
+      filename: "notes.txt",
+      content_base64: "aGVsbG8gd29ybGQ=",
+    });
+    expect(container.textContent).toContain("notes.txt（txt）已导入为「notes」：11 字 / 1 个分块");
 
     const deleteButton = Array.from(container.querySelectorAll("button")).find(
       (b) => (b.textContent ?? "").trim() === "删除",
