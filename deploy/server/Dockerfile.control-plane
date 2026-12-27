@@ -6,6 +6,9 @@
 
 FROM python:3.12-slim
 
+# Optional pypi mirror for offline/intranet builds (e.g. tsinghua); empty = pypi.org.
+ARG PIP_INDEX_URL=""
+
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     EAP_DATABASE_PATH=/var/lib/linggen/control_plane.db \
@@ -20,7 +23,7 @@ COPY control_plane /app/control_plane
 COPY tools/license_issuer /app/tools/license_issuer
 COPY deploy/server/backup.py /app/backup.py
 
-RUN pip install --no-cache-dir \
+RUN pip install --no-cache-dir ${PIP_INDEX_URL:+-i "$PIP_INDEX_URL"} \
         "fastapi>=0.115,<1" \
         "uvicorn[standard]>=0.30,<1" \
         "pydantic>=2.7,<3" \
