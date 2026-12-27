@@ -22,6 +22,8 @@ from .bootstrap import ensure_initial_admin
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .client_version_api import register_client_version_routes
 from .context_api import register_context_routes
+from .mcp_proxy import McpTransport
+from .mcp_proxy_api import register_mcp_proxy_routes
 from .database import Database
 from .directory_api import register_directory_routes
 from .device_api import register_device_routes
@@ -125,6 +127,7 @@ def create_app(
     gateway_transport: SyncTransport | None = None,
     gateway_stream_opener: StreamOpener | None = None,
     context_transport: SyncTransport | None = None,
+    mcp_transport: McpTransport | None = None,
 ) -> FastAPI:
     """Build an application without opening the database until startup."""
 
@@ -254,6 +257,7 @@ def create_app(
     register_model_routes(application, database)
     register_token_routes(application, database, settings)
     register_context_routes(application, database, settings, transport=context_transport)
+    register_mcp_proxy_routes(application, database, settings, transport=mcp_transport)
     register_preset_routes(application, database)
     register_skill_routes(application, database)
     register_mfa_routes(application, database, auth)

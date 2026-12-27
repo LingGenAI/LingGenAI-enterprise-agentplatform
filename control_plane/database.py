@@ -681,6 +681,18 @@ MIGRATIONS = (
             "CREATE INDEX idx_devices_org_version ON devices (org_id, client_version)",
         ),
     ),
+    Migration(
+        version=21,
+        name="mcp_proxy",
+        statements=(
+            "ALTER TABLE mcp_servers ADD COLUMN proxy_mode TEXT NOT NULL DEFAULT 'off'",
+            "ALTER TABLE mcp_servers ADD COLUMN secret_ciphertext TEXT",
+            "ALTER TABLE mcp_servers ADD COLUMN key_hint TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE mcp_servers ADD COLUMN read_only_tools TEXT NOT NULL DEFAULT '[]'",
+            "ALTER TABLE mcp_servers ADD COLUMN use_count INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE mcp_servers ADD COLUMN last_used_at TEXT",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

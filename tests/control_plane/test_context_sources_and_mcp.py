@@ -581,7 +581,8 @@ def test_mcp_tool_directory_visibility_and_validation(
         # alice sees only the org-wide server; admin sees both
         tools = client.get("/context/tools", headers=alice).json()["tools"]
         assert [tool["name"] for tool in tools] == ["filesystem"]
-        assert set(tools[0]) == {"id", "name", "transport", "endpoint", "description"}
+        assert set(tools[0]) == {"id", "name", "transport", "endpoint", "description", "proxy_mode"}
+        assert tools[0]["proxy_mode"] == "off"
         assert tools[0]["transport"] == "stdio"
         admin_tools = client.get("/context/tools", headers=admin).json()["tools"]
         assert [tool["name"] for tool in admin_tools] == ["filesystem", "oa-sse"]

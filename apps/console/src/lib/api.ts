@@ -357,6 +357,9 @@ export const createMcpServer = (input: {
   endpoint: string;
   description?: string;
   visible_roles?: string[];
+  secret?: string;
+  proxy_mode?: string;
+  read_only_tools?: string[];
 }) => api<{ server_id: string; status: string }>("POST", "/mcp-servers", input);
 export const updateMcpServer = (
   id: string,
@@ -366,6 +369,9 @@ export const updateMcpServer = (
     endpoint?: string;
     description?: string;
     visible_roles?: string[] | null;
+    secret?: string | null;
+    proxy_mode?: string;
+    read_only_tools?: string[] | null;
   },
 ) => api<{ server_id: string; updated: boolean }>("POST", `/mcp-servers/${encodeURIComponent(id)}`, input);
 export const setMcpServerStatus = (id: string, status: string) =>
@@ -627,6 +633,12 @@ export interface McpServerItem {
   description: string;
   visible_roles: string[];
   status: string;
+  proxy_mode: string;
+  has_secret: boolean;
+  key_hint: string;
+  read_only_tools: string[];
+  use_count: number;
+  last_used_at: string | null;
   created_at: string;
 }
 

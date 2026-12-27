@@ -270,6 +270,24 @@ curl -sS -X POST https://<主机名>/api/devices/heartbeat -H "Authorization: Be
   -H "Content-Type: application/json" -d '{"version":"0.3.0"}'
 ```
 
+## MCP 只读传输代理（V1.1 增量）
+
+把组织登记的 **http** MCP 服务器经控制面代理给个人 agent：客户端不直连工具服务器、不持有上游令牌，控制面**只转发只读工具**。
+
+- **管理面**（`context.manage`）：`POST /api/mcp-servers` / `POST /api/mcp-servers/{id}` 支持 `proxy_mode`（`off` 默认=仅目录；`read_only`=开启只读转发，要求 `transport=http`）、`secret`（上游 Bearer 令牌，Fernet 加密，只回 `has_secret`/`key_hint`）、`read_only_tools`（白名单，≤100 项）。`GET /api/mcp-servers` 返回 `proxy_mode`/`has_secret`/`key_hint`/`read_only_tools`/`use_count`/`last_used_at`。
+- **网关面**（会话或 PAT，`agent.use`；不可见/停用/跨组织 404）：
+  - `GET /api/context/mcp/{id}/tools` → 只读工具列表：上游 `annotations.readOnlyHint=true` 或列在白名单；标 `readOnlyHint=false` 的一律不转发（fail closed）；同时返回 `hidden_tools` 计数。
+  - `POST /api/context/mcp/{id}/call` `{"tool","arguments"}` → 每次调用先重拉 `tools/list` 校验（无缓存），未知工具 404、非只读 403、参数 >64 KiB 400；转发后返回 `{"tool","is_error","result"}`（上游 `isError:true` 以 200 + `is_error:true` 返回）。审计 `mcp.tool_call`（不记参数值）并计入 `use_count`/`last_used_at`。
+  - `proxy_mode=off` 或 `stdio`/`sse` 传输 → 409 不代理；上游不可达/JSON-RPC 错误 → 502；凭据无法解密 → 503。
+- **协议**：JSON-RPC 2.0 over POST（`Accept: application/json, text/event-stream`）；按次 `initialize` 握手，`Mcp-Session-Id` 存在则带 `notifications/initialized` 与会话头；兼容普通 JSON 与 SSE 响应；服务端注入 Bearer 令牌。
+- **控制台**：「上下文服务」页 MCP 表单新增代理模式 / 只读白名单 / 上游令牌，列表显示代理与调用次数。
+
+```bash
+curl -sS https://<主机名>/api/context/mcp/<server_id>/tools -H "Authorization: Bearer <PAT>"
+curl -sS -X POST https://<主机名>/api/context/mcp/<server_id>/call -H "Authorization: Bearer <PAT>" \
+  -H "Content-Type: application/json" -d '{"tool":"read_table","arguments":{"table":"orders"}}'
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

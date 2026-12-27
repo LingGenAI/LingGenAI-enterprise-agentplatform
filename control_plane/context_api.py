@@ -45,6 +45,7 @@ from .context_catalog import (
     list_mcp_servers,
     list_sources,
     record_source_use,
+    set_mcp_server_secret,
     set_mcp_server_status,
     set_source_secret,
     set_source_status,
@@ -102,6 +103,9 @@ class McpServerCreate(BaseModel):
     endpoint: str
     description: str = ""
     visible_roles: list[str] = []
+    secret: str | None = None
+    proxy_mode: str = "off"
+    read_only_tools: list[str] = []
 
 
 class McpServerUpdate(BaseModel):
@@ -110,6 +114,9 @@ class McpServerUpdate(BaseModel):
     endpoint: str | None = None
     description: str | None = None
     visible_roles: list[str] | None = None
+    secret: str | None = None
+    proxy_mode: str | None = None
+    read_only_tools: list[str] | None = None
 
 
 class McpServerStatus(BaseModel):
@@ -149,6 +156,12 @@ def _serialize_mcp(server: McpServer) -> dict:
         "description": server.description,
         "visible_roles": list(server.visible_roles),
         "status": server.status,
+        "proxy_mode": server.proxy_mode,
+        "has_secret": server.has_secret,
+        "key_hint": server.key_hint,
+        "read_only_tools": list(server.read_only_tools),
+        "use_count": server.use_count,
+        "last_used_at": server.last_used_at,
         "created_at": server.created_at,
     }
 
@@ -329,16 +342,31 @@ def register_context_routes(
                     endpoint=body.endpoint,
                     description=body.description,
                     visible_roles=body.visible_roles,
+                    proxy_mode=body.proxy_mode,
+                    read_only_tools=body.read_only_tools,
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
+            if body.secret:
+                set_mcp_server_secret(
+                    conn,
+                    org_id=actor[5],
+                    server_id=server_id,
+                    cipher=_cipher(settings),
+                    secret=body.secret,
+                )
             record_event(
                 conn,
                 action="mcp_server.create",
                 actor_id=actor[1],
                 org_id=actor[5],
                 target=server_id,
-                detail={"name": body.name, "transport": body.transport},
+                detail={
+                    "name": body.name,
+                    "transport": body.transport,
+                    "proxy_mode": body.proxy_mode,
+                    "has_secret": bool(body.secret),
+                },
             )
             return {"server_id": server_id, "status": "active"}
 
@@ -361,7 +389,18 @@ def register_context_routes(
                     endpoint=body.endpoint,
                     description=body.description,
                     visible_roles=body.visible_roles,
+                    proxy_mode=body.proxy_mode,
+                    read_only_tools=body.read_only_tools,
                 )
+                if updated and "secret" in body.model_fields_set:
+                    cipher = _cipher(settings) if body.secret else None
+                    updated = set_mcp_server_secret(
+                        conn,
+                        org_id=actor[5],
+                        server_id=server_id,
+                        cipher=cipher,
+                        secret=body.secret,
+                    )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
             if not updated:
@@ -497,6 +536,7 @@ def register_context_routes(
                         "transport": server.transport,
                         "endpoint": server.endpoint,
                         "description": server.description,
+                        "proxy_mode": server.proxy_mode,
                     }
                     for server in servers
                 ]

@@ -6,9 +6,14 @@ agents list the sources visible to them (``GET /context/sources``) and retrieve
 through the control-plane proxy (``POST /context/sources/{id}/retrieve``), so the
 upstream credential stays server-side and every retrieval is audited.
 
-An ``mcp_server`` row is the org's MCP tool directory entry (B5 lightweight):
-transport, endpoint and description, gated by the same role visibility, so an
-agent can discover which MCP servers it may connect to (``GET /context/tools``).
+An ``mcp_server`` row is the org's MCP tool directory entry (B5): transport,
+endpoint and description, gated by the same role visibility, so an agent can
+discover which MCP servers it may connect to (``GET /context/tools``). With
+``proxy_mode = 'read_only'`` the control plane also proxies JSON-RPC over HTTP
+for that server (``mcp_proxy`` / ``mcp_proxy_api``): an optional upstream
+credential (Fernet-encrypted, Bearer injected server-side) and the admin
+allow-list ``read_only_tools`` for tools the upstream does not annotate with
+``readOnlyHint``. The default ``off`` keeps the server directory-only.
 
 Visibility mirrors the model catalog: an empty ``visible_roles`` list means the
 whole organization; otherwise one of the caller's role ids must match. Roles are
@@ -20,6 +25,7 @@ not commit.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from collections.abc import Sequence
@@ -30,8 +36,11 @@ from .model_catalog import resolve_role_ids
 
 SOURCE_KINDS = ("ragflow", "dify", "http")
 MCP_TRANSPORTS = ("stdio", "sse", "http")
+MCP_PROXY_MODES = ("off", "read_only")
 STATUSES = ("active", "disabled")
 _MAX_OPTIONS_CHARS = 4096
+_MAX_READ_ONLY_TOOLS = 100
+_TOOL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9_.\-]{1,128}$")
 
 _SOURCE_COLUMNS = (
     "id, org_id, name, kind, endpoint_url, key_hint, secret_ciphertext IS NOT NULL, "
@@ -39,7 +48,8 @@ _SOURCE_COLUMNS = (
 )
 _MCP_COLUMNS = (
     "id, org_id, name, transport, endpoint, description, visible_roles, status, "
-    "created_at, updated_at"
+    "proxy_mode, key_hint, secret_ciphertext IS NOT NULL, read_only_tools, "
+    "use_count, last_used_at, created_at, updated_at"
 )
 
 
@@ -71,6 +81,12 @@ class McpServer:
     description: str
     visible_roles: tuple[str, ...]
     status: str
+    proxy_mode: str
+    key_hint: str
+    has_secret: bool
+    read_only_tools: tuple[str, ...]
+    use_count: int
+    last_used_at: str | None
     created_at: str
     updated_at: str
 
@@ -173,7 +189,11 @@ def _source_from_row(row: tuple) -> ContextSource:
 
 
 def _mcp_from_row(row: tuple) -> McpServer:
-    id_, org_id, name, transport, endpoint, description, visible_roles, status, created_at, updated_at = row
+    (
+        id_, org_id, name, transport, endpoint, description, visible_roles, status,
+        proxy_mode, key_hint, has_secret, read_only_tools, use_count, last_used_at,
+        created_at, updated_at,
+    ) = row
     return McpServer(
         id=id_,
         org_id=org_id,
@@ -183,9 +203,47 @@ def _mcp_from_row(row: tuple) -> McpServer:
         description=description,
         visible_roles=_parse_roles(visible_roles),
         status=status,
+        proxy_mode=proxy_mode,
+        key_hint=key_hint,
+        has_secret=bool(has_secret),
+        read_only_tools=_parse_tool_list(read_only_tools),
+        use_count=use_count,
+        last_used_at=last_used_at,
         created_at=created_at,
         updated_at=updated_at,
     )
+
+
+def _parse_tool_list(raw: str) -> tuple[str, ...]:
+    try:
+        items = json.loads(raw or "[]")
+    except json.JSONDecodeError:
+        return ()
+    if not isinstance(items, list):
+        return ()
+    return tuple(item for item in items if isinstance(item, str) and _TOOL_NAME_PATTERN.match(item))
+
+
+def _validate_proxy_mode(mode: str) -> str:
+    clean = (mode or "").strip()
+    if clean not in MCP_PROXY_MODES:
+        raise ValueError(f"proxy_mode must be one of {', '.join(MCP_PROXY_MODES)}")
+    return clean
+
+
+def _validate_read_only_tools(tools: Sequence[str]) -> str:
+    if isinstance(tools, str) or not isinstance(tools, (list, tuple)):
+        raise ValueError("read_only_tools must be a list of tool names")
+    clean: list[str] = []
+    for tool in tools:
+        if not isinstance(tool, str) or not _TOOL_NAME_PATTERN.match(tool.strip()):
+            raise ValueError(f"invalid tool name: {tool!r}")
+        name = tool.strip()
+        if name not in clean:
+            clean.append(name)
+    if len(clean) > _MAX_READ_ONLY_TOOLS:
+        raise ValueError(f"read_only_tools must list at most {_MAX_READ_ONLY_TOOLS} tools")
+    return json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
 
 
 # --- Context sources (knowledge sources, B9) --------------------------------
@@ -374,17 +432,26 @@ def create_mcp_server(
     endpoint: str,
     description: str = "",
     visible_roles: Sequence[str] = (),
+    proxy_mode: str = "off",
+    read_only_tools: Sequence[str] = (),
 ) -> str:
     clean_name = _validate_name(name)
     clean_transport = _validate_transport(transport)
     clean_endpoint = _validate_mcp_endpoint(clean_transport, endpoint)
+    clean_proxy_mode = _validate_proxy_mode(proxy_mode)
+    tools_text = _validate_read_only_tools(list(read_only_tools))
+    if clean_proxy_mode == "read_only" and clean_transport != "http":
+        raise ValueError("proxy_mode=read_only requires transport=http")
     roles_text = _resolve_roles(conn, org_id, visible_roles)
     server_id = f"mcp_{uuid.uuid4().hex}"
     try:
         conn.execute(
             """
-            INSERT INTO mcp_servers (id, org_id, name, transport, endpoint, description, visible_roles)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO mcp_servers (
+                id, org_id, name, transport, endpoint, description, visible_roles,
+                proxy_mode, read_only_tools
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 server_id,
@@ -394,6 +461,8 @@ def create_mcp_server(
                 clean_endpoint,
                 description.strip(),
                 roles_text,
+                clean_proxy_mode,
+                tools_text,
             ),
         )
     except sqlite3.IntegrityError as exc:
@@ -437,6 +506,8 @@ def update_mcp_server(
     endpoint: str | None = None,
     description: str | None = None,
     visible_roles: Sequence[str] | None = None,
+    proxy_mode: str | None = None,
+    read_only_tools: Sequence[str] | None = None,
 ) -> bool:
     current = get_mcp_server(conn, org_id, server_id)
     if current is None:
@@ -451,6 +522,16 @@ def update_mcp_server(
         new_transport = _validate_transport(transport)
         updates.append("transport = ?")
         params.append(new_transport)
+    new_proxy_mode = current.proxy_mode
+    if proxy_mode is not None:
+        new_proxy_mode = _validate_proxy_mode(proxy_mode)
+        updates.append("proxy_mode = ?")
+        params.append(new_proxy_mode)
+    if new_proxy_mode == "read_only" and new_transport != "http":
+        raise ValueError("proxy_mode=read_only requires transport=http")
+    if read_only_tools is not None:
+        updates.append("read_only_tools = ?")
+        params.append(_validate_read_only_tools(read_only_tools))
     new_endpoint = current.endpoint
     if endpoint is not None:
         new_endpoint = endpoint
@@ -479,6 +560,53 @@ def update_mcp_server(
     return cursor.rowcount > 0
 
 
+def set_mcp_server_secret(
+    conn: sqlite3.Connection,
+    *,
+    org_id: str,
+    server_id: str,
+    cipher,
+    secret: str | None,
+) -> bool:
+    """Set (Fernet-encrypt) or clear the upstream Bearer credential of an MCP server."""
+
+    if secret:
+        ciphertext: str | None = cipher.encrypt(secret)
+        hint = secret[-4:]
+    else:
+        ciphertext, hint = None, ""
+    cursor = conn.execute(
+        """
+        UPDATE mcp_servers
+        SET secret_ciphertext = ?, key_hint = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND org_id = ?
+        """,
+        (ciphertext, hint, server_id, org_id),
+    )
+    return cursor.rowcount > 0
+
+
+def mcp_server_secret_ciphertext(
+    conn: sqlite3.Connection, org_id: str, server_id: str
+) -> str | None:
+    """Encrypted upstream credential of an org's MCP server (never leaves the server)."""
+
+    row = conn.execute(
+        "SELECT secret_ciphertext FROM mcp_servers WHERE org_id = ? AND id = ?",
+        (org_id, server_id),
+    ).fetchone()
+    return None if row is None else row[0]
+
+
+def record_mcp_server_use(
+    conn: sqlite3.Connection, server_id: str, *, now: datetime | None = None
+) -> None:
+    conn.execute(
+        "UPDATE mcp_servers SET use_count = use_count + 1, last_used_at = ? WHERE id = ?",
+        ((now or datetime.now(UTC)).isoformat(), server_id),
+    )
+
+
 def set_mcp_server_status(
     conn: sqlite3.Connection, *, org_id: str, server_id: str, status: str
 ) -> bool:
@@ -495,6 +623,7 @@ def set_mcp_server_status(
 
 
 __all__ = [
+    "MCP_PROXY_MODES",
     "MCP_TRANSPORTS",
     "SOURCE_KINDS",
     "STATUSES",
@@ -507,7 +636,10 @@ __all__ = [
     "is_visible",
     "list_mcp_servers",
     "list_sources",
+    "mcp_server_secret_ciphertext",
+    "record_mcp_server_use",
     "record_source_use",
+    "set_mcp_server_secret",
     "set_mcp_server_status",
     "set_source_secret",
     "set_source_status",

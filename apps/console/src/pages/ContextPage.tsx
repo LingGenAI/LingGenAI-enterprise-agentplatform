@@ -27,6 +27,9 @@ const EMPTY_MCP = {
   endpoint: "",
   description: "",
   visible_roles: "",
+  secret: "",
+  proxy_mode: "off",
+  read_only_tools: "",
 };
 
 function splitRoles(raw: string): string[] {
@@ -224,12 +227,19 @@ export default function ContextPage() {
             event.preventDefault();
             void run(async () => {
               const roles = splitRoles(mcpForm.visible_roles);
+              const allowList = mcpForm.read_only_tools
+                .split(",")
+                .map((tool) => tool.trim())
+                .filter(Boolean);
               await createMcpServer({
                 name: mcpForm.name,
                 transport: mcpForm.transport,
                 endpoint: mcpForm.endpoint,
                 description: mcpForm.description || undefined,
                 visible_roles: roles.length ? roles : undefined,
+                secret: mcpForm.secret || undefined,
+                proxy_mode: mcpForm.proxy_mode,
+                read_only_tools: allowList.length ? allowList : undefined,
               });
               setMcpForm(EMPTY_MCP);
               setNotice("MCP 工具已登记并对本组织启用。");
@@ -286,6 +296,33 @@ export default function ContextPage() {
               onChange={(e) => setMcpForm({ ...mcpForm, visible_roles: e.target.value })}
             />
           </Field>
+          <Field label="控制面代理">
+            <select
+              className="input"
+              value={mcpForm.proxy_mode}
+              onChange={(e) => setMcpForm({ ...mcpForm, proxy_mode: e.target.value })}
+            >
+              <option value="off">关闭（仅目录）</option>
+              <option value="read_only">只读转发（仅 http 传输）</option>
+            </select>
+          </Field>
+          <Field label="只读工具白名单（可选）">
+            <input
+              className="input"
+              value={mcpForm.read_only_tools}
+              placeholder="逗号分隔；上游未标注 readOnlyHint 的工具需列入"
+              onChange={(e) => setMcpForm({ ...mcpForm, read_only_tools: e.target.value })}
+            />
+          </Field>
+          <Field label="上游令牌（可选）">
+            <input
+              className="input"
+              type="password"
+              value={mcpForm.secret}
+              placeholder="控制面代转发时注入 Bearer 凭据"
+              onChange={(e) => setMcpForm({ ...mcpForm, secret: e.target.value })}
+            />
+          </Field>
           <button className="btn" type="submit" style={{ alignSelf: "end" }}>
             登记
           </button>
@@ -295,7 +332,7 @@ export default function ContextPage() {
       <DataTable
         loading={loading}
         empty={error ? "数据加载失败，请重试" : undefined}
-        headers={["名称", "传输", "端点", "描述", "可见角色", "状态", "操作"]}
+        headers={["名称", "传输", "端点", "描述", "代理", "调用", "可见角色", "状态", "操作"]}
       >
         {servers.map((server) => (
           <tr key={server.id}>
@@ -303,6 +340,11 @@ export default function ContextPage() {
             <td>{server.transport}</td>
             <td className="muted">{server.endpoint}</td>
             <td className="muted">{server.description}</td>
+            <td className="muted">
+              {server.proxy_mode === "read_only" ? "只读转发" : "仅目录"}
+              {server.has_secret ? ` · 令牌 …${server.key_hint}` : ""}
+            </td>
+            <td className="muted">{server.use_count}</td>
             <td className="muted">
               {server.visible_roles.length ? server.visible_roles.join(", ") : "全组织"}
             </td>

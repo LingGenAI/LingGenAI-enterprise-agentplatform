@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.11.0（控制面 `control_plane` 0.11.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号）、上下文服务（知识源目录 + 检索代理、MCP 工具目录）、Agent 预设模板、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP），以及 **客户端版本治理**；0.11.0 在 0.10.0 基础上新增 `/api/client-releases`、`/api/client-releases/{id}`、`/api/client-releases/{id}/status`、`/api/client-version-policy`、`/api/devices/heartbeat` 与 `clients.manage` 权限）。
+> 适用版本：server v0.12.0（控制面 `control_plane` 0.12.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号）、上下文服务（知识源目录 + 检索代理、MCP 工具目录与**只读 MCP 传输代理**）、Agent 预设模板、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理；0.12.0 在 0.11.0 基础上新增 `/api/context/mcp/{id}/tools`、`/api/context/mcp/{id}/call`，`/api/mcp-servers` 增 `proxy_mode`/`secret`/`read_only_tools`）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -18,7 +18,7 @@
 发行包内容（自包含，客户只需 Docker）：
 
 ```
-control_plane/            # 控制面源码（FastAPI，47 个模块，非 root uid 10001 运行）
+control_plane/            # 控制面源码（FastAPI，49 个模块，非 root uid 10001 运行）
 apps/console/dist/        # 管理台静态产物（预构建，无需 Node 环境）
 deploy/server/
   docker-compose.yml      # console 发布 80/443；control-plane 仅内部 8000
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.11.0.tar.gz
-cd LingGenAI-Enterprise-Server-0.11.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.11.0.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.12.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.12.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.12.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -346,6 +346,29 @@ curl -sS -X POST https://<地址>/api/client-releases/<id>/status -H "Authorizat
   -H "Content-Type: application/json" -d '{"status":"active"}'
 ```
 
+### 7.10 MCP 只读传输代理（V1.1 增量）
+
+**用途**：把组织登记的 `http` MCP 服务器经控制面代理给个人 agent —— 客户端不必直连工具服务器、不持有上游令牌，且**只转发只读工具**。
+
+1. **数据模型**（migration v21）：`mcp_servers` 追加 `proxy_mode`（默认 `off`，即仅目录、行为不变；`read_only`＝开启只读转发）、`secret_ciphertext`（上游 Bearer 凭据 Fernet 加密）、`key_hint`（仅末四位）、`read_only_tools`（JSON 白名单，≤100 项，名称规则 `[A-Za-z0-9_.-]{1,128}`）、`use_count`、`last_used_at`。无新权限（沿用 `context.manage` 管理、`agent.use` 网关）。
+2. **管理面**：`POST /api/mcp-servers` / `POST /api/mcp-servers/{id}` 新增字段 `proxy_mode`、`secret`（写 `null` 或空串清除；任何响应只回 `has_secret`/`key_hint`）、`read_only_tools`；`proxy_mode=read_only` 要求 `transport=http`（否则 400）；`GET /api/mcp-servers` 增 `proxy_mode`/`has_secret`/`key_hint`/`read_only_tools`/`use_count`/`last_used_at`。`GET /api/context/tools` 每项增 `proxy_mode`。
+3. **网关面**（会话或 PAT，需 `agent.use`；不可见/停用/跨组织一律 404）：
+   - `GET /api/context/mcp/{id}/tools` → `{"server_id","server_name","proxy_mode","read_only_only":true,"count","hidden_tools","tools":[{"name","description","input_schema","read_only"}]}`。只返回「上游 `annotations.readOnlyHint=true` 或列在 `read_only_tools`」的工具；**标 `readOnlyHint=false` 的工具无论是否在白名单都不转发**（fail closed）。`hidden_tools` 为未转发工具数。
+   - `POST /api/context/mcp/{id}/call` `{"tool","arguments"}` → 每次调用先重新拉取 `tools/list` 校验（无缓存）：工具不存在 404、非只读 403、`arguments` 非对象或序列化后 > 64 KiB 400；通过后转发 `tools/call` → `{"server_id","server_name","tool","is_error","result"}`（上游 `isError:true` 原样返回 200 + `is_error:true`）。审计 `mcp.tool_call`（详情只记服务器名、工具名、参数字节数、`is_error`，**不记参数值**），成功转发计入 `use_count`/`last_used_at`。
+   - `proxy_mode=off` 或 `transport` 为 `stdio`/`sse` → 409（不代理，客户端仍需直连）；上游不可达/JSON-RPC 错误/非法响应 → 502；凭据存在但无法解密 → 503（不发起网络请求）。
+4. **协议细节**：JSON-RPC 2.0 POST（`Accept: application/json, text/event-stream`、`MCP-Protocol-Version: 2025-03-26`）；每次网关调用独立完成 `initialize` 握手，响应带 `Mcp-Session-Id` 时补发 `notifications/initialized` 并在后续请求携带该头（无该头按无状态服务器直发 `tools/list`）；响应支持普通 JSON 与 `text/event-stream`（`data:` 行）两种编码；上游转发时注入 `Authorization: Bearer <解密后的 secret>`（未配 secret 则不带）。
+5. **控制台**：「上下文服务」页 MCP 表单新增「控制面代理」（关闭 / 只读转发）、「只读工具白名单」、「上游令牌」；列表新增「代理」「调用」列。
+
+```bash
+# 管理员：登记 MCP 服务器并开启只读转发（带上游令牌与白名单）
+curl -sS -X POST https://<地址>/api/mcp-servers -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" -d '{"name":"ops-db","transport":"http","endpoint":"https://mcp.example.com/mcp","secret":"<上游令牌>","proxy_mode":"read_only","read_only_tools":["legacy_query"]}'
+# 员工（PAT）：列出只读工具并调用
+curl -sS https://<地址>/api/context/mcp/<server_id>/tools -H "Authorization: Bearer <PAT>"
+curl -sS -X POST https://<地址>/api/context/mcp/<server_id>/call -H "Authorization: Bearer <PAT>" \
+  -H "Content-Type: application/json" -d '{"tool":"read_table","arguments":{"table":"orders"}}'
+```
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -354,7 +377,7 @@ curl -sS -X POST https://<地址>/api/client-releases/<id>/status -H "Authorizat
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.11.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.12.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -371,6 +394,7 @@ curl -sS -X POST https://<地址>/api/client-releases/<id>/status -H "Authorizat
 | 17 | 企业目录（LDAP/AD）登录（V1.1 增量） | `.env` 配好 `EAP_LDAP_*` 后，`GET /api/auth/methods` 显示 `ldap:true`；管理台登录页「企业目录（LDAP/AD）」用 AD 账号密码登录成功，首次登录自动建号并授予 `EAP_LDAP_ROLE_MAP` 对应角色或默认角色；错误密码 401 并计入锁定（5 次 → 429）；目录不可达 503 | ☐ |
 | 18 | 两步验证 TOTP（V1.1 增量） | 在「个人接入 → 两步验证（TOTP）」生成密钥并用验证器扫码/手输，输入动态码确认启用；退出后登录（本地或目录）不填 `otp` → 401 `invalid or missing TOTP code`，填当前动态码 → 成功，同一动态码立即重放 → 401；用动态码可停用 | ☐ |
 | 19 | 客户端版本治理（V1.1 增量） | 管理员在「客户端版本」登记 `0.3.1` 发布并设为正式版；设备心跳 `POST /api/devices/heartbeat {"version":"0.2.0"}` 返回 `target_version:0.3.1`、`update_available:true`；设最低支持版本 `0.3.0` 后该设备 `upgrade_required:true` 且任务拉取 403，升级上报 `0.3.1` 后恢复；灰度版仅命中对应比例设备，退役灰度或把旧版重新设为正式版即回滚；版本看板按版本统计设备数与低于最低版本数 | ☐ |
+| 20 | MCP 只读传输代理（V1.1 增量） | 管理员登记 `transport=http` 的 MCP 服务器并带上游令牌、`proxy_mode=read_only` 与 `read_only_tools` 白名单；员工用 PAT 调 `GET /api/context/mcp/{id}/tools` 只看到 `readOnlyHint=true` 或白名单内的工具（标 `readOnlyHint=false` 的一律不出现）；`POST /api/context/mcp/{id}/call` 转发只读工具成功且审计 `mcp.tool_call` 不记参数值，调用写工具 403、未知工具 404；上游收到服务端注入的 Bearer 令牌；`proxy_mode=off` 或 stdio/sse 服务器返回 409；停用或不可见服务器 404 | ☐ |
 
 ---
 
@@ -411,6 +435,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 从 v0.8.x 升级到 v0.9.0：自动应用 migration v18（`skill_packages`、`skill_versions`、`skill_assignments` 三张追加表），并自动补 `skills.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
 从 v0.9.x 升级到 v0.10.0：自动应用 migration v19（`user_totp` 追加表），无新权限；LDAP 为可选配置，不配置时行为与 0.9.0 完全一致，既有数据保留。
 从 v0.10.x 升级到 v0.11.0：自动应用 migration v20（`devices` 追加 `client_version` / `client_version_seen_at` 列；新增 `client_releases`、`client_version_policies` 表），并自动补 `clients.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
+从 v0.11.x 升级到 v0.12.0：自动应用 migration v21（`mcp_servers` 追加 `proxy_mode`（默认 `off`，仅目录）/`secret_ciphertext`/`key_hint`/`read_only_tools`/`use_count`/`last_used_at` 列），无新权限；既有 MCP 服务器保持仅目录，行为不变。
 
 ### 9.3 迁移主机
 
@@ -455,8 +480,8 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.11.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.11.0.tar.gz` 及同名 `.sha256`）。
-- 版本线说明：server 版本（0.11.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）。
+- 本手册对应 **server v0.12.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.12.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.12.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
 交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。
