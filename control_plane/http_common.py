@@ -5,8 +5,9 @@ from __future__ import annotations
 from fastapi import HTTPException
 
 from .rbac import has_permission
+from .service_accounts import GATEWAY_READ_SCOPES
 from .sessions import verify_session
-from .tokens import verify_gateway_token
+from .tokens import verify_gateway_token, verify_service_token
 
 
 def bearer_token(authorization: str | None) -> str:
@@ -27,10 +28,35 @@ def authenticated_user(conn, authorization: str | None) -> tuple:
     return row
 
 
-def gateway_actor(conn, authorization: str) -> tuple:
-    """Resolve a gateway caller (dashboard session or PAT) holding ``agent.use``."""
+def console_actor(conn, authorization: str | None) -> tuple:
+    """Management-plane caller: dashboard session or a ``console.read`` service token (V1.2 C5).
 
-    row = verify_gateway_token(conn, bearer_token(authorization))
+    Sessions keep the historical shape; a console-scoped service token resolves
+    to the same 7-tuple with ``idp='service'`` and the service account id in the
+    ``user_id`` slot, so per-route ``has_permission`` checks apply the account's
+    roles unchanged. Route-level permission checks still decide what it may do.
+    """
+
+    token = bearer_token(authorization)
+    row = verify_session(conn, token)
+    if row is not None:
+        return row
+    row = verify_service_token(conn, token, require_any=("console.read",))
+    if row is not None:
+        return row
+    raise HTTPException(status_code=401, detail="unknown or expired token")
+
+
+def gateway_actor(conn, authorization: str, *, read: bool = False) -> tuple:
+    """Resolve a gateway caller (session or PAT) holding ``agent.use``.
+
+    ``read=True`` also admits service tokens scoped ``agent.read`` — the
+    gateway's read-only surface (model listing, bootstrap, retrieval); chat
+    completions and MCP tool calls keep requiring ``agent.use``.
+    """
+
+    require_any = GATEWAY_READ_SCOPES if read else None
+    row = verify_gateway_token(conn, bearer_token(authorization), require_any=require_any)
     if row is None:
         raise HTTPException(status_code=401, detail="unknown or expired token")
     if not has_permission(conn, row[1], "agent.use"):
@@ -38,4 +64,4 @@ def gateway_actor(conn, authorization: str) -> tuple:
     return row
 
 
-__all__ = ["authenticated_user", "bearer_token", "gateway_actor"]
+__all__ = ["authenticated_user", "bearer_token", "console_actor", "gateway_actor"]

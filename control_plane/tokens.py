@@ -157,8 +157,13 @@ def verify_gateway_token(
     token: str,
     *,
     now: datetime | None = None,
+    require_any: tuple[str, ...] | None = None,
 ) -> tuple | None:
-    """Gateway bearer resolution: session, then PAT, then service account token."""
+    """Gateway bearer resolution: session, then PAT, then service account token.
+
+    ``require_any`` narrows which service-token scopes pass (PATs and sessions
+    always carry the full gateway surface); None keeps the ``agent.use`` check.
+    """
 
     row = verify_session(conn, token, now=now)
     if row is not None:
@@ -166,7 +171,7 @@ def verify_gateway_token(
     row = verify_pat(conn, token, now=now)
     if row is not None:
         return row
-    return verify_service_token(conn, token, now=now)
+    return verify_service_token(conn, token, now=now, require_any=require_any)
 
 
 __all__ = [

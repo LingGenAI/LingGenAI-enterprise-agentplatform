@@ -9,8 +9,12 @@ All routes require a dashboard session holding ``service_accounts.manage``:
 * ``POST /service-accounts/{id}`` — rename / redescribe / replace roles.
 * ``POST /service-accounts/{id}/status`` — ``{"status":"active"|"disabled"}``:
   disabling fails all of its service tokens closed immediately.
-* ``POST /service-accounts/{id}/tokens`` — ``{"name","expires_in_days"}``:
-  returns the plaintext ``eap_svc_…`` token exactly once (only its digest is stored).
+* ``POST /service-accounts/{id}/tokens`` — ``{"name","expires_in_days","scopes"}``:
+  returns the plaintext ``eap_svc_…`` token exactly once (only its digest is
+  stored). ``scopes`` is a non-empty subset of ``agent.use`` (gateway surface,
+  default), ``agent.read`` (gateway read-only surface: model listing, bootstrap,
+  preset, skills, retrieval — no chat completions, no MCP tool calls) and
+  ``console.read`` (management-plane audit surface, V1.2 C5).
 * ``POST /service-accounts/{id}/tokens/{token_id}/revoke`` — revoke one token.
 
 Service tokens authenticate on the gateway surface only (model gateway, context
@@ -51,6 +55,7 @@ class ServiceAccountStatus(BaseModel):
 class ServiceTokenCreate(BaseModel):
     name: str
     expires_in_days: int = sa_store.DEFAULT_TTL_DAYS
+    scopes: list[str] = list(sa_store.DEFAULT_SCOPES)
 
 
 def _serialize_account(conn, account: sa_store.ServiceAccount) -> dict:
@@ -198,6 +203,7 @@ def register_service_account_routes(application: FastAPI, database: Database) ->
                     service_account_id=account_id,
                     name=body.name,
                     expires_in_days=body.expires_in_days,
+                    scopes=body.scopes,
                 )
             except LookupError as exc:
                 raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -212,6 +218,7 @@ def register_service_account_routes(application: FastAPI, database: Database) ->
                 detail={
                     "service_account_id": account_id,
                     "name": issued.name,
+                    "scopes": list(issued.scopes),
                     "expires_at": issued.expires_at.isoformat(),
                 },
             )

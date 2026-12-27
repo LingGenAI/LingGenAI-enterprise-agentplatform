@@ -86,6 +86,7 @@ from .resource_grants import can_access, can_manage
 from .model_catalog import user_role_ids
 from .model_gateway import SyncTransport, urllib_transport
 from .rbac import has_permission
+from .service_accounts import GATEWAY_READ_SCOPES
 from .tokens import verify_gateway_token
 
 
@@ -218,8 +219,9 @@ def register_context_routes(
         ):
             raise HTTPException(status_code=403, detail="context.manage is required")
 
-    def _gateway_actor(conn, authorization: str | None) -> tuple:
-        row = verify_gateway_token(conn, bearer_token(authorization))
+    def _gateway_actor(conn, authorization: str | None, *, read: bool = False) -> tuple:
+        require_any = GATEWAY_READ_SCOPES if read else None
+        row = verify_gateway_token(conn, bearer_token(authorization), require_any=require_any)
         if row is None:
             raise HTTPException(status_code=401, detail="unknown or expired token")
         if not has_permission(conn, row[1], "agent.use"):
@@ -736,7 +738,7 @@ def register_context_routes(
         authorization: str | None = Header(default=None),
     ) -> dict:
         with database.connect() as conn, conn:
-            row = _gateway_actor(conn, authorization)
+            row = _gateway_actor(conn, authorization, read=True)
             role_ids = user_role_ids(conn, row[1])
             sources = [
                 source
@@ -766,7 +768,7 @@ def register_context_routes(
         authorization: str | None = Header(default=None),
     ) -> dict:
         with database.connect() as conn, conn:
-            row = _gateway_actor(conn, authorization)
+            row = _gateway_actor(conn, authorization, read=True)
             try:
                 query = validate_query(body.query)
                 top_k = validate_top_k(body.top_k)
@@ -846,7 +848,7 @@ def register_context_routes(
         authorization: str | None = Header(default=None),
     ) -> dict:
         with database.connect() as conn, conn:
-            row = _gateway_actor(conn, authorization)
+            row = _gateway_actor(conn, authorization, read=True)
             role_ids = user_role_ids(conn, row[1])
             servers = [
                 server

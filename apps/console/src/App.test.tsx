@@ -58,6 +58,7 @@ vi.mock("@/lib/api", () => ({
   usageReport: vi.fn(async () => ({ rows: [], unrated_models: [], estimated_tokens: 0, estimated_requests: 0, currency: "USD" })),
   searchAudit: vi.fn(async () => ({ events: [], count: 0 })),
   auditIntegrity: vi.fn(async () => ({ ok: true, checked: 0, broken_event_id: null })),
+  exportAuditEvents: vi.fn(async () => 0),
   listApprovals: vi.fn(async () => ({ requests: [] })),
   decideApproval: vi.fn(),
   executeApproval: vi.fn(),
@@ -804,7 +805,11 @@ describe("console App authorization", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
-    expect(api.createServiceToken).toHaveBeenCalledWith("sa_1", { name: "nightly", expires_in_days: 90 });
+    expect(api.createServiceToken).toHaveBeenCalledWith("sa_1", {
+      name: "nightly",
+      expires_in_days: 90,
+      scopes: ["agent.use"],
+    });
     expect(container.textContent).toContain("只显示这一次");
     expect(container.textContent).toContain("eap_svc_demo-token-once");
   });

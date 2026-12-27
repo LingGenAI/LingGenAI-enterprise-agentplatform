@@ -46,6 +46,7 @@ from .model_catalog import (
 )
 from .quota import begin_request, check_concurrency, check_period_quota, end_request
 from .rbac import has_permission
+from .service_accounts import GATEWAY_READ_SCOPES
 from .tokens import verify_gateway_token
 from .usage import UsageSummary, extract_usage, record_usage
 
@@ -216,7 +217,9 @@ class ModelGateway:
 
     def available_models(self, token: str) -> list[ModelEntry]:
         with self._database.connect() as conn, conn:
-            row = verify_gateway_token(conn, token)
+            row = verify_gateway_token(
+                conn, token, require_any=GATEWAY_READ_SCOPES
+            )
             if row is None:
                 raise HTTPException(status_code=401, detail="unknown or expired session")
             if not has_permission(conn, row[1], "agent.use"):

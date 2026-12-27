@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from .admin_api import register_admin_routes
 from .auth import AuthError, AuthService
-from .audit import events_csv, record_event, search_events, verify_chain
+from .audit import events_csv, export_events, record_event, search_events, verify_chain
 from .bootstrap import ensure_initial_admin
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .client_version_api import register_client_version_routes
@@ -33,6 +33,7 @@ from .directory_api import register_directory_routes
 from .device_api import register_device_routes
 from .http_common import authenticated_user as _authenticated_user
 from .http_common import bearer_token as _bearer_token
+from .http_common import console_actor as _console_actor
 from .license import LicenseError, LicenseService
 from .metrics import Metrics
 from .me_bootstrap_api import register_me_bootstrap_routes
@@ -500,7 +501,7 @@ def create_app(
         authorization: str | None = Header(default=None),
     ):
         with database.connect() as conn:
-            actor = _authenticated_user(conn, authorization)
+            actor = _console_actor(conn, authorization)
             if not has_permission(conn, actor[1], "audit.view"):
                 raise HTTPException(status_code=403, detail="audit.view is required")
             target_org = org_id or actor[5]
@@ -526,10 +527,73 @@ def create_app(
             raise HTTPException(status_code=400, detail="format must be json or csv")
         return {"events": events, "count": len(events)}
 
+    @application.get("/audit/export")
+    def audit_export_api(
+        actor_id: str | None = None,
+        org_id: str | None = None,
+        action: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        max_rows: int = 1000,
+        authorization: str | None = Header(default=None),
+    ):
+        """NDJSON audit export with the hash-chain fields (V1.2 C5).
+
+        Rows follow insertion (chain) order — the same order ``verify_chain``
+        walks — so an archived stream can be re-verified link by link. Accepts a
+        dashboard session or a ``console.read`` service token whose account
+        holds ``audit.view``.
+        """
+
+        if not 1 <= max_rows <= 10000:
+            raise HTTPException(status_code=400, detail="max_rows must be between 1 and 10000")
+        with database.connect() as conn, conn:
+            actor = _console_actor(conn, authorization)
+            if not has_permission(conn, actor[1], "audit.view"):
+                raise HTTPException(status_code=403, detail="audit.view is required")
+            target_org = org_id or actor[5]
+            if target_org != actor[5] and "platform_admin" not in user_role_names(
+                conn, actor[1]
+            ):
+                raise HTTPException(status_code=403, detail="cross-organization audit is platform-admin only")
+            events = export_events(
+                conn,
+                actor_id=actor_id,
+                org_id=target_org,
+                action=action,
+                start=start,
+                end=end,
+                max_rows=max_rows,
+            )
+            record_event(
+                conn,
+                action="audit.export",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=target_org,
+                detail={
+                    "rows": len(events),
+                    "action_filter": action,
+                    "actor_filter": actor_id,
+                    "start": start,
+                    "end": end,
+                },
+            )
+        lines = "\n".join(json.dumps(event, ensure_ascii=False) for event in events)
+        body = (lines + "\n") if lines else ""
+        return PlainTextResponse(
+            body,
+            media_type="application/x-ndjson; charset=utf-8",
+            headers={
+                "Content-Disposition": 'attachment; filename="audit-events.ndjson"',
+                "X-Audit-Export-Count": str(len(events)),
+            },
+        )
+
     @application.get("/audit/integrity")
     def audit_integrity_api(authorization: str | None = Header(default=None)):
         with database.connect() as conn, conn:
-            actor = _authenticated_user(conn, authorization)
+            actor = _console_actor(conn, authorization)
             if not has_permission(conn, actor[1], "audit.view"):
                 raise HTTPException(status_code=403, detail="audit.view is required")
             result = verify_chain(conn)

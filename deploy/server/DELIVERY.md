@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.19.0（控制面 `control_plane` 0.19.0，含 V1.1 企业模型网关、模型目录（chat / embedding 两类）、个人接入（访问令牌 PAT + 个人模型账号 + 服务账号/服务令牌）、上下文服务（知识源目录 + 检索代理、内置向量知识库 + 语义 embedding 混合检索 + **DOCX/Markdown/TXT 文件导入**、MCP 工具目录与只读 MCP 传输代理）、Agent 预设模板（可挂载知识源与 **MCP 服务**）、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理、对外 OpenAPI 文档与平台 MCP 端点，以及资源级授权（resource_grants）；0.16.0（V1.2 C1）新增模型目录 `kind=embedding`（migration v25）与内置知识库语义混合检索；0.17.0（V1.2 C2）新增 `POST /api/context-sources/{id}/documents/import` 文件导入（DOCX 用纯标准库解析段落/表格、Markdown、TXT UTF-8/GB18030，≤5 MB，base64 JSON）与预设挂载 MCP 服务 `mcp_servers`（migration v26，`/api/me/preset` 与平台 MCP `get_my_preset` 返回按启用/可见性/B8 授权过滤的 `resolved_mcp_servers`）；0.18.0（V1.2 C3）新增资源级授权**到期时间** `expires_at`（migration v27；到期自动失效、列表标注 `expired`，可用 `POST /api/resource-grants` 的 `expires_at` 设置/清除）与**资源归属** `created_by`（六类资源记录创建者，创建者默认可管理其创建的资源），控制台资源页内嵌「授权」面板并支持到期时间）；0.19.0（V1.2 C4）新增客户端同步包 `GET /api/me/bootstrap`（会话/PAT/服务令牌单次拉齐身份、生效预设与解析出的知识源/MCP 服务、技能包、可见对话模型目录与客户端版本策略，无新 migration）。
+> 适用版本：server v0.20.0（控制面 `control_plane` 0.20.0，含 V1.1 企业模型网关、模型目录（chat / embedding 两类）、个人接入（访问令牌 PAT + 个人模型账号 + 服务账号/服务令牌）、上下文服务（知识源目录 + 检索代理、内置向量知识库 + 语义 embedding 混合检索 + **DOCX/Markdown/TXT 文件导入**、MCP 工具目录与只读 MCP 传输代理）、Agent 预设模板（可挂载知识源与 **MCP 服务**）、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理、对外 OpenAPI 文档与平台 MCP 端点，以及资源级授权（resource_grants）；0.16.0（V1.2 C1）新增模型目录 `kind=embedding`（migration v25）与内置知识库语义混合检索；0.17.0（V1.2 C2）新增 `POST /api/context-sources/{id}/documents/import` 文件导入（DOCX 用纯标准库解析段落/表格、Markdown、TXT UTF-8/GB18030，≤5 MB，base64 JSON）与预设挂载 MCP 服务 `mcp_servers`（migration v26，`/api/me/preset` 与平台 MCP `get_my_preset` 返回按启用/可见性/B8 授权过滤的 `resolved_mcp_servers`）；0.18.0（V1.2 C3）新增资源级授权**到期时间** `expires_at`（migration v27；到期自动失效、列表标注 `expired`，可用 `POST /api/resource-grants` 的 `expires_at` 设置/清除）与**资源归属** `created_by`（六类资源记录创建者，创建者默认可管理其创建的资源），控制台资源页内嵌「授权」面板并支持到期时间）；0.19.0（V1.2 C4）新增客户端同步包 `GET /api/me/bootstrap`（会话/PAT/服务令牌单次拉齐身份、生效预设与解析出的知识源/MCP 服务、技能包、可见对话模型目录与客户端版本策略，无新 migration）；0.20.0（V1.2 C5）新增服务令牌**作用域细分**（签发时三选一：`agent.use` 网关全量（默认）/ `agent.read` 网关只读（模型列表、bootstrap、预设、技能、检索；不可对话推理与 MCP 工具调用）/ `console.read` 管理面审计）与 `GET /api/audit/export` **NDJSON 审计导出**（按哈希链顺序逐行、含 `prev_hash`/`hash` 字段，支持 `console.read` 令牌与 `audit.view` 角色，无新 migration）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.19.0.tar.gz
+tar -xzf LingGenAI-Enterprise-Server-0.20.0.tar.gz
 cd LingGenAI-Enterprise-Server-0.18.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.19.0.tar.gz.sha256   # 必须输出 OK
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.20.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -567,6 +567,37 @@ curl -sS "https://<地址>/api/resource-grants?resource_type=model&resource_id=m
 curl -sS https://<地址>/api/me/bootstrap -H "Authorization: Bearer <PAT 或会话令牌或服务令牌>"
 ```
 
+### 7.18 服务令牌作用域细分与 NDJSON 审计导出（V1.2 C5）
+
+**服务令牌作用域**：`POST /api/service-accounts/{id}/tokens` 新增可选字段 `scopes`（非空子集，未知值 400；缺省 `["agent.use"]`，存量令牌行为不变；多个 scope 去重并按目录序返回）：
+
+| 作用域 | 能调用的面 | 不能调用的面 |
+|---|---|---|
+| `agent.use`（默认） | 网关全量：`/v1/models`、`/v1/chat/completions`、上下文检索、`/me/preset`、`/me/skills`、`/me/bootstrap`、MCP 代理与平台 MCP 端点 | 管理面（审计三接口除外——仍需 `console.read`） |
+| `agent.read` | 网关只读：`GET /v1/models`、`GET /api/me/bootstrap`、`GET /api/me/preset`、`GET /api/me/skills`（含下载）、`GET /api/context/sources`、`POST /api/context/sources/{id}/retrieve`、`GET /api/context/tools` | `POST /v1/chat/completions`（401）、MCP 工具调用与平台 MCP 端点、管理面 |
+| `console.read` | 管理面审计三接口：`GET /api/audit/search`、`GET /api/audit/integrity`、`GET /api/audit/export`（需账号角色含 `audit.view`，如 `auditor`/`org_admin`） | 其余全部管理面接口、网关推理与 MCP |
+
+- 三面仍统一受账号角色 RBAC 限制（`agent.read` 持有者角色仍需含 `agent.use` 权限）；停用账号/吊销/过期令牌一律 fail closed；令牌校验照常刷新 `last_used_at`。
+- 控制台「服务账号」页签发表单新增「作用域」三选一下拉，令牌列表作用域列不变。
+
+**NDJSON 审计导出** `GET /api/audit/export`（会话或 `console.read` 服务令牌，需 `audit.view`；非平台管理员传他组织 `org_id` 403）：
+
+- 查询参数与 `GET /api/audit/search` 相同（`actor_id`/`org_id`/`action`/`start`/`end`）外加 `max_rows`（默认 1000，1–10000，越界 400）；
+- 响应 `application/x-ndjson`，**按哈希链插入顺序逐行**（与 `verify_chain` 校验顺序一致）：每行一个 JSON 对象，字段 `id`/`ts`/`actor_id`/`org_id`/`action`/`target`/`detail`（已解析对象）/`prev_hash`/`hash`——SIEM/归档方可逐行重算 `hash = SHA256(canonical(fields) + prev_hash)` 与上一行 `hash` 比对，离线复核整条链；
+- 响应头 `X-Audit-Export-Count` 为导出行数；导出动作本身计入审计（`audit.export`，detail 含行数与过滤条件），且发生在取数之后——本次导出不含该事件本身；
+- 控制台「审计日志」页新增「导出 NDJSON」按钮（按当前事件类型过滤下载 `audit-events.ndjson`）。
+
+无新 migration（schema 仍为 v27）、无新权限；`GET /api/audit/search`、`GET /api/audit/integrity` 额外接受 `console.read` 服务令牌，会话行为不变。
+
+```bash
+# 签发管理面审计令牌（账号需已挂 auditor 等含 audit.view 的角色）
+curl -sS https://<地址>/api/service-accounts/<id>/tokens -H "Authorization: Bearer <会话>" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"siem-export","scopes":["console.read"],"expires_in_days":30}'
+# 用该令牌导出全链 NDJSON（行序=链序，可逐行验哈希）
+curl -sS https://<地址>/api/audit/export -H "Authorization: Bearer eap_svc_…" -o audit-events.ndjson
+```
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -575,7 +606,7 @@ curl -sS https://<地址>/api/me/bootstrap -H "Authorization: Bearer <PAT 或会
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.19.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.20.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -600,6 +631,7 @@ curl -sS https://<地址>/api/me/bootstrap -H "Authorization: Bearer <PAT 或会
 | 25 | 多格式文档导入与预设挂载 MCP 服务（V1.2 C2） | 在「上下文服务」内置知识库文档面板或用 `POST /api/context-sources/{id}/documents/import` 导入 `.docx`（含表格，检索命中文本含 `单元格 | 单元格`）、`.md`、`.txt`（GB18030 中文）→ 返回 `format`/`char_count`/`chunk_count` 且标题默认取文件名，重名导入 `replaced:true` 覆盖，`GET …/documents` 与检索可查；不支持的扩展名 / 坏 base64 / 坏 docx / 空文本 400、超 5 MB 413、非 builtin 源 400、无管理权限 403（B8 该源 manage 授权可放行）；审计 `context_source.document.import` 不含正文。管理员建两个 MCP 服务（其一限定 org_admin 可见）→ `POST /api/presets` 传 `mcp_servers` 成功，未知 id / 跨组织 id / 21 个不同 id 均 400，重复 id 去重；将预设绑定到 user 角色用户 → `GET /api/me/preset` 与平台 MCP `get_my_preset` 返回 `preset.mcp_servers` 原文与 `resolved_mcp_servers`（仅启用且可见/有 B8 access 授权的服务，字段 id/name/transport/endpoint/proxy_mode），停用或 B8 授权后列表相应变化；可用 `POST /api/presets/{id}` 改/清空列表 | ☐ |
 | 26 | 资源级授权增强（V1.2 C3） | 用 `POST /api/resource-grants` 给某受限模型/知识源以 `level=access` 授予普通用户并带 `expires_at`（如 `2099-01-01T08:00:00+08:00`）→ 响应 `grant.expires_at` 归一化为 `2099-01-01T00:00:00Z`、`expired:false`，该用户在 `/v1/models` 可见并可检索；传过去时间/无时区时间/非法串均 400；把库中 `expires_at` 改为过去时间后该用户立刻不可见该模型，且 `GET /api/resource-grants` 列表仍返回该条并标 `expired:true`；凭证授权全部过期后非授权用户可取回组织凭证（退出白名单）。用仅含 `context.manage` 自定义角色的用户创建知识源 → 库中 `created_by` 为该用户；移除其 `context.manage` 后不能再新建（403）但仍可修改自己创建的知识源（200），其他普通用户 403；管理员创建的模型/预设/技能包/MCP 服务器/凭证 `created_by` 均为创建者。控制台模型目录/预设模板/上下文服务行内点「授权」打开内嵌授权面板完成授予与撤销并显示到期/已过期；`POST /api/resource-grants` 的审计 `detail.expires_at` 为归一化值 | ☐ |
 | 27 | 客户端同步包（V1.2 C4） | 用 PAT（或会话/服务令牌；无 `agent.use` 的审计角色 403、无令牌 401）调 `GET /api/me/bootstrap` 一次得到 `subject`（`id`/`name`/`org_id`/`idp`/`role_ids`）、`preset` 与 `resolved_context_sources`/`resolved_mcp_servers`/`resolved_from`（与 `GET /api/me/preset` 完全一致）、`skills`（与 `GET /api/me/skills` 一致）、`models`（仅启用 `kind=chat` 且角色可见或有资源授权；不含 embedding、不含 `upstream_url`）、`client_version`（`min_supported_version` + 当前 `stable`/`canary` 发布，草稿不出现）；无生效预设的用户/服务令牌得到 `preset:null`、`resolved_*:[]`、`skills:[]`；修改预设、停用模型、切换灰度/正式发布、清空最低版本后立即反映；跨组织账号看不到本组织资源；服务令牌吊销后 401 | ☐ |
+| 28 | 服务令牌作用域与审计导出（V1.2 C5） | 建服务账号挂 `auditor` 角色，`POST /api/service-accounts/{id}/tokens` 带 `scopes:["console.read"]` 签发令牌（未知/空 scopes 400，默认 `["agent.use"]`）→ 该令牌调 `GET /api/audit/search`、`GET /api/audit/integrity` 200，`GET /api/audit/export` 返回 `application/x-ndjson`：逐行 JSON 含 `id/ts/actor_id/org_id/action/target/detail/prev_hash/hash`、行序与哈希链一致（每行 `prev_hash` 等于上一行 `hash`、首行为全零 genesis）、每行 `hash` 可离线重算复核，`X-Audit-Export-Count` 等于行数，`action` 过滤与 `max_rows`（1-10000，越界 400）生效，导出本身计入审计 `audit.export`；仅 `agent.use` 的令牌对三个审计接口 401、`console.read` 但无 `audit.view` 角色 403、非平台管理员指定他组织 403；另签 `scopes:["agent.read"]` 令牌 → `GET /v1/models`、`GET /api/me/bootstrap`、`/api/me/preset`、`/api/me/skills`、`POST /api/context/sources/{id}/retrieve` 均 200，`POST /v1/chat/completions` 401、管理面（如 `/api/service-accounts`）401；控制台服务账号页签发可选作用域、审计页可导出 NDJSON | ☐ |
 
 ---
 
@@ -648,6 +680,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 从 v0.16.x 升级到 v0.17.0：自动应用 migration v26（`agent_presets` 增 `mcp_servers` 列，默认 `[]`），无新权限；存量预设未挂载 MCP 服务，`/me/preset` 的 `resolved_mcp_servers` 为 `[]`。
 从 v0.17.x 升级到 v0.18.0：自动应用 migration v27（`resource_grants` 增 `expires_at` 列；`agent_presets`/`skill_packages`/`context_sources`/`mcp_servers`/`models`/`credentials` 增 `created_by` 列），无新权限；存量授权无到期时间（永久），存量资源无归属（行为不变）。
 从 v0.18.x 升级到 v0.19.0：无新 migration（schema 仍为 v27）、无新权限；新增只读接口 `GET /api/me/bootstrap`（客户端同步包），既有接口行为不变。
+从 v0.19.x 升级到 v0.20.0：无新 migration（schema 仍为 v27）、无新权限；`POST /api/service-accounts/{id}/tokens` 新增可选 `scopes`（默认 `["agent.use"]`，存量令牌行为不变），新增 `GET /api/audit/export`（NDJSON，需 `audit.view`），`GET /api/audit/search`、`GET /api/audit/integrity` 额外接受 `console.read` 作用域的服务令牌（会话行为不变）。
 
 ### 9.3 迁移主机
 
@@ -692,7 +725,7 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.19.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.19.0.tar.gz` 及同名 `.sha256`）。
+- 本手册对应 **server v0.20.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.20.0.tar.gz` 及同名 `.sha256`）。
 - 版本线说明：server 版本（0.19.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）、服务账号 / 对外 OpenAPI / 平台 MCP 端点（§7.11）、资源级授权（§7.12）、内置向量知识库与预设挂载知识源（§7.13）、知识库语义检索（§7.14）、多格式文档导入与预设挂载 MCP 服务（§7.15）、资源级授权增强（§7.16）、客户端同步包（§7.17）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 

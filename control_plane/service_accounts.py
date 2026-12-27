@@ -10,11 +10,21 @@ service account exactly as for a user.
 
 Credentials are **service tokens**: prefix ``eap_svc_``, plaintext shown once at
 creation, only the SHA-256 digest stored, bounded by an explicit expiry (1-365
-days) and the ``agent.use`` scope. Like PATs they are gateway-only: accepted by
-``tokens.verify_gateway_token`` (model gateway, context service, presets, skills,
-MCP proxy and the platform MCP endpoint); management routes keep requiring an
-interactive session. A revoked token, an expired token or a disabled service
-account all fail closed (``verify_service_token`` returns None → 401).
+days) and a scope. V1.2 C5 splits the scope catalog (``SERVICE_TOKEN_SCOPES``):
+
+* ``agent.use`` — the gateway surface (model gateway, context service, presets,
+  skills, MCP proxy and the platform MCP endpoint): the historical default;
+* ``agent.read`` — the gateway's read-only surface (model listing, bootstrap,
+  preset, skills, retrieval) without chat completions or MCP tool calls;
+* ``console.read`` — the management plane's audit surface (``GET /audit/search``,
+  ``GET /audit/integrity``, ``GET /audit/export``), still gated per route by the
+  account's roles (e.g. ``audit.view``).
+
+Like PATs they authenticate on the gateway via ``tokens.verify_gateway_token``;
+management routes keep requiring an interactive session except the audit routes
+above, which accept a ``console.read`` token through ``console_actor``. A revoked
+token, an expired token or a disabled service account all fail closed
+(``verify_service_token`` returns None → 401).
 
 All write helpers run on the caller's connection and do not commit.
 """
@@ -32,7 +42,9 @@ from .model_catalog import resolve_role_ids
 from .security import token_digest
 
 SERVICE_TOKEN_PREFIX = "eap_svc_"
-SERVICE_TOKEN_SCOPES = ("agent.use",)
+SERVICE_TOKEN_SCOPES = ("agent.use", "agent.read", "console.read")
+GATEWAY_READ_SCOPES = ("agent.use", "agent.read")
+DEFAULT_SCOPES = ("agent.use",)
 DEFAULT_TTL_DAYS = 90
 MAX_TTL_DAYS = 365
 STATUSES = ("active", "disabled")
@@ -240,6 +252,7 @@ def create_service_token(
     service_account_id: str,
     name: str,
     expires_in_days: int = DEFAULT_TTL_DAYS,
+    scopes: Sequence[str] = DEFAULT_SCOPES,
     now: datetime | None = None,
 ) -> IssuedServiceToken:
     """Issue a service token for an active service account; plaintext returned once."""
@@ -252,6 +265,17 @@ def create_service_token(
     clean_name = _validate_name(name)
     if not 1 <= expires_in_days <= MAX_TTL_DAYS:
         raise ValueError(f"expires_in_days must be between 1 and {MAX_TTL_DAYS}")
+    unknown = [scope for scope in scopes if scope not in SERVICE_TOKEN_SCOPES]
+    if unknown:
+        raise ValueError(f"unknown scopes: {', '.join(sorted(set(unknown)))}")
+    chosen = tuple(
+        sorted(
+            {scope for scope in scopes if scope in SERVICE_TOKEN_SCOPES},
+            key=SERVICE_TOKEN_SCOPES.index,
+        )
+    )
+    if not chosen:
+        raise ValueError(f"scopes must be a non-empty subset of: {', '.join(SERVICE_TOKEN_SCOPES)}")
     moment = now or datetime.now(UTC)
     token = f"{SERVICE_TOKEN_PREFIX}{secrets.token_urlsafe(32)}"
     token_id = f"stk_{uuid.uuid4().hex}"
@@ -269,13 +293,13 @@ def create_service_token(
                 org_id,
                 clean_name,
                 token_digest(token),
-                ",".join(SERVICE_TOKEN_SCOPES),
+                ",".join(chosen),
                 expires_at.isoformat(),
             ),
         )
     except sqlite3.IntegrityError as exc:
         raise ValueError(f"a token named {clean_name!r} already exists") from exc
-    return IssuedServiceToken(token_id, token, clean_name, SERVICE_TOKEN_SCOPES, expires_at)
+    return IssuedServiceToken(token_id, token, clean_name, chosen, expires_at)
 
 
 def list_service_tokens(
@@ -307,16 +331,23 @@ def revoke_service_token(
 
 
 def verify_service_token(
-    conn: sqlite3.Connection, token: str, *, now: datetime | None = None
+    conn: sqlite3.Connection,
+    token: str,
+    *,
+    now: datetime | None = None,
+    require_any: Sequence[str] | None = None,
 ) -> tuple | None:
     """Return the gateway identity row for a live service token, else None.
 
     Mirrors ``sessions.verify_session`` / ``tokens.verify_pat``: the tuple is
     ``(token_id, service_account_id, expires_at, 'service', status, org_id, name)``.
     A disabled service account, revoked or expired token, or missing scope all
-    fail closed. Success touches ``last_used_at`` on the token and the account.
+    fail closed; ``require_any=None`` keeps the historical ``agent.use`` check,
+    otherwise the token's scopes must intersect it. Success touches
+    ``last_used_at`` on the token and the account.
     """
 
+    required = frozenset(require_any) if require_any is not None else frozenset({"agent.use"})
     if not token or not token.startswith(SERVICE_TOKEN_PREFIX):
         return None
     row = conn.execute(
@@ -336,7 +367,7 @@ def verify_service_token(
         return None
     if row[4] != "active":
         return None
-    if "agent.use" not in row[7].split(","):
+    if not required.intersection(row[7].split(",")):
         return None
     stamp = moment.isoformat()
     conn.execute("UPDATE service_tokens SET last_used_at = ? WHERE id = ?", (stamp, row[0]))
@@ -348,7 +379,9 @@ def verify_service_token(
 
 
 __all__ = [
+    "DEFAULT_SCOPES",
     "DEFAULT_TTL_DAYS",
+    "GATEWAY_READ_SCOPES",
     "MAX_TTL_DAYS",
     "SERVICE_TOKEN_PREFIX",
     "SERVICE_TOKEN_SCOPES",

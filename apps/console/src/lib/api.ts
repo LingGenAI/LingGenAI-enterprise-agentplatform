@@ -277,6 +277,36 @@ export const searchAudit = (params: Record<string, string>) =>
 export const auditIntegrity = () =>
   api<{ ok: boolean; checked: number; broken_event_id: string | null }>("GET", "/audit/integrity");
 
+/** 导出审计 NDJSON（V1.2 C5）：按哈希链顺序逐行下载，含 prev_hash / hash。 */
+export async function exportAuditEvents(params: Record<string, string>): Promise<number> {
+  const query = new URLSearchParams(params).toString();
+  const token = getToken();
+  const headers: Record<string, string> = token
+    ? { Authorization: `Bearer ${token}` }
+    : {};
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl()}/audit/export${query ? `?${query}` : ""}`, { headers });
+  } catch {
+    throw new ApiError(0, "控制面服务不可达，请检查网络或联系管理员");
+  }
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      (typeof detail?.detail === "string" && detail.detail) || `请求失败（${response.status}）`,
+    );
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "audit-events.ndjson";
+  anchor.click();
+  URL.revokeObjectURL(url);
+  return Number(response.headers.get("X-Audit-Export-Count") ?? "0");
+}
+
 export const listApprovals = (box: "mine" | "inbox") =>
   api<{ requests: ApprovalItem[] }>("GET", `/approvals?box=${box}`);
 export const decideApproval = (id: string, approved: boolean) =>
@@ -884,7 +914,10 @@ export const setServiceAccountStatus = (id: string, status: string) =>
     { status },
   );
 
-export const createServiceToken = (id: string, input: { name: string; expires_in_days?: number }) =>
+export const createServiceToken = (
+  id: string,
+  input: { name: string; expires_in_days?: number; scopes?: string[] },
+) =>
   api<IssuedServiceToken>(
     "POST",
     `/service-accounts/${encodeURIComponent(id)}/tokens`,

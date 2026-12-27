@@ -391,6 +391,19 @@ curl -sS -X POST https://<主机名>/api/presets/preset_… -H "Authorization: B
 curl -sS https://<主机名>/api/me/bootstrap -H "Authorization: Bearer <PAT 或会话令牌或服务令牌>"
 ```
 
+## 服务令牌作用域细分与审计导出（V1.2 增量）
+
+- 服务令牌签发（`POST /api/service-accounts/{id}/tokens`）新增可选 `scopes`（缺省 `["agent.use"]`，存量令牌行为不变）：
+  - `agent.use`——网关全量（模型、上下文、预设、技能、MCP 代理、平台 MCP 端点）；
+  - `agent.read`——网关只读：模型列表、`/me/bootstrap`、`/me/preset`、`/me/skills`（含下载）、知识源列表与检索；**不可** `/v1/chat/completions` 与 MCP 工具调用；
+  - `console.read`——管理面审计：`GET /api/audit/search`、`GET /api/audit/integrity`、`GET /api/audit/export`（账号角色仍需含 `audit.view`）。
+- `GET /api/audit/export`（需 `audit.view`，会话或 `console.read` 令牌）：NDJSON 按哈希链插入顺序逐行导出，每行含 `detail` 对象与 `prev_hash`/`hash`，可离线逐行重算复核整条链；过滤参数同 `audit/search`，`max_rows` 1–10000；导出本身计入审计 `audit.export`。
+- 控制台：服务账号签发表单可选作用域；审计页新增「导出 NDJSON」。无新 migration、无新权限。
+
+```bash
+curl -sS https://<主机名>/api/audit/export -H "Authorization: Bearer eap_svc_<console.read 令牌>" -o audit-events.ndjson
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

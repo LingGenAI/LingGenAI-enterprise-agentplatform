@@ -41,6 +41,7 @@ from .presets import (
 from .model_catalog import user_role_ids
 from .rbac import has_permission
 from .resource_grants import can_access, can_manage
+from .service_accounts import GATEWAY_READ_SCOPES
 from .tokens import verify_gateway_token
 
 
@@ -179,8 +180,9 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
         if not can_manage(conn, org_id=org_id, resource_type="preset", resource_id=preset_id, actor_id=user_id):
             raise HTTPException(status_code=403, detail="presets.manage is required")
 
-    def _gateway_actor(conn, authorization: str | None) -> tuple:
-        row = verify_gateway_token(conn, bearer_token(authorization))
+    def _gateway_actor(conn, authorization: str | None, *, read: bool = False) -> tuple:
+        require_any = GATEWAY_READ_SCOPES if read else None
+        row = verify_gateway_token(conn, bearer_token(authorization), require_any=require_any)
         if row is None:
             raise HTTPException(status_code=401, detail="unknown or expired token")
         if not has_permission(conn, row[1], "agent.use"):
@@ -389,7 +391,7 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
     @application.get("/me/preset")
     def my_preset(authorization: str | None = Header(default=None)) -> dict:
         with database.connect() as conn, conn:
-            row = _gateway_actor(conn, authorization)
+            row = _gateway_actor(conn, authorization, read=True)
             return effective_preset_payload(conn, row[5], row[1])
 
 

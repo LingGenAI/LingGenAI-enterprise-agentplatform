@@ -60,7 +60,7 @@ def register_me_bootstrap_routes(application: FastAPI, database: Database) -> No
     @application.get("/me/bootstrap")
     def me_bootstrap(authorization: str | None = Header(default=None)) -> dict:
         with database.connect() as conn, conn:
-            row = gateway_actor(conn, authorization)
+            row = gateway_actor(conn, authorization, read=True)
             principal_id, org_id = row[1], row[5]
             role_ids = user_role_ids(conn, principal_id)
             preset_bundle = effective_preset_payload(conn, org_id, principal_id)

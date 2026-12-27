@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { auditIntegrity, searchAudit, type AuditEvent } from "@/lib/api";
+import { auditIntegrity, exportAuditEvents, searchAudit, type AuditEvent } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader } from "@/components/common";
 import { useAuthError } from "./use-auth-error";
 
-/** 审计日志：检索、哈希链完整性校验、导出。 */
+/** 审计日志：检索、哈希链完整性校验、NDJSON 导出（V1.2 C5）。 */
 export default function AuditPage() {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [action, setAction] = useState("");
@@ -22,6 +22,14 @@ export default function AuditPage() {
   useEffect(() => {
     void Promise.resolve().then(reload);
   }, [reload]);
+
+  const exportNdjson = () =>
+    run(async () => {
+      const params: Record<string, string> = {};
+      if (action.trim()) params.action = action.trim();
+      const count = await exportAuditEvents(params);
+      setIntegrity(`已导出 ${count} 条审计事件（audit-events.ndjson，含哈希链字段）`);
+    });
 
   return (
     <div>
@@ -50,6 +58,9 @@ export default function AuditPage() {
             }
           >
             校验哈希链
+          </button>
+          <button className="btn secondary" style={{ alignSelf: "end" }} onClick={() => void exportNdjson()}>
+            导出 NDJSON
           </button>
         </div>
         {integrity && <p className="muted">{integrity}</p>}

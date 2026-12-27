@@ -47,7 +47,9 @@ export default function ServiceAccountsPage() {
   const [accounts, setAccounts] = useState<ServiceAccountItem[]>([]);
   const [form, setForm] = useState(EMPTY_ACCOUNT);
   const [roleEdits, setRoleEdits] = useState<Record<string, string>>({});
-  const [tokenForms, setTokenForms] = useState<Record<string, { name: string; days: string }>>({});
+  const [tokenForms, setTokenForms] = useState<
+    Record<string, { name: string; days: string; scope: string }>
+  >({});
   const [revealed, setRevealed] = useState<(IssuedServiceToken & { account: string }) | null>(null);
   const [notice, setNotice] = useState("");
   const { error, run, loading } = useAuthError();
@@ -63,7 +65,8 @@ export default function ServiceAccountsPage() {
     void Promise.resolve().then(reload);
   }, [reload]);
 
-  const tokenFormFor = (id: string) => tokenForms[id] ?? { name: "", days: "90" };
+  const tokenFormFor = (id: string) =>
+    tokenForms[id] ?? { name: "", days: "90", scope: "agent.use" };
 
   const toggleStatus = (account: ServiceAccountItem) =>
     run(async () => {
@@ -90,10 +93,11 @@ export default function ServiceAccountsPage() {
       const issued = await createServiceToken(account.id, {
         name: draft.name.trim(),
         expires_in_days: Number.isFinite(days) && days > 0 ? days : undefined,
+        scopes: [draft.scope],
       });
       setRevealed({ ...issued, account: account.name });
-      setTokenForms({ ...tokenForms, [account.id]: { name: "", days: "90" } });
-      setNotice(`已为 ${account.name} 签发服务令牌「${issued.name}」`);
+      setTokenForms({ ...tokenForms, [account.id]: { name: "", days: "90", scope: "agent.use" } });
+      setNotice(`已为 ${account.name} 签发服务令牌「${issued.name}」（作用域 ${draft.scope}）`);
       await reload();
     });
 
@@ -110,8 +114,11 @@ export default function ServiceAccountsPage() {
       <ErrorNote message={error} />
       <p className="muted">
         服务账号是组织内的非人类身份（不占用户席位、不能登录控制台），用于系统间集成。为其指派角色后签发服务令牌
-        <code>eap_svc_…</code>（仅签发时显示一次），即可调用网关 API（模型、上下文、预设、技能、MCP 代理）与平台 MCP 端点
-        <code>POST /api/mcp</code>；管理面接口仍只接受人员会话。停用服务账号会立即使其全部令牌失效。接口契约见「对外 API」页。
+        <code>eap_svc_…</code>（仅签发时显示一次）。作用域三选一（V1.2 C5）：
+        <code>agent.use</code> 网关全量（模型、上下文、预设、技能、MCP 代理、平台 MCP 端点）；
+        <code>agent.read</code> 网关只读（模型列表 / bootstrap / 检索 / 技能下载，不可对话推理与 MCP 工具调用）；
+        <code>console.read</code> 管理面审计（审计检索 / 完整性校验 / NDJSON 导出，仍需账号角色含
+        <code>audit.view</code>）。其余管理面接口仍只接受人员会话。停用服务账号会立即使其全部令牌失效。
       </p>
       {notice && <p className="muted">{notice}</p>}
 
@@ -280,6 +287,19 @@ export default function ServiceAccountsPage() {
                     setTokenForms({ ...tokenForms, [account.id]: { ...draft, days: e.target.value } })
                   }
                 />
+              </Field>
+              <Field label="作用域">
+                <select
+                  className="input"
+                  value={draft.scope}
+                  onChange={(e) =>
+                    setTokenForms({ ...tokenForms, [account.id]: { ...draft, scope: e.target.value } })
+                  }
+                >
+                  <option value="agent.use">agent.use · 网关全量</option>
+                  <option value="agent.read">agent.read · 网关只读</option>
+                  <option value="console.read">console.read · 管理面审计</option>
+                </select>
               </Field>
               <button className="btn small" type="submit" style={{ alignSelf: "end" }}>
                 签发令牌

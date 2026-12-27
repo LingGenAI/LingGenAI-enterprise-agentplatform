@@ -335,7 +335,7 @@ def register_skill_routes(application: FastAPI, database: Database) -> None:
     @application.get("/me/skills")
     def my_skills(authorization: str | None = Header(default=None)) -> dict:
         with database.connect() as conn:
-            row = gateway_actor(conn, authorization)
+            row = gateway_actor(conn, authorization, read=True)
             effective = skill_store.resolve_effective_skills(conn, row[5], row[1])
             return {
                 "skills": [
@@ -356,7 +356,7 @@ def register_skill_routes(application: FastAPI, database: Database) -> None:
         skill_name: str, authorization: str | None = Header(default=None)
     ) -> Response:
         with database.connect() as conn:
-            row = gateway_actor(conn, authorization)
+            row = gateway_actor(conn, authorization, read=True)
             found = skill_store.effective_skill_archive(conn, row[5], row[1], skill_name)
             if found is None:
                 raise HTTPException(status_code=404, detail="skill not found")
