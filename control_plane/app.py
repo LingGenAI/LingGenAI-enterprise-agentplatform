@@ -20,6 +20,7 @@ from .auth import AuthError, AuthService
 from .audit import events_csv, record_event, search_events, verify_chain
 from .bootstrap import ensure_initial_admin
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
+from .client_version_api import register_client_version_routes
 from .context_api import register_context_routes
 from .database import Database
 from .directory_api import register_directory_routes
@@ -256,6 +257,7 @@ def create_app(
     register_preset_routes(application, database)
     register_skill_routes(application, database)
     register_mfa_routes(application, database, auth)
+    register_client_version_routes(application, database)
     register_gateway_routes(
         application,
         database,

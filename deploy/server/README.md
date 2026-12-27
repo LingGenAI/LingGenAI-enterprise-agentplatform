@@ -255,6 +255,21 @@ curl -sS -X POST https://<主机名>/api/auth/local/login -H "Content-Type: appl
   -d '{"org":"默认组织","username":"alice","password":"<密码>","otp":"123456"}'
 ```
 
+## 客户端版本治理（V1.1 增量）
+
+管理桌面客户端发布版本并对设备下发目标版本：
+
+- **管理面**（`clients.manage`）：`GET /api/client-releases`（发布列表 + 最低支持版本 + 设备版本看板）、`POST /api/client-releases`（登记草稿，版本号 1–4 段纯数字点分、org 内唯一，可带 `notes`/`download_url`/`sha256`）、`POST /api/client-releases/{id}`（改说明/地址/校验和）、`POST /api/client-releases/{id}/status`（`active` 正式版 / `canary` + `canary_percent` 1–99 灰度 / `retired` / `draft`）、`POST /api/client-version-policy`（`min_supported_version`，留空关闭）。同一时刻至多一个正式版与一个灰度版：激活新版自动退役旧正式版，**把旧版本重新设为正式版即回滚**。
+- **设备面**：`POST /api/devices/heartbeat`（设备令牌）上报 `{"version":"0.3.0"}`，返回 `target_version`、`channel`、`update_available`、`upgrade_required` 与发布信息（`notes`/`download_url`/`sha256`）。灰度按 `sha256("<org_id>:<device_id>") mod 100 < canary_percent` 稳定分流；`update_available` 只在目标版本高于当前版本时为真（回滚不要求降级）。版本比较按段数字（`0.10.0` > `0.9.0`）。
+- **最低版本门禁**：设备上报版本低于 `min_supported_version` 时心跳标记 `upgrade_required/blocked`，`POST /api/devices/tasks/pull` 返回 403 直到上报达标版本；从未上报版本的设备不拦截。
+- **控制台**：资源管理「客户端版本」页（最低支持版本、登记发布、设为正式版 / 灰度 % / 退役、版本看板）。
+- 审计：`client_release.create` / `client_release.update` / `client_release.status` / `client_release.policy`。
+
+```bash
+curl -sS -X POST https://<主机名>/api/devices/heartbeat -H "Authorization: Bearer <设备令牌>" \
+  -H "Content-Type: application/json" -d '{"version":"0.3.0"}'
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

@@ -14,6 +14,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from . import client_versions
 from .audit import record_event
 from .security import token_digest
 
@@ -85,7 +86,9 @@ def pair_device(
     return device_id, token
 
 
-def _device_for_token(conn: sqlite3.Connection, token: str) -> tuple:
+def device_for_token(conn: sqlite3.Connection, token: str) -> tuple:
+    """Resolve an active device by its bearer token and bump ``last_seen_at``."""
+
     row = conn.execute(
         "SELECT id, user_id, org_id, status FROM devices WHERE token_hash = ?",
         (token_digest(token),),
@@ -137,9 +140,17 @@ def enqueue_task(
 
 
 def fetch_tasks(conn: sqlite3.Connection, token: str) -> list[dict]:
-    """Device pulls its pending cards; they are marked delivered atomically."""
+    """Device pulls its pending cards; they are marked delivered atomically.
 
-    device = _device_for_token(conn, token)
+    Refused with 403 while the device's reported client version is below the
+    org's minimum supported version (B6 gate); a device that never reported a
+    version is not blocked.
+    """
+
+    device = device_for_token(conn, token)
+    gate = client_versions.version_gate_error(conn, org_id=device[2], device_id=device[0])
+    if gate is not None:
+        raise DeviceError(gate, status_code=403)
     rows = conn.execute(
         "SELECT id, kind, ref_id, summary, created_at FROM device_tasks "
         "WHERE device_id = ? AND status = 'pending' ORDER BY created_at",
@@ -160,6 +171,7 @@ __all__ = [
     "DeviceError",
     "PairingSession",
     "create_pairing_code",
+    "device_for_token",
     "enqueue_task",
     "fetch_tasks",
     "list_devices",

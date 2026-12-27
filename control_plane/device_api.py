@@ -5,10 +5,12 @@ from __future__ import annotations
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
+from . import client_versions
 from .database import Database
 from .devices import (
     DeviceError,
     create_pairing_code,
+    device_for_token,
     fetch_tasks,
     list_devices,
     pair_device,
@@ -21,6 +23,10 @@ class PairRequest(BaseModel):
     code: str
     name: str
     platform: str
+
+
+class HeartbeatRequest(BaseModel):
+    version: str
 
 
 def register_device_routes(application: FastAPI, database: Database) -> None:
@@ -66,6 +72,25 @@ def register_device_routes(application: FastAPI, database: Database) -> None:
             except DeviceError as exc:
                 raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
             return {"status": "revoked"}
+
+    @application.post("/devices/heartbeat")
+    def heartbeat(body: HeartbeatRequest, authorization: str | None = Header(default=None)) -> dict:
+        """Device reports its client version; returns the rollout decision (B6)."""
+
+        token = (authorization or "").removeprefix("Bearer ").strip()
+        if not token:
+            raise HTTPException(status_code=401, detail="missing device token")
+        with database.connect() as conn, conn:
+            try:
+                device = device_for_token(conn, token)
+                evaluation = client_versions.record_device_version(
+                    conn, org_id=device[2], device_id=device[0], version=body.version
+                )
+            except DeviceError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+            except client_versions.VersionError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+            return {"device_id": device[0], **evaluation}
 
     @application.post("/devices/tasks/pull")
     def pull_tasks(authorization: str | None = Header(default=None)) -> dict:

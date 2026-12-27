@@ -9,6 +9,7 @@ export type Permission =
   | "context.manage"
   | "presets.manage"
   | "skills.manage"
+  | "clients.manage"
   | "audit.view"
   | "approvals.handle"
   | "license.manage"
@@ -25,6 +26,7 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     "context.manage",
     "presets.manage",
     "skills.manage",
+    "clients.manage",
     "audit.view",
     "approvals.handle",
     "license.manage",
@@ -39,6 +41,7 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     "context.manage",
     "presets.manage",
     "skills.manage",
+    "clients.manage",
     "audit.view",
     "approvals.handle",
     "agent.use",
@@ -87,6 +90,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { path: "/context", label: "上下文服务", permission: "context.manage" },
   { path: "/presets", label: "预设模板", permission: "presets.manage" },
   { path: "/skills", label: "技能包", permission: "skills.manage" },
+  { path: "/client-versions", label: "客户端版本", permission: "clients.manage" },
   { path: "/license", label: "软件许可", permission: "license.manage", platformOnly: true },
 ];
 

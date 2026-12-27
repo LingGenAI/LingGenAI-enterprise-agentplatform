@@ -649,6 +649,38 @@ MIGRATIONS = (
             """,
         ),
     ),
+    Migration(
+        version=20,
+        name="client_release_governance",
+        statements=(
+            "ALTER TABLE devices ADD COLUMN client_version TEXT",
+            "ALTER TABLE devices ADD COLUMN client_version_seen_at TEXT",
+            """
+            CREATE TABLE client_releases (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                version TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'draft',
+                canary_percent INTEGER NOT NULL DEFAULT 0,
+                notes TEXT NOT NULL DEFAULT '',
+                download_url TEXT NOT NULL DEFAULT '',
+                sha256 TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, version)
+            )
+            """,
+            """
+            CREATE TABLE client_version_policies (
+                org_id TEXT PRIMARY KEY,
+                min_supported_version TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            "CREATE INDEX idx_client_releases_org ON client_releases (org_id, status)",
+            "CREATE INDEX idx_devices_org_version ON devices (org_id, client_version)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

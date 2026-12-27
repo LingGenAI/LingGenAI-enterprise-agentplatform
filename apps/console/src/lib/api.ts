@@ -169,6 +169,63 @@ export const verifyTotp = (code: string) =>
   api<{ enabled: boolean }>("POST", "/me/totp/verify", { code });
 export const disableTotp = (code: string) =>
   api<{ enabled: boolean }>("POST", "/me/totp/disable", { code });
+
+export interface ClientRelease {
+  id: string;
+  version: string;
+  status: string;
+  canary_percent: number;
+  notes: string;
+  download_url: string;
+  sha256: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ClientVersionPoint {
+  version: string;
+  count: number;
+  below_min: boolean;
+}
+
+export interface ClientVersionSummary {
+  devices_total: number;
+  devices_below_min: number;
+  by_version: ClientVersionPoint[];
+  unknown_version?: number;
+}
+
+export interface ClientVersionGovernance {
+  releases: ClientRelease[];
+  policy: { min_supported_version: string };
+  summary: ClientVersionSummary;
+}
+
+export const getClientVersions = () =>
+  api<ClientVersionGovernance>("GET", "/client-releases");
+export const createClientRelease = (input: {
+  version: string;
+  notes?: string;
+  download_url?: string;
+  sha256?: string;
+}) => api<{ release: ClientRelease }>("POST", "/client-releases", input);
+export const updateClientRelease = (
+  id: string,
+  input: { notes?: string; download_url?: string; sha256?: string },
+) => api<{ release: ClientRelease }>("POST", `/client-releases/${id}`, input);
+export const setClientReleaseStatus = (
+  id: string,
+  input: { status: string; canary_percent?: number },
+) =>
+  api<{ release: ClientRelease; demoted: string[] }>(
+    "POST",
+    `/client-releases/${id}/status`,
+    input,
+  );
+export const setClientVersionPolicy = (minSupportedVersion: string) =>
+  api<{ min_supported_version: string }>("POST", "/client-version-policy", {
+    min_supported_version: minSupportedVersion,
+  });
 export const fetchMe = () => api<SessionInfo>("GET", "/auth/me");
 export const logout = () => api<{ revoked: boolean }>("POST", "/auth/logout", {});
 export const changePassword = (current: string, next: string) =>

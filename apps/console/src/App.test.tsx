@@ -105,6 +105,15 @@ vi.mock("@/lib/api", () => ({
   enrollTotp: vi.fn(),
   verifyTotp: vi.fn(),
   disableTotp: vi.fn(),
+  getClientVersions: vi.fn(async () => ({
+    releases: [],
+    policy: { min_supported_version: "" },
+    summary: { devices_total: 0, devices_below_min: 0, by_version: [] },
+  })),
+  createClientRelease: vi.fn(),
+  updateClientRelease: vi.fn(),
+  setClientReleaseStatus: vi.fn(),
+  setClientVersionPolicy: vi.fn(),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -634,6 +643,78 @@ describe("console App authorization", () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     expect(api.verifyTotp).toHaveBeenCalledWith("654321");
+  });
+
+  it("shows the client version dashboard and activates a drafted release", async () => {
+    const api = await import("@/lib/api");
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u3",
+      username: "admin",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["org_admin"],
+      must_change_password: false,
+    });
+    vi.mocked(api.getClientVersions).mockResolvedValueOnce({
+      releases: [
+        {
+          id: "rel_1",
+          version: "0.3.1",
+          status: "draft",
+          canary_percent: 0,
+          notes: "修复已知问题",
+          download_url: "https://dl.example.com/0.3.1.dmg",
+          sha256: "a".repeat(64),
+          created_at: "2026-12-27T00:00:00+00:00",
+          updated_at: "2026-12-27T00:00:00+00:00",
+        },
+      ],
+      policy: { min_supported_version: "0.2.0" },
+      summary: {
+        devices_total: 3,
+        devices_below_min: 1,
+        by_version: [
+          { version: "0.2.0", count: 1, below_min: true },
+          { version: "0.3.0", count: 2, below_min: false },
+        ],
+      },
+    });
+    vi.mocked(api.setClientReleaseStatus).mockResolvedValueOnce({
+      release: {
+        id: "rel_1",
+        version: "0.3.1",
+        status: "active",
+        canary_percent: 0,
+        notes: "修复已知问题",
+        download_url: "https://dl.example.com/0.3.1.dmg",
+        sha256: "a".repeat(64),
+        created_at: "2026-12-27T00:00:00+00:00",
+        updated_at: "2026-12-27T00:00:00+00:00",
+      },
+      demoted: [],
+    });
+    await renderAt("/client-versions");
+    expect(container.querySelector("h1")?.textContent).toBe("客户端版本");
+    expect(container.querySelector("nav")?.textContent ?? "").toContain("客户端版本");
+    expect(container.textContent).toContain("低于最低支持版本 1 台");
+    expect(container.textContent).toContain("0.3.1");
+    expect(container.textContent).toContain("草稿");
+    expect(container.textContent).toContain("0.2.0");
+
+    const activate = Array.from(container.querySelectorAll("button")).find((b) =>
+      (b.textContent ?? "").includes("设为正式版"),
+    );
+    expect(activate).toBeTruthy();
+    await act(async () => {
+      activate?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.setClientReleaseStatus).toHaveBeenCalledWith("rel_1", {
+      status: "active",
+      canary_percent: undefined,
+    });
   });
 });
 
