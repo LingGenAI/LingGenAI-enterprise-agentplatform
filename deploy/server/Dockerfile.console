@@ -1,0 +1,17 @@
+# LingGenAI enterprise server — TLS edge + static console (V1, private single node).
+#
+# Caddy terminates TLS (automatic certificates for SITE_ADDRESS, self-signed
+# for localhost), serves the built console SPA and reverse-proxies /api to the
+# control plane. The container publishes 80/443 only; the control plane is
+# never reachable directly. Build apps/console first: pnpm --dir apps/console run build.
+
+FROM caddy:2-alpine
+
+COPY apps/console/dist /srv
+COPY deploy/server/Caddyfile.tls /etc/caddy/Caddyfile
+
+ENV CONSOLE_ROOT=/srv \
+    CONTROL_UPSTREAM=control-plane:8000 \
+    SITE_ADDRESS=localhost
+
+EXPOSE 80 443

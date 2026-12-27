@@ -1,0 +1,10 @@
+[Unit]
+Description=LingGenAI enterprise server — SQLite hot backup
+Documentation=file:///opt/linggen/deploy/server/README.md
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/linggen/deploy/server
+ExecStart=/usr/bin/docker compose exec -T control-plane python /app/backup.py /var/lib/linggen/control_plane.db /var/lib/linggen/backups --keep 7

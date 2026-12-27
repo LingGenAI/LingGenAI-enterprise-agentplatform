@@ -1,5 +1,7 @@
 # LingGenAI 企业智能体平台 · 部署
 
+> **企业服务器/云端部署**：生产形态的 `LingGenAI-enterprise-server`（TLS 单入口、slim 镜像、备份与监控）见 **`deploy/server/`**，含独立 README。本目录是本机单管理员演示形态。
+
 ## 组成与端口
 
 | 服务 | 默认端口 | 作用 |

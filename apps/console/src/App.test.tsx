@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { fetchMe, getToken, licenseStatus, listUsers } from "@/lib/api";
+import { changePassword, fetchMe, getToken, licenseStatus, listUsers } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({
   ApiError: class ApiError extends Error {
@@ -21,6 +21,7 @@ vi.mock("@/lib/api", () => ({
   loginLocal: vi.fn(),
   fetchMe: vi.fn(),
   logout: vi.fn(async () => ({})),
+  changePassword: vi.fn(),
   licenseStatus: vi.fn(),
   listOrgs: vi.fn(async () => ({ organizations: [] })),
   createOrg: vi.fn(),
@@ -79,7 +80,7 @@ afterEach(async () => {
 
 describe("console App authorization", () => {
   it("lets a platform admin review remaining seats and the actual grace deadline", async () => {
-    vi.mocked(fetchMe).mockResolvedValue({user_id:"u4",username:"owner",org_id:"org-acme",idp:"local",roles:["platform_admin"]});
+    vi.mocked(fetchMe).mockResolvedValue({user_id:"u4",username:"owner",org_id:"org-acme",idp:"local",must_change_password:false,roles:["platform_admin"]});
     vi.mocked(licenseStatus).mockResolvedValueOnce({
       phase:"grace",seats:10,active_users:7,serial_no:null,customer:null,edition:"professional",
       expires_at:"2026-11-01",valid_until:"2026-11-01",grace_until:"2026-11-08",usable:true,detail:"",
@@ -93,7 +94,7 @@ describe("console App authorization", () => {
   });
 
   it("keeps overview links usable when one source fails and never requests a platform license as org admin", async () => {
-    vi.mocked(fetchMe).mockResolvedValue({user_id:"u5",username:"manager",org_id:"org-acme",idp:"local",roles:["org_admin"]});
+    vi.mocked(fetchMe).mockResolvedValue({user_id:"u5",username:"manager",org_id:"org-acme",idp:"local",must_change_password:false,roles:["org_admin"]});
     vi.mocked(listUsers).mockRejectedValueOnce(new Error("用户查询失败"));
     await renderAt("/home");
     expect(licenseStatus).not.toHaveBeenCalled();
@@ -104,7 +105,7 @@ describe("console App authorization", () => {
   });
 
   it("lands auditors on the audit view without fetching management counts", async () => {
-    vi.mocked(fetchMe).mockResolvedValue({user_id:"u6",username:"reviewer",org_id:"org-acme",idp:"local",roles:["auditor"]});
+    vi.mocked(fetchMe).mockResolvedValue({user_id:"u6",username:"reviewer",org_id:"org-acme",idp:"local",must_change_password:false,roles:["auditor"]});
     await renderAt("/");
     expect(container.querySelector("h1")?.textContent).toBe("审计日志");
     expect(listUsers).not.toHaveBeenCalled();
@@ -118,6 +119,7 @@ describe("console App authorization", () => {
       org_id: "org-acme",
       idp: "local",
       roles: ["user"],
+      must_change_password: false,
     });
     await renderAt("/users");
 
@@ -133,6 +135,7 @@ describe("console App authorization", () => {
       org_id: "org-acme",
       idp: "local",
       roles: ["org_admin"],
+      must_change_password: false,
     });
     await renderAt("/users");
 
@@ -150,9 +153,67 @@ describe("console App authorization", () => {
       org_id: "org-acme",
       idp: "local",
       roles: ["auditor"],
+      must_change_password: false,
     });
     await renderAt("/users");
     expect(container.textContent).toContain("无访问权限");
     expect(container.querySelector("nav")?.textContent ?? "").toContain("审计日志");
+  });
+
+  it("forces the initial password rotation before any console page renders", async () => {
+    vi.mocked(fetchMe)
+      .mockResolvedValueOnce({
+        user_id: "u7",
+        username: "admin",
+        org_id: "org-acme",
+        idp: "local",
+        roles: ["platform_admin"],
+        must_change_password: true,
+      } as never)
+      .mockResolvedValue({
+        user_id: "u7",
+        username: "admin",
+        org_id: "org-acme",
+        idp: "local",
+        roles: ["platform_admin"],
+        must_change_password: false,
+      } as never);
+    vi.mocked(changePassword).mockResolvedValueOnce({ changed: true } as never);
+
+    await renderAt("/users");
+
+    // The console shell is withheld: rotation gate instead of any nav or page.
+    expect(container.querySelector("h1")?.textContent).toBe("修改初始密码");
+    expect(container.textContent).toContain("admin");
+    expect(container.querySelector("nav")).toBeNull();
+
+    const setNativeValue = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const inputs = Array.from(container.querySelectorAll<HTMLInputElement>("form input"));
+    setNativeValue(inputs[0], "boot-value");
+    setNativeValue(inputs[1], "rotated-strong-value");
+    setNativeValue(inputs[2], "rotated-strong-value");
+
+    await act(async () => {
+      container
+        .querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(changePassword).toHaveBeenCalledWith(
+      "boot-value",
+      "rotated-strong-value",
+    );
+    expect(container.querySelector("nav")).not.toBeNull();
+    expect(container.querySelector("h1")?.textContent).toBe("用户与团队");
   });
 });

@@ -1,6 +1,9 @@
 """FastAPI application factory and ASGI application for the control plane."""
 
+import json
+import logging
 import sqlite3
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
@@ -23,6 +26,7 @@ from .device_api import register_device_routes
 from .http_common import authenticated_user as _authenticated_user
 from .http_common import bearer_token as _bearer_token
 from .license import LicenseError, LicenseService
+from .metrics import Metrics
 from .quota import quota_status
 from .rbac import has_permission, user_role_names
 from .reports import report_csv, usage_report
@@ -35,19 +39,33 @@ class LocalLoginRequest(BaseModel):
     password: str
 
 
-def _health_payload(
-    status: str,
-    database_status: str,
-    config: ControlPlaneConfig,
-) -> dict[str, object]:
+class PasswordChangeRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+_PASSWORD_GATE_EXEMPT = frozenset(
+    {"/auth/me", "/auth/password", "/auth/logout", "/auth/refresh"}
+)
+
+_access_logger = logging.getLogger("control_plane.access")
+
+
+def _must_change_password(conn, user_id: str) -> bool:
+    row = conn.execute(
+        "SELECT must_change_password FROM users WHERE id = ?", (user_id,)
+    ).fetchone()
+    return bool(row and row[0])
+
+
+def _health_payload(status: str, database_status: str) -> dict[str, object]:
+    # No filesystem path: /health is reachable pre-auth and must not leak the
+    # deployment layout.
     return {
         "status": status,
         "product": PRODUCT_NAME,
         "version": VERSION,
-        "database": {
-            "status": database_status,
-            "path": str(config.database_path),
-        },
+        "database": {"status": database_status},
     }
 
 
@@ -110,14 +128,17 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
     application.state.database = database
     application.state.auth = auth
     application.state.license = license_service
+    application.state.metrics = Metrics()
 
     # 双前端（用户台/管理台）跨源调用控制面；Bearer 方案不使用 Cookie。
-    application.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    # 默认（同源部署）不注入任何 CORS 头；跨源部署用 EAP_ALLOWED_ORIGINS 显式开名单。
+    if settings.allowed_origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(settings.allowed_origins),
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
 
     # An expired license blocks every session-authenticated business API, not just fresh
     # logins/refreshes. Identity (/auth/me) and license read/activate stay reachable so the
@@ -147,6 +168,60 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
                             )
         return await call_next(request)
 
+    # A credential flagged must_change_password may log in and rotate its password,
+    # but every business API stays closed until it does — the bootstrap handover
+    # never becomes a durable shared secret.
+    @application.middleware("http")
+    async def password_change_gate(request: Request, call_next):
+        path = request.url.path
+        exempt = (
+            path == "/health"
+            or path.startswith("/auth/")
+            or path.startswith("/license/")
+            or path == "/metrics"
+        )
+        if not exempt:
+            authorization = request.headers.get("authorization") or ""
+            token = (
+                authorization.removeprefix("Bearer ").strip()
+                if authorization.startswith("Bearer ")
+                else ""
+            )
+            if token:
+                with database.connect() as conn:
+                    row = verify_session(conn, token)
+                    if row is not None and _must_change_password(conn, row[1]):
+                        return JSONResponse(
+                            status_code=403,
+                            content={"detail": "必须先修改初始密码后才能使用管理台"},
+                        )
+        return await call_next(request)
+
+    @application.middleware("http")
+    async def observe_requests(request: Request, call_next):
+        started = time.perf_counter()
+        response = await call_next(request)
+        route = request.scope.get("route")
+        # 404s and pre-match failures have no route object; a fixed label keeps
+        # the counter cardinality bounded no matter what paths are probed.
+        pattern = getattr(route, "path", None) or "/unmatched"
+        duration = time.perf_counter() - started
+        application.state.metrics.observe(
+            request.method, pattern, response.status_code, duration
+        )
+        _access_logger.info(
+            json.dumps(
+                {
+                    "method": request.method,
+                    "route": pattern,
+                    "status": response.status_code,
+                    "duration_ms": round(duration * 1000, 2),
+                },
+                ensure_ascii=False,
+            )
+        )
+        return response
+
     register_admin_routes(application, database, settings)
     register_directory_routes(application, database, settings)
     register_device_routes(application, database)
@@ -158,12 +233,20 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
         except sqlite3.Error:
             return JSONResponse(
                 status_code=503,
-                content=_health_payload("unavailable", "unavailable", settings),
+                content=_health_payload("unavailable", "unavailable"),
             )
-        return JSONResponse(content=_health_payload("ok", "ok", settings))
+        return JSONResponse(content=_health_payload("ok", "ok"))
+
+    if settings.metrics_enabled:
+        @application.get("/metrics", response_model=None)
+        def metrics_endpoint() -> PlainTextResponse:
+            return PlainTextResponse(
+                application.state.metrics.render(product=PRODUCT_NAME, version=VERSION),
+                media_type="text/plain; version=0.0.4; charset=utf-8",
+            )
 
     @application.post("/auth/local/login")
-    def local_login(request: LocalLoginRequest) -> dict[str, str]:
+    def local_login(request: LocalLoginRequest) -> dict[str, object]:
         with database.connect() as conn, conn:
             try:
                 issued = auth.local_login(
@@ -174,7 +257,32 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
                 )
             except (AuthError, LicenseError) as exc:
                 raise _as_http_error(exc) from exc
-            return _session_payload(issued)
+            must_change = _must_change_password(conn, issued.user_id)
+        payload = _session_payload(issued)
+        payload["must_change_password"] = must_change
+        return payload
+
+    @application.post("/auth/password")
+    def change_password(
+        request: PasswordChangeRequest,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, object]:
+        token = _bearer_token(authorization)
+        with database.connect() as conn, conn:
+            row = verify_session(conn, token)
+            if row is None:
+                raise HTTPException(status_code=401, detail="unknown or expired session")
+            try:
+                auth.change_password(
+                    conn,
+                    user_id=row[1],
+                    current_password=request.current_password,
+                    new_password=request.new_password,
+                    keep_session_id=row[0],
+                )
+            except AuthError as exc:
+                raise _as_http_error(exc) from exc
+            return {"changed": True}
 
     @application.get("/auth/oidc/login")
     def oidc_login() -> dict[str, str]:
@@ -236,6 +344,7 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
                 "org_id": row[5],
                 "username": row[6],
                 "roles": user_role_names(conn, row[1]),
+                "must_change_password": _must_change_password(conn, row[1]),
                 # Identity remains readable while expired so the desktop can explain why
                 # the workspace is blocked and tell the operator what to renew.
                 "license": license_service.summary(conn),

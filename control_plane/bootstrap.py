@@ -33,6 +33,14 @@ def ensure_initial_admin(conn: sqlite3.Connection) -> dict | None:
     org_id = create_organization(conn, org_name)
     user_id = create_user(conn, org_id, username, password_hash=hash_password(password))
     assign_role(conn, user_id, "builtin:platform_admin")
+    # The bootstrap credential is handed over once (log or initial-admin.txt), so the
+    # account must rotate it before any business API is usable. EAP_BOOTSTRAP_ADMIN_MUST_
+    # CHANGE_PASSWORD=false is the escape hatch for sealed CI environments.
+    must_change = os.environ.get("EAP_BOOTSTRAP_ADMIN_MUST_CHANGE_PASSWORD", "true").lower()
+    conn.execute(
+        "UPDATE users SET must_change_password = ? WHERE id = ?",
+        (0 if must_change in ("0", "false", "no") else 1, user_id),
+    )
     record_event(
         conn,
         action="user.provision",
@@ -44,7 +52,7 @@ def ensure_initial_admin(conn: sqlite3.Connection) -> dict | None:
     if not os.environ.get("EAP_BOOTSTRAP_ADMIN_PASSWORD"):
         # One-time credential handover on first boot; never logged again.
         logger.warning(
-            "初始管理员已创建：组织=%s 用户名=%s 一次性密码=%s（请立即登录并修改）",
+            "初始管理员已创建：组织=%s 用户名=%s 一次性密码=%s（登录后必须立即修改密码）",
             org_name,
             username,
             password,

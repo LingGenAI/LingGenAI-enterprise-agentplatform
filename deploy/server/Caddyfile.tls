@@ -1,0 +1,36 @@
+# LingGenAI enterprise server — TLS edge (default).
+#
+# Single public port pair (80 for ACME/redirect, 443 for everything else).
+# Set SITE_ADDRESS to the real hostname so Caddy obtains a valid certificate;
+# the default localhost gets a self-signed internal certificate. Cross-site
+# browser requests are refused (Sec-Fetch-Site), /api/* is the only non-static
+# surface, and the SPA falls back to index.html for client-side routing.
+{
+	admin off
+	persist_config off
+}
+
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		-Server
+	}
+
+	@foreign header Sec-Fetch-Site cross-site
+	respond @foreign 403
+
+	handle_path /api/* {
+		reverse_proxy {$CONTROL_UPSTREAM:control-plane:8000}
+	}
+
+	handle {
+		root * {$CONSOLE_ROOT:/srv}
+		try_files {path} /index.html
+		file_server
+	}
+}

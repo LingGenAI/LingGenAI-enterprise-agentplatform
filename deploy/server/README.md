@@ -1,0 +1,105 @@
+# LingGenAI Enterprise Server — V1 私有化单节点部署
+
+`deploy/server/` 把管理台（React console）+ 控制面（FastAPI + SQLite）打包成一个可在企业服务器或云端运行的完整产品：
+
+```
+            ┌────────────────────────── 容器：console (Caddy) ─────────────────────────┐
+ 80 / 443 → │  TLS 终止 + 安全响应头 + SPA 静态文件 + /api/* 反向代理                    │
+            └────────────────────────────────┬─────────────────────────────────────────┘
+                                             │ 内部网络（未对外发布端口）
+                                            ┌▼───────────────┐
+                                            │ control-plane  │ :8000 (仅 expose)
+                                            │ FastAPI+SQLite │ /var/lib/linggen (卷)
+                                            └────────────────┘
+```
+
+- **单一对外入口**：只有 80/443 发布在 `console` 容器上；控制面 `8000` 不映射到宿主机。
+- **持久化**：命名卷 `eap-data` 挂 `/var/lib/linggen`（SQLite 数据库、初始密码交接文件）。
+- **镜像精简**：控制面镜像只含 FastAPI/uvicorn/PyJWT/cryptography，不含桌面运行时与 Chromium。
+
+## 文件一览
+
+| 文件 | 用途 |
+| --- | --- |
+| `docker-compose.yml` | 单节点编排：control-plane + console 两个服务 |
+| `Dockerfile.control-plane` | 控制面 slim 镜像（含 `backup.py`） |
+| `Dockerfile.console` | Caddy 边缘镜像（内嵌 console 构建产物 + TLS Caddyfile） |
+| `Caddyfile.tls` | 默认 TLS 入口（自动证书；`localhost` 用自签证书） |
+| `Caddyfile.plain` | 纯 HTTP 入口（前置 LB 终止 TLS 时用） |
+| `backup.py` | SQLite 在线热备（online backup API + 完整性校验 + 保留 N 份） |
+| `.env.example` | 环境变量模板（复制为 `.env` 后填写） |
+
+## 快速开始
+
+前置：Docker 20+ / docker compose v2；本仓库代码。
+
+```bash
+cd deploy/server
+cp .env.example .env
+
+# 1. 生成必填的凭证池加密密钥
+python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+#    填入 .env 的 EAP_CREDENTIAL_ENCRYPTION_KEY
+
+# 2. 构建管理台静态产物（如需自定义 console）
+#    在仓库根目录: pnpm --dir apps/console run build
+
+# 3. 起服务（80/443 需要权限，可先用高位端口：HTTP_PORT=8080 HTTPS_PORT=8443）
+docker compose up -d --build
+
+# 4. 首次管理员：不设 EAP_BOOTSTRAP_ADMIN_PASSWORD 时，一次性密码打印在日志里
+docker compose logs control-plane | grep 一次性密码
+#    登录 https://<主机名>/ → 按提示强制修改初始密码后才能使用管理台
+```
+
+## TLS
+
+- **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。
+- **内网自签**：默认 `SITE_ADDRESS=localhost`，浏览器需信任自签证书（容器内 `/data/caddy/pki`）。
+- **前置负载均衡**：用 `Caddyfile.plain`（替换 `Dockerfile.console` 中的 COPY 行或挂载），只暴露一个 HTTP 端口。
+
+## 备份
+
+`backup.py` 使用 SQLite 在线备份 API，运行中热备不阻塞、不断页，写完做 `PRAGMA quick_check` 完整性校验，保留最近 N 份：
+
+```bash
+# 手动备份
+docker compose exec control-plane python /app/backup.py \
+    /var/lib/linggen/control_plane.db /var/lib/linggen/backups --keep 7
+
+# 每日凌晨 3 点自动备份（宿主机 cron）
+0 3 * * * cd /opt/linggen/deploy/server && docker compose exec -T control-plane python /app/backup.py /var/lib/linggen/control_plane.db /var/lib/linggen/backups --keep 7 >> /var/log/linggen-backup.log 2>&1
+```
+
+systemd 定时器模板见 `linggen-backup.service` / `linggen-backup.timer`。
+
+## 监控
+
+- 健康检查：`GET /health`（200 = 数据库可用；不含任何路径信息）。
+- 指标：`EAP_METRICS_ENABLED=true`（默认）时 `GET /metrics` 输出 Prometheus 文本格式（请求计数、耗时、构建信息、RSS）。控制面未对外发布端口，在容器内或经 Caddy 临时放行抓取：
+  ```bash
+  docker compose exec control-plane curl -s localhost:8000/metrics
+  ```
+- 访问日志：JSON 行（method/route/status/duration_ms），随 `docker compose logs` 输出。
+
+## 安全基线（V1）
+
+| 项 | 行为 |
+| --- | --- |
+| 初始管理员 | 首启创建后 `must_change_password=1`，改密前所有业务 API 返回 403 |
+| 登录锁定 | 同一 (组织, 用户名) 15 分钟内 5 次失败 → HTTP 429（含不存在的账号，防枚举） |
+| 密码策略 | 改密最小长度 12（`EAP_PASSWORD_MIN_LENGTH`），新密码不得与当前相同 |
+| 会话 | 改密成功即吊销该用户其余会话 |
+| CORS | 默认不发任何 CORS 头（同源）；`EAP_ALLOWED_ORIGINS` 显式白名单才注入 |
+| /health | 只报状态与版本，不泄露数据库绝对路径 |
+| 浏览器跨站 | Caddy 层 `Sec-Fetch-Site: cross-site` → 403 |
+| CSP | `default-src 'self'`，无外部资源 |
+
+## 升级与数据
+
+- 升级：`git pull` → `docker compose build` → `docker compose up -d`（schema migration 在启动时自动按版本应用，SQLite 数据在卷中持久保留）。
+- 迁移主机：停服 → 备份 → 新机恢复卷（或拷贝 `/var/lib/linggen/control_plane.db` + `.env`）。
+
+## V1 边界（下一版路线）
+
+单实例 SQLite（WAL + busy_timeout 已开）；V2 引入 PostgreSQL、共享存储、队列 worker、多副本、租户计费与强制 SSO/MFA。当前不适合跨节点横向扩展。

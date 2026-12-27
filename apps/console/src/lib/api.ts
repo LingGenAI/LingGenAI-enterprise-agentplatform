@@ -88,12 +88,18 @@ export interface SessionInfo {
   org_id: string;
   idp: string;
   roles: string[];
+  must_change_password: boolean;
 }
 
 export const loginLocal = (org: string, username: string, password: string) =>
   api<{ token: string }>("POST", "/auth/local/login", { org, username, password });
 export const fetchMe = () => api<SessionInfo>("GET", "/auth/me");
 export const logout = () => api<{ revoked: boolean }>("POST", "/auth/logout", {});
+export const changePassword = (current: string, next: string) =>
+  api<{ changed: boolean }>("POST", "/auth/password", {
+    current_password: current,
+    new_password: next,
+  });
 
 export interface Device {
   id: string;

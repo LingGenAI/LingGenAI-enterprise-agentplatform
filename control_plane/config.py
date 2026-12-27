@@ -6,13 +6,38 @@ import json
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 PRODUCT_NAME = "LingGen Agent"
-VERSION = "0.1.0"
+VERSION = "0.4.0"
 DEFAULT_DATABASE_PATH = Path("control_plane.db")
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 DEFAULT_SESSION_TTL_SECONDS = 8 * 3600
+DEFAULT_LOGIN_LOCKOUT_THRESHOLD = 5
+DEFAULT_LOGIN_LOCKOUT_WINDOW_SECONDS = 900
+DEFAULT_PASSWORD_MIN_LENGTH = 12
+
+
+def _parse_origins(raw: str) -> tuple[str, ...]:
+    """Split a comma-separated origin allowlist; each entry is a bare http(s) origin.
+
+    Paths, queries and trailing slashes are rejected so a mis-scoped entry can never
+    silently widen browser access to the whole origin.
+    """
+
+    origins: list[str] = []
+    for piece in raw.split(","):
+        candidate = piece.strip()
+        if not candidate:
+            continue
+        parts = urlsplit(candidate)
+        if parts.scheme not in ("http", "https") or not parts.netloc:
+            raise ValueError(f"allowed origin must be an http(s) origin: {candidate!r}")
+        if parts.path not in ("", "/") or parts.query or parts.fragment:
+            raise ValueError(f"allowed origin must not carry a path: {candidate!r}")
+        origins.append(f"{parts.scheme}://{parts.netloc}")
+    return tuple(dict.fromkeys(origins))
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +93,11 @@ class ControlPlaneConfig:
     oidc: OIDCConfig | None = None
     credential_encryption_key: str | None = None
     license_public_key_path: str | None = None
+    login_lockout_threshold: int = DEFAULT_LOGIN_LOCKOUT_THRESHOLD
+    login_lockout_window_seconds: int = DEFAULT_LOGIN_LOCKOUT_WINDOW_SECONDS
+    password_min_length: int = DEFAULT_PASSWORD_MIN_LENGTH
+    allowed_origins: tuple[str, ...] = ()
+    metrics_enabled: bool = True
 
     def __post_init__(self) -> None:
         if not str(self.database_path).strip():
@@ -86,6 +116,22 @@ class ControlPlaneConfig:
             raise ValueError("session_ttl_seconds must be positive")
         if self.credential_encryption_key is not None and not self.credential_encryption_key.strip():
             raise ValueError("credential_encryption_key must not be empty when set")
+        for name in (
+            "login_lockout_threshold",
+            "login_lockout_window_seconds",
+            "password_min_length",
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{name} must be an integer")
+            if value < 0:
+                raise ValueError(f"{name} must not be negative")
+        if self.login_lockout_threshold and self.login_lockout_window_seconds <= 0:
+            raise ValueError(
+                "login_lockout_window_seconds must be positive when lockout is enabled"
+            )
+        if self.password_min_length < 8:
+            raise ValueError("password_min_length must be at least 8")
 
         object.__setattr__(self, "database_path", Path(self.database_path))
         object.__setattr__(self, "host", self.host.strip())
@@ -123,6 +169,20 @@ class ControlPlaneConfig:
             oidc=oidc,
             credential_encryption_key=os.environ.get("EAP_CREDENTIAL_ENCRYPTION_KEY"),
             license_public_key_path=os.environ.get("EAP_LICENSE_PUBLIC_KEY_PATH"),
+            login_lockout_threshold=int(
+                os.environ.get("EAP_LOGIN_LOCKOUT_THRESHOLD", DEFAULT_LOGIN_LOCKOUT_THRESHOLD)
+            ),
+            login_lockout_window_seconds=int(
+                os.environ.get(
+                    "EAP_LOGIN_LOCKOUT_WINDOW_SECONDS", DEFAULT_LOGIN_LOCKOUT_WINDOW_SECONDS
+                )
+            ),
+            password_min_length=int(
+                os.environ.get("EAP_PASSWORD_MIN_LENGTH", DEFAULT_PASSWORD_MIN_LENGTH)
+            ),
+            allowed_origins=_parse_origins(os.environ.get("EAP_ALLOWED_ORIGINS", "")),
+            metrics_enabled=os.environ.get("EAP_METRICS_ENABLED", "true").lower()
+            not in ("0", "false", "no"),
         )
 
 
@@ -135,4 +195,5 @@ __all__ = [
     "VERSION",
     "ControlPlaneConfig",
     "OIDCConfig",
+    "_parse_origins",
 ]

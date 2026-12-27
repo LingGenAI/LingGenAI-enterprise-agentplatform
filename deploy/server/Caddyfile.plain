@@ -1,0 +1,37 @@
+# LingGenAI enterprise server — plain HTTP edge (TLS terminated in front).
+#
+# For deployments behind an external load balancer / reverse proxy that already
+# terminates TLS: bind one HTTP port, no certificate management here. Point the
+# LB at this port and keep X-Forwarded-Proto off (this edge only forwards).
+{
+	admin off
+	persist_config off
+	auto_https off
+}
+
+http://:{$CONSOLE_PORT:8080} {
+	bind {$CONSOLE_BIND:0.0.0.0}
+
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		-Server
+	}
+
+	@foreign header Sec-Fetch-Site cross-site
+	respond @foreign 403
+
+	handle_path /api/* {
+		reverse_proxy {$CONTROL_UPSTREAM:control-plane:8000}
+	}
+
+	handle {
+		root * {$CONSOLE_ROOT:/srv}
+		try_files {path} /index.html
+		file_server
+	}
+}

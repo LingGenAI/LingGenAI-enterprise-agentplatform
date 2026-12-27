@@ -30,10 +30,50 @@ from .oidc import (
 )
 from .profiles import ProfileLifecycle
 from .rbac import assign_role
-from .security import verify_password
+from .security import hash_password, verify_password
 from .sessions import IssuedSession, issue_session
 
 _OIDC_REQUEST_TTL = timedelta(minutes=10)
+
+
+def _record_login_failure(
+    conn: sqlite3.Connection, *, org: str, username: str, now: datetime
+) -> None:
+    """Append one failure row and drop rows older than a day (the lockout window is minutes)."""
+
+    conn.execute(
+        "INSERT INTO login_failures (org_name, username, attempted_at) VALUES (?, ?, ?)",
+        (org, username, now.isoformat()),
+    )
+    conn.execute(
+        "DELETE FROM login_failures WHERE attempted_at < ?",
+        ((now - timedelta(days=1)).isoformat(),),
+    )
+
+
+def _recent_login_failures(
+    conn: sqlite3.Connection,
+    *,
+    org: str,
+    username: str,
+    window_seconds: int,
+    now: datetime,
+) -> int:
+    since = (now - timedelta(seconds=window_seconds)).isoformat()
+    return conn.execute(
+        """
+        SELECT COUNT(*) FROM login_failures
+        WHERE org_name = ? AND username = ? AND attempted_at >= ?
+        """,
+        (org, username, since),
+    ).fetchone()[0]
+
+
+def _clear_login_failures(conn: sqlite3.Connection, *, org: str, username: str) -> None:
+    conn.execute(
+        "DELETE FROM login_failures WHERE org_name = ? AND username = ?",
+        (org, username),
+    )
 
 
 class AuthError(Exception):
@@ -64,12 +104,27 @@ class AuthService:
         org: str,
         username: str,
         password: str,
+        now: datetime | None = None,
     ) -> IssuedSession:
         if not self._config.local_login_enabled:
             raise AuthError(
                 "local password login is disabled by the administrator",
                 status_code=403,
             )
+        moment = now or datetime.now(UTC)
+        if self._config.login_lockout_threshold > 0:
+            failures = _recent_login_failures(
+                conn,
+                org=org,
+                username=username,
+                window_seconds=self._config.login_lockout_window_seconds,
+                now=moment,
+            )
+            if failures >= self._config.login_lockout_threshold:
+                raise AuthError(
+                    "登录失败次数过多，账号已临时锁定，请稍后再试",
+                    status_code=429,
+                )
         self._license.enforce_login(conn)
         user = conn.execute(
             """
@@ -80,9 +135,15 @@ class AuthService:
             (org, username),
         ).fetchone()
         if user is None or not verify_password(password, user[1]):
+            # Commit the failure accounting before the raised AuthError unwinds
+            # the caller's transaction: a rollback must not erase the lockout
+            # trail (HTTP handlers let the exception escape the with-block).
+            with conn:
+                _record_login_failure(conn, org=org, username=username, now=moment)
             raise AuthError("invalid organization, username or password", status_code=401)
         if user[2] != "active":
             raise AuthError("user is not active", status_code=403)
+        _clear_login_failures(conn, org=org, username=username)
         issued = self._issue(conn, user[0], idp="local")
         record_event(
             conn,
@@ -92,6 +153,56 @@ class AuthService:
             detail={"idp": "local"},
         )
         return issued
+
+    def change_password(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        user_id: str,
+        current_password: str,
+        new_password: str,
+        keep_session_id: str | None = None,
+    ) -> None:
+        """Rotate a local password: verify the old one, enforce policy, revoke other sessions."""
+
+        row = conn.execute(
+            "SELECT password_hash, org_id FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        if row is None:
+            raise AuthError("user not found", status_code=404)
+        stored = row[0]
+        if stored is None:
+            raise AuthError("SSO 账号请通过企业身份提供方修改密码", status_code=400)
+        if not verify_password(current_password, stored):
+            raise AuthError("当前密码不正确", status_code=401)
+        minimum = self._config.password_min_length
+        if len(new_password) < minimum:
+            raise AuthError(f"新密码至少需要 {minimum} 个字符", status_code=400)
+        if new_password == current_password:
+            raise AuthError("新密码不能与当前密码相同", status_code=400)
+        conn.execute(
+            """
+            UPDATE users
+            SET password_hash = ?, must_change_password = 0, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """,
+            (hash_password(new_password), user_id),
+        )
+        if keep_session_id is not None:
+            conn.execute(
+                "DELETE FROM sessions WHERE user_id = ? AND id != ?",
+                (user_id, keep_session_id),
+            )
+        else:
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        record_event(
+            conn,
+            action="auth.password_change",
+            actor_id=user_id,
+            org_id=row[1],
+            detail={"idp": "local"},
+        )
 
     # --- OIDC SSO (R4.1, R4.4) ----------------------------------------------
 

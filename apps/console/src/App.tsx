@@ -5,6 +5,7 @@ import { canVisit, NAV_ENTRIES } from "@/lib/permissions";
 import { ConsoleShell, canViewHome, landing } from "@/components/ConsoleShell";
 import OverviewPage from "@/pages/OverviewPage";
 import LoginPage from "@/pages/LoginPage";
+import PasswordChangePage from "@/pages/PasswordChangePage";
 import OrgsPage from "@/pages/OrgsPage";
 import UsersPage from "@/pages/UsersPage";
 import RolesPage from "@/pages/RolesPage";
@@ -73,6 +74,17 @@ export default function App() {
         void navigate("/login", { replace: true });
       });
   };
+
+  // 初始密码强制轮换：未完成前整个管理台不可用。
+  if (session.must_change_password) {
+    return (
+      <PasswordChangePage
+        username={session.username}
+        onSuccess={(info) => setSession(info)}
+        signOut={signOut}
+      />
+    );
+  }
 
   return (
     <ConsoleShell session={session} signOut={signOut}>

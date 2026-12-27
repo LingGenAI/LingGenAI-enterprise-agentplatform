@@ -381,6 +381,24 @@ MIGRATIONS = (
             "CREATE INDEX idx_device_tasks_pending ON device_tasks (device_id, status)",
         ),
     ),
+    Migration(
+        version=12,
+        name="login_hardening",
+        statements=(
+            """
+            ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0
+            """,
+            """
+            CREATE TABLE login_failures (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                org_name TEXT NOT NULL,
+                username TEXT NOT NULL,
+                attempted_at TEXT NOT NULL
+            )
+            """,
+            "CREATE INDEX idx_login_failures_key ON login_failures (org_name, username, attempted_at)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """
@@ -406,9 +424,10 @@ class Database:
     def connect(self) -> Iterator[sqlite3.Connection]:
         """Open a connection with foreign-key enforcement, then close it."""
 
-        connection = sqlite3.connect(self._path)
+        connection = sqlite3.connect(self._path, timeout=5.0)
         try:
             connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA busy_timeout = 5000")
             yield connection
         finally:
             connection.close()
@@ -418,6 +437,9 @@ class Database:
 
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
+            # WAL keeps readers unblocked while a write commits; the mode persists
+            # in the database file after the first initialization.
+            connection.execute("PRAGMA journal_mode = WAL")
             with connection:
                 connection.execute(_SCHEMA_MIGRATIONS_DDL)
                 for migration in MIGRATIONS:

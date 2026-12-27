@@ -24,6 +24,14 @@ def test_bootstrap_creates_platform_admin_once(database: Database, monkeypatch) 
     with database.connect() as conn, conn:
         created = ensure_initial_admin(conn)
         assert created == {"org": "Acme", "username": "admin", "user_id": created["user_id"]}
+        # The bootstrap credential is flagged for forced rotation on first login.
+        assert (
+            conn.execute(
+                "SELECT must_change_password FROM users WHERE id = ?",
+                (created["user_id"],),
+            ).fetchone()[0]
+            == 1
+        )
         # Second run is a no-op even with different settings.
         monkeypatch.setenv("EAP_BOOTSTRAP_ADMIN_PASSWORD", "other")
         assert ensure_initial_admin(conn) is None
@@ -32,6 +40,21 @@ def test_bootstrap_creates_platform_admin_once(database: Database, monkeypatch) 
             "SELECT role_id FROM user_roles WHERE user_id = ?", (created["user_id"],)
         ).fetchall()
         assert roles == [("builtin:platform_admin",)]
+
+
+def test_bootstrap_forced_rotation_can_be_disabled(database: Database, monkeypatch) -> None:
+    monkeypatch.setenv("EAP_BOOTSTRAP_ADMIN_PASSWORD", "boot-secret")
+    monkeypatch.setenv("EAP_BOOTSTRAP_ADMIN_MUST_CHANGE_PASSWORD", "false")
+
+    with database.connect() as conn, conn:
+        created = ensure_initial_admin(conn)
+
+    with database.connect() as conn:
+        flag = conn.execute(
+            "SELECT must_change_password FROM users WHERE id = ?",
+            (created["user_id"],),
+        ).fetchone()[0]
+    assert flag == 0
 
 
 def test_from_env_defaults_and_full_override(monkeypatch) -> None:
