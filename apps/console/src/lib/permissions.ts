@@ -64,6 +64,7 @@ export interface NavEntry {
 
 /** 管理台导航：每项声明所需权限，无权限即不显示（后端仍独立强制校验）。 */
 export const NAV_ENTRIES: readonly NavEntry[] = [
+  { path: "/access", label: "个人接入", permission: "agent.use" },
   { path: "/orgs", label: "组织管理", permission: "users.manage" },
   { path: "/users", label: "用户与团队", permission: "users.manage" },
   { path: "/devices", label: "设备管理", permission: "users.manage" },

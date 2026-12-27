@@ -436,6 +436,79 @@ MIGRATIONS = (
             """,
         ),
     ),
+    Migration(
+        version=15,
+        name="personal_access_tokens_and_user_credentials",
+        statements=(
+            """
+            CREATE TABLE personal_access_tokens (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                scopes TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                last_used_at TEXT,
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (user_id, name)
+            )
+            """,
+            "CREATE INDEX idx_pat_user ON personal_access_tokens (user_id)",
+            """
+            CREATE TABLE user_credentials (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                org_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                label TEXT NOT NULL,
+                secret_ciphertext TEXT NOT NULL,
+                key_hint TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                use_count INTEGER NOT NULL DEFAULT 0,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (user_id, provider, label)
+            )
+            """,
+            "CREATE INDEX idx_user_credentials_user ON user_credentials (user_id, provider)",
+            # usage_records.credential_id must now accept either credentials(id) or
+            # user_credentials(id); SQLite cannot retarget an FK, so rebuild the
+            # table without that constraint (nothing references usage_records).
+            """
+            CREATE TABLE usage_records_v15 (
+                id TEXT PRIMARY KEY,
+                ts TEXT NOT NULL,
+                org_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                model TEXT NOT NULL,
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                requests INTEGER NOT NULL DEFAULT 1,
+                tool_calls INTEGER NOT NULL DEFAULT 0,
+                request_id TEXT NOT NULL UNIQUE,
+                usage_source TEXT NOT NULL,
+                estimated INTEGER NOT NULL DEFAULT 0,
+                credential_id TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            """
+            INSERT INTO usage_records_v15 (
+                id, ts, org_id, user_id, model, input_tokens, output_tokens, requests,
+                tool_calls, request_id, usage_source, estimated, credential_id, created_at
+            )
+            SELECT id, ts, org_id, user_id, model, input_tokens, output_tokens, requests,
+                   tool_calls, request_id, usage_source, estimated, credential_id, created_at
+            FROM usage_records
+            """,
+            "DROP TABLE usage_records",
+            "ALTER TABLE usage_records_v15 RENAME TO usage_records",
+            "CREATE INDEX idx_usage_user_ts ON usage_records (user_id, ts)",
+            "CREATE INDEX idx_usage_org_ts ON usage_records (org_id, ts)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

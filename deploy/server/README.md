@@ -110,6 +110,32 @@ curl -sS -N https://<主机名>/api/v1/chat/completions \
 - **可见角色（可选）**：条目设置 `visible_roles`（角色 id 或角色名，如 `user`、`org_admin`、自建角色名）后，只有持有这些角色的用户能在 `/v1/models` 看到并调用该模型；留空 = 全组织可见。降级目标模型对调用者不可见时按配置错误拒绝（500）。
 - **目录单价（可选）**：条目可设 `input_price_per_1k` / `output_price_per_1k`（每 1K tokens，须成对设置，同为 0 或正数；置空清除）。用量报表优先用本组织目录单价计费，未设时回退到平台 `model_rates`；两者都无则列入 `unrated_models`。
 
+## 个人接入：访问令牌（PAT）与个人模型账号（V1.1 增量）
+
+员工个人 agent 无人值守调用企业模型网关时用 **PAT** 代替登录密码；需要自带模型服务商密钥的员工可在控制台登记 **个人模型账号**。
+
+**访问令牌（PAT）**
+
+- 控制台「个人接入」页（`/access`，需 `agent.use` 权限；内置角色 `user` 即可见）→ 填名称与有效期（1–365 天，默认 90）→ 生成令牌（形如 `eap_pat_…`，**只显示一次**）。
+- API：`POST /api/pats`（`{"name":"laptop-agent","expires_in_days":90}`，带会话令牌）返回 `{"id","token","scopes":["agent.use"],"expires_at"}`；`GET /api/pats` 列出本人员牌元数据（不含明文/摘要）；`POST /api/pats/{id}/revoke` 吊销本人令牌。
+- 用法：把 `Authorization: Bearer` 换成 PAT 即可调 `/api/v1/models` 与 `/api/v1/chat/completions`；OpenAI SDK 里 `api_key` 填 PAT、`base_url=https://<主机名>/api/v1`。
+- 约束：**PAT 只对模型网关有效**，管理接口一律要交互式会话；到期、吊销、员工被禁用后立即 401；配额、用量、审计照常记在该员工名下；库里只存 SHA-256 摘要。
+- 审计事件：`pat.create`（名称、作用域、过期时间）、`pat.revoke`。
+
+**个人模型账号（个人凭证优先）**
+
+- 控制台「个人接入」页 →「个人模型账号」填 Provider、标签、密钥保存（`POST /api/me/credentials`；`GET /api/me/credentials` 查看；`POST /api/me/credentials/{id}/status` 启停本人密钥）。
+- 网关取密钥顺序：调用者的个人凭证（同 Provider、active、按 LRU）→ 组织凭证池。个人凭证被禁用或没有时自动回退组织池；`usage_records.credential_id` 记录实际使用的密钥（`ucred_…` 个人 / `cred_…` 组织）。
+- 密钥同样 Fernet 加密存储，仅展示末四位。审计事件：`user_credential.create`、`user_credential.status`。
+
+```bash
+# 登录拿会话令牌后生成 90 天有效的 PAT
+curl -sS https://<主机名>/api/pats -H "Authorization: Bearer $EAP_SESSION" -H "Content-Type: application/json" \
+  -d '{"name":"laptop-agent","expires_in_days":90}'
+# 之后个人 agent 直接用 PAT（无需会话/密码）
+curl -sS https://<主机名>/api/v1/models -H "Authorization: Bearer eap_pat_…"
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

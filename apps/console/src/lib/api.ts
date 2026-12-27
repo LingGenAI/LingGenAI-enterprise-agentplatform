@@ -189,6 +189,27 @@ export const updateModel = (
 export const setModelStatus = (id: string, status: string) =>
   api<{ model_id: string; status: string }>("POST", `/models/${id}/status`, { status });
 
+export const listPats = () => api<{ tokens: PersonalToken[] }>("GET", "/pats");
+export const createPat = (input: { name: string; expires_in_days: number }) =>
+  api<{ id: string; token: string; name: string; scopes: string[]; expires_at: string }>(
+    "POST",
+    "/pats",
+    input,
+  );
+export const revokePat = (id: string) =>
+  api<{ token_id: string; status: string }>("POST", `/pats/${encodeURIComponent(id)}/revoke`, {});
+
+export const listMyCredentials = () =>
+  api<{ credentials: CredentialItem[] }>("GET", "/me/credentials");
+export const createMyCredential = (input: { provider: string; label: string; secret: string }) =>
+  api<{ credential_id: string; status: string }>("POST", "/me/credentials", input);
+export const setMyCredentialStatus = (id: string, status: string) =>
+  api<{ credential_id: string; status: string }>(
+    "POST",
+    `/me/credentials/${encodeURIComponent(id)}/status`,
+    { status },
+  );
+
 export const licenseStatus = () => api<LicenseState>("GET", "/license/status");
 export const activateLicense = (document: Record<string, unknown>) =>
   api<{ serial_no: string; seats: number }>("POST", "/license/activate", document);
@@ -288,6 +309,16 @@ export interface CredentialItem {
   status: string;
   use_count: number;
   last_used_at: string | null;
+}
+
+export interface PersonalToken {
+  id: string;
+  name: string;
+  scopes: string[];
+  expires_at: string;
+  last_used_at: string | null;
+  created_at: string;
+  status: string;
 }
 
 export interface ModelItem {

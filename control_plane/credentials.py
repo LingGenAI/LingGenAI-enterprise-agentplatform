@@ -5,6 +5,10 @@ plaintext provider key; only the last-four ``key_hint`` is kept for reconciliati
 with provider-side usage. Rotation picks the least-recently-used active key and
 records ``use_count``/``last_used_at`` in the same transaction, so control-plane
 metering and the provider's own counters can be reconciled per key.
+
+Since V1.1 B7 the pool has two tiers: a user may register a *personal* provider
+key (``user_credentials``, self-service); ``acquire_credential`` checks the
+caller's personal keys first and falls back to the org pool.
 """
 
 from __future__ import annotations
@@ -120,10 +124,34 @@ def acquire_credential(
     *,
     org_id: str,
     provider: str,
+    user_id: str | None = None,
     now: datetime | None = None,
 ) -> SelectedCredential:
-    """Check out the least-recently-used active key and count the checkout."""
+    """Check out the least-recently-used active key and count the checkout.
 
+    The caller's personal key wins over the org pool: when ``user_id`` has an
+    active credential for ``provider`` it serves the request; otherwise the
+    checkout falls back to the shared org pool.
+    """
+
+    if user_id:
+        row = conn.execute(
+            """
+            SELECT id, secret_ciphertext, key_hint
+            FROM user_credentials
+            WHERE user_id = ? AND org_id = ? AND provider = ? AND status = 'active'
+            ORDER BY last_used_at IS NULL DESC, last_used_at ASC, use_count ASC, id ASC
+            LIMIT 1
+            """,
+            (user_id, org_id, provider),
+        ).fetchone()
+        if row is not None:
+            moment = (now or datetime.now(UTC)).isoformat()
+            conn.execute(
+                "UPDATE user_credentials SET use_count = use_count + 1, last_used_at = ? WHERE id = ?",
+                (moment, row[0]),
+            )
+            return SelectedCredential(row[0], cipher.decrypt(row[1]), row[2], provider)
     row = conn.execute(
         """
         SELECT id, secret_ciphertext, key_hint
@@ -144,6 +172,81 @@ def acquire_credential(
     return SelectedCredential(row[0], cipher.decrypt(row[1]), row[2], provider)
 
 
+def add_user_credential(
+    conn: sqlite3.Connection,
+    cipher: CredentialCipher,
+    *,
+    user_id: str,
+    org_id: str,
+    provider: str,
+    label: str,
+    secret: str,
+) -> str:
+    """Register a personal provider key owned by one user."""
+
+    clean_provider, clean_label = provider.strip(), label.strip()
+    if not clean_provider:
+        raise ValueError("provider is required")
+    if not clean_label:
+        raise ValueError("label is required")
+    if not secret:
+        raise ValueError("secret must not be empty")
+    credential_id = f"ucred_{uuid.uuid4().hex}"
+    try:
+        conn.execute(
+            """
+            INSERT INTO user_credentials
+                (id, user_id, org_id, provider, label, secret_ciphertext, key_hint)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                credential_id,
+                user_id,
+                org_id,
+                clean_provider,
+                clean_label,
+                cipher.encrypt(secret),
+                secret[-4:],
+            ),
+        )
+    except sqlite3.IntegrityError as exc:
+        raise ValueError(
+            f"credential label {clean_label!r} already exists for provider {clean_provider!r}"
+        ) from exc
+    return credential_id
+
+
+def list_user_credentials(conn: sqlite3.Connection, user_id: str) -> list[tuple]:
+    """Personal inventory rows without ciphertext: id, label, provider, hint, status, usage."""
+
+    return conn.execute(
+        """
+        SELECT id, label, provider, key_hint, status, use_count, last_used_at
+        FROM user_credentials WHERE user_id = ?
+        ORDER BY created_at, id
+        """,
+        (user_id,),
+    ).fetchall()
+
+
+def set_user_credential_status(
+    conn: sqlite3.Connection,
+    *,
+    user_id: str,
+    credential_id: str,
+    status: str,
+) -> bool:
+    """Enable/disable one of the caller's own keys; someone else's id is a miss."""
+
+    if status not in ("active", "disabled"):
+        raise ValueError("status must be active or disabled")
+    cursor = conn.execute(
+        "UPDATE user_credentials SET status = ? WHERE id = ? AND user_id = ?",
+        (status, credential_id, user_id),
+    )
+    return cursor.rowcount > 0
+
+
 def pool_usage(conn: sqlite3.Connection, org_id: str) -> list[tuple]:
     """Per-key checkout counts for reconciliation against provider usage."""
 
@@ -162,7 +265,10 @@ __all__ = [
     "SelectedCredential",
     "acquire_credential",
     "add_credential",
+    "add_user_credential",
     "list_credentials",
+    "list_user_credentials",
     "pool_usage",
     "set_credential_status",
+    "set_user_credential_status",
 ]

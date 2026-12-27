@@ -68,12 +68,13 @@
 ## V1.1 Backlog（按交付顺序）
 
 - [x] **B1 模型目录 + 企业模型网关**（已交付，control_plane 0.5.0）：migration v13 `models` 表（name / display_name / provider / upstream_url / upstream_model / status，按 org 隔离）+ migration v14（`model_roles` 角色级可见性、`input_price_per_1k` / `output_price_per_1k` 目录单价）+ 管理面 `GET/POST /models`、`POST /models/{id}/status`、`POST /models/{id}`（`models.manage` 权限，审计 `model.create` / `model.status` / `model.update`）+ 控制台「模型目录」页 + 网关 `GET /v1/models`（分发，按组织 + 角色可见性过滤）与 `POST /v1/chat/completions`（按条目上游地址转发并改写上游模型 ID、按 Provider 从凭证池取密钥、配额拦截/降级（降级目标同样校验可见性）、并发上限、计量，支持 SSE 流式）；目录单价优先于平台 `model_rates` 进入用量报表计费。验收：管理员在控制台登记模型（可选可见角色与单价）→ 目标用户 `/v1/models` 可见 → `/v1/chat/completions` 走目录上游并记账、报表按目录单价计费；停用或不可见即 404（tests/control_plane/test_model_gateway.py、test_model_catalog.py）。
+- [x] **B7（个人令牌部分）个人访问令牌 PAT + 个人模型账号**（已交付，control_plane 0.6.0）：migration v15 新表 `personal_access_tokens`（只存 SHA-256 摘要、作用域 `agent.use`、有效期 1–365 天、状态 active/revoked、last_used_at）与 `user_credentials`（个人 Provider 密钥，Fernet 加密、按 user+provider+label 唯一），并重建 `usage_records` 让 `credential_id` 兼容个人/组织两类凭证 id；自助接口 `GET/POST /pats`、`POST /pats/{id}/revoke`、`GET/POST /me/credentials`、`POST /me/credentials/{id}/status`（会话鉴权；签发 PAT 需 `agent.use`；审计 pat.create / pat.revoke / user_credential.create / user_credential.status）；网关 Bearer 鉴权同时接受会话令牌与 PAT（`verify_gateway_token`，PAT 仅网关可用、管理面不可用，到期/吊销/员工停用即 401）；网关取密钥改为「个人凭证（LRU）→ 组织凭证池」；控制台新增「个人接入」页（`/access`，工作台分组，`agent.use` 可见），普通员工（内置 user 角色）登录后即落在该页。验收：员工生成 PAT → 用 PAT 调 `/v1/models` 与 `/v1/chat/completions` 成功并按员工记账；吊销/过期/停用即时 401；登记个人凭证后调用改用个人 key、禁用后回退组织池（tests/control_plane/test_pats_and_personal_credentials.py，134 项测试）。**未含**：服务账号、对外 OpenAPI 文档、MCP Server 暴露（B7 其余部分）。
 - [ ] **B2 Agent 预设模板库**：预设模板 CRUD（系统提示词/技能集/工具集/默认模型/配额引用）+ 团队/用户绑定 + provision 时自动套用。验收：新建用户自动继承其团队预设。
 - [ ] **B3 技能包管理**：上传 ZIP → 校验 → 组织技能库 → 绑定预设 → 桌面端同步。验收：上传一次技能包后目标用户桌面端可见并注入提示词。
 - [ ] **B4 LDAP/AD 认证**：LDAP bind 登录 + 现有 OIDC/本地账号并存；TOTP 作为可选第二步。验收：企业 AD 账号直接登录管理台与桌面端。
-- [ ] B5 MCP 目录与授权 · B6 版本治理 · B7 API Token · B8 资源级 RBAC · B9 知识源目录（V1.1 之后按客户优先级排序）。
+- [ ] B5 MCP 目录与授权 · B6 版本治理 · B7 剩余部分（服务账号、对外 OpenAPI 文档、MCP Server 暴露）· B8 资源级 RBAC · B9 知识源目录（V1.1 之后按客户优先级排序）。
 
 ## 备注
 
 - Weftrix 为 0.1.0，以上能力为其文章自述（未实测）；LingGen 控制面 0.4.0 为 107 项测试 + 容器 E2E 验证过的交付物。
-- 本文档为规划稿；**V1.1 进展：B1 已交付（control_plane 0.5.x / 当前 0.5.1，126 项测试；0.5.1 为管理台静态缓存策略补丁），B2–B4 未开始**。B1 交付范围见 `deploy/server/README.md`「企业模型网关（V1.1）」：模型目录（org 隔离 + 角色级可见性 + 目录单价）→ 管理面 → 控制台 → 网关下发 `GET /v1/models` 与 `/v1/chat/completions` 路由（配额/并发/降级、凭证池、计量、SSE 流式）；目录单价优先于 `model_rates` 参与报表计费。尚未含：桌面端自动消费 `/v1/models`（客户端模型选型仍由桌面端自身配置）。
+- 本文档为规划稿；**V1.1 进展：B1 已交付（control_plane 0.5.x），B7 个人令牌部分（PAT + 个人模型账号）已交付（0.6.0）；当前 0.6.0、134 项测试；B2–B4 及 B7 其余部分未开始**。B1 交付范围见 `deploy/server/README.md`「企业模型网关（V1.1）」：模型目录（org 隔离 + 角色级可见性 + 目录单价）→ 管理面 → 控制台 → 网关下发 `GET /v1/models` 与 `/v1/chat/completions` 路由（配额/并发/降级、凭证池、计量、SSE 流式）；目录单价优先于 `model_rates` 参与报表计费。尚未含：桌面端自动消费 `/v1/models`（客户端模型选型仍由桌面端自身配置）。

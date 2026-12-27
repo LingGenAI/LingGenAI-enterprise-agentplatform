@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 PRODUCT_NAME = "LingGen Agent"
-VERSION = "0.5.1"
+VERSION = "0.6.0"
 DEFAULT_DATABASE_PATH = Path("control_plane.db")
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000

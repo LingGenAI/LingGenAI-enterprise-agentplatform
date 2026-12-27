@@ -11,7 +11,7 @@ describe("console permission model", () => {
 
   it("filters navigation by role and platform-only entries", () => {
     const userNav = visibleNav(["user"]);
-    expect(userNav).toHaveLength(0);
+    expect(userNav.map((entry) => entry.path)).toEqual(["/access"]);
 
     const auditorNav = visibleNav(["auditor"]);
     expect(auditorNav.map((entry) => entry.path)).toEqual(["/audit"]);

@@ -16,6 +16,7 @@ import ApprovalsPage from "@/pages/ApprovalsPage";
 import CredentialsPage from "@/pages/CredentialsPage";
 import ModelsPage from "@/pages/ModelsPage";
 import DevicesPage from "@/pages/DevicesPage";
+import AccessPage from "@/pages/AccessPage";
 import LicensePage from "@/pages/LicensePage";
 
 function Forbidden() {
@@ -137,6 +138,8 @@ function PageFor({ path, roles }: { path: string; roles: string[] }) {
       return <ModelsPage />;
     case "/devices":
       return <DevicesPage />;
+    case "/access":
+      return <AccessPage />;
     case "/license":
       return <LicensePage />;
     default:

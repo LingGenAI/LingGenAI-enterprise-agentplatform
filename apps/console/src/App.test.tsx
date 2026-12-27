@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { changePassword, fetchMe, getToken, licenseStatus, listModels, listUsers } from "@/lib/api";
+import { changePassword, createPat, fetchMe, getToken, licenseStatus, listModels, listUsers } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({
   ApiError: class ApiError extends Error {
@@ -49,6 +49,12 @@ vi.mock("@/lib/api", () => ({
   createModel: vi.fn(),
   updateModel: vi.fn(),
   setModelStatus: vi.fn(),
+  listPats: vi.fn(async () => ({ tokens: [] })),
+  createPat: vi.fn(),
+  revokePat: vi.fn(),
+  listMyCredentials: vi.fn(async () => ({ credentials: [] })),
+  createMyCredential: vi.fn(),
+  setMyCredentialStatus: vi.fn(),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -130,6 +136,52 @@ describe("console App authorization", () => {
     expect(container.textContent).toContain("无访问权限");
     expect(container.querySelector("nav")?.textContent ?? "").not.toContain("用户与团队");
     expect(container.textContent).toContain("alice");
+  });
+
+  it("lands a plain user on 个人接入 and shows a freshly issued PAT exactly once", async () => {
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u1",
+      username: "alice",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["user"],
+      must_change_password: false,
+    });
+    vi.mocked(createPat).mockResolvedValueOnce({
+      id: "pat_1",
+      token: "eap_pat_demo-value",
+      name: "laptop-agent",
+      scopes: ["agent.use"],
+      expires_at: "2027-03-27T00:00:00+00:00",
+    });
+    await renderAt("/");
+
+    expect(container.querySelector("h1")?.textContent).toBe("个人接入");
+    expect(container.querySelector('a[href="/access"]')).not.toBeNull();
+
+    const nameInput = container.querySelector<HTMLInputElement>("form input");
+    expect(nameInput).not.toBeNull();
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    await act(async () => {
+      setter?.call(nameInput, "laptop-agent");
+      nameInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      container
+        .querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    expect(createPat).toHaveBeenCalledWith({ name: "laptop-agent", expires_in_days: 90 });
+    expect(container.querySelector('[data-testid="issued-pat"]')?.textContent).toBe(
+      "eap_pat_demo-value",
+    );
   });
 
   it("org_admin sees management nav but not the platform-only License entry", async () => {

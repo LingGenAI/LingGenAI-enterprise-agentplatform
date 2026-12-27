@@ -1,0 +1,218 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  createMyCredential,
+  createPat,
+  listMyCredentials,
+  listPats,
+  revokePat,
+  setMyCredentialStatus,
+  type CredentialItem,
+  type PersonalToken,
+} from "@/lib/api";
+import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
+import { useAuthError } from "./use-auth-error";
+
+/** 个人接入：生成 PAT 供个人 agent 调网关，登记个人模型账号密钥（优先于组织凭证池）。 */
+export default function AccessPage() {
+  const [tokens, setTokens] = useState<PersonalToken[]>([]);
+  const [credentials, setCredentials] = useState<CredentialItem[]>([]);
+  const [tokenForm, setTokenForm] = useState({ name: "", expires_in_days: 90 });
+  const [issued, setIssued] = useState<{ name: string; token: string; expires_at: string } | null>(
+    null,
+  );
+  const [credForm, setCredForm] = useState({ provider: "", label: "", secret: "" });
+  const { error, run, loading } = useAuthError();
+
+  const reload = useCallback(
+    () =>
+      run(async () => {
+        const [pat, mine] = await Promise.all([listPats(), listMyCredentials()]);
+        setTokens(pat.tokens);
+        setCredentials(mine.credentials);
+      }),
+    [run],
+  );
+  useEffect(() => {
+    void Promise.resolve().then(reload);
+  }, [reload]);
+
+  return (
+    <div>
+      <PageHeader title="个人接入" />
+      <ErrorNote message={error} />
+
+      <div className="card">
+        <h2>访问令牌（PAT）</h2>
+        <p className="muted">
+          {"供个人 agent 长期调用企业模型网关：agent 里把 base_url 设为 https://<控制面地址>/api/v1，api_key 填这里生成的令牌。令牌只在创建时显示一次，过期或被吊销后立即失效。"}
+        </p>
+        <form
+          className="form-row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              const created = await createPat({
+                name: tokenForm.name,
+                expires_in_days: Number(tokenForm.expires_in_days) || 90,
+              });
+              setIssued({ name: created.name, token: created.token, expires_at: created.expires_at });
+              setTokenForm({ name: "", expires_in_days: 90 });
+              await reload();
+            });
+          }}
+        >
+          <Field label="名称">
+            <input
+              className="input"
+              value={tokenForm.name}
+              placeholder="如 laptop-agent"
+              onChange={(e) => setTokenForm({ ...tokenForm, name: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="有效期（天，1–365）">
+            <input
+              className="input"
+              type="number"
+              min={1}
+              max={365}
+              value={tokenForm.expires_in_days}
+              onChange={(e) => setTokenForm({ ...tokenForm, expires_in_days: Number(e.target.value) })}
+            />
+          </Field>
+          <button className="btn" type="submit" style={{ alignSelf: "end" }}>
+            生成令牌
+          </button>
+        </form>
+        {issued && (
+          <p className="muted" role="status">
+            新令牌「{issued.name}」已生成（过期时间 {issued.expires_at}）。请立即复制保存，关闭后不再显示：
+            <br />
+            <code data-testid="issued-pat">{issued.token}</code>
+          </p>
+        )}
+      </div>
+
+      <DataTable
+        loading={loading}
+        empty={error ? "数据加载失败，请重试" : undefined}
+        headers={["名称", "作用域", "状态", "创建时间", "最近使用", "过期时间", "操作"]}
+      >
+        {tokens.map((token) => (
+          <tr key={token.id}>
+            <td>{token.name}</td>
+            <td>{token.scopes.join(", ")}</td>
+            <td>
+              <StatusBadge status={token.status} />
+            </td>
+            <td className="muted">{token.created_at}</td>
+            <td className="muted">{token.last_used_at ?? "—"}</td>
+            <td className="muted">{token.expires_at}</td>
+            <td>
+              {token.status === "active" ? (
+                <button
+                  className="btn secondary small"
+                  onClick={() =>
+                    void run(async () => {
+                      await revokePat(token.id);
+                      await reload();
+                    })
+                  }
+                >
+                  吊销
+                </button>
+              ) : (
+                "—"
+              )}
+            </td>
+          </tr>
+        ))}
+      </DataTable>
+
+      <div className="card">
+        <h2>个人模型账号</h2>
+        <p className="muted">
+          登记你自己的模型服务商密钥：调用模型时优先用你的个人密钥；未登记或已禁用则回退到组织凭证池。
+        </p>
+        <form
+          className="form-row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              await createMyCredential(credForm);
+              setCredForm({ provider: "", label: "", secret: "" });
+              await reload();
+            });
+          }}
+        >
+          <Field label="Provider">
+            <input
+              className="input"
+              value={credForm.provider}
+              placeholder="如 deepseek"
+              onChange={(e) => setCredForm({ ...credForm, provider: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="标签">
+            <input
+              className="input"
+              value={credForm.label}
+              placeholder="如 my-key"
+              onChange={(e) => setCredForm({ ...credForm, label: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label="密钥">
+            <input
+              className="input"
+              type="password"
+              autoComplete="off"
+              value={credForm.secret}
+              onChange={(e) => setCredForm({ ...credForm, secret: e.target.value })}
+              required
+            />
+          </Field>
+          <button className="btn" type="submit" style={{ alignSelf: "end" }}>
+            保存密钥
+          </button>
+        </form>
+      </div>
+
+      <DataTable
+        loading={loading}
+        empty={error ? "数据加载失败，请重试" : undefined}
+        headers={["标签", "Provider", "密钥尾号", "状态", "调用次数", "最近使用", "操作"]}
+      >
+        {credentials.map((credential) => (
+          <tr key={credential.id}>
+            <td>{credential.label}</td>
+            <td>{credential.provider}</td>
+            <td className="muted">****{credential.key_hint}</td>
+            <td>
+              <StatusBadge status={credential.status} />
+            </td>
+            <td>{credential.use_count}</td>
+            <td className="muted">{credential.last_used_at ?? "—"}</td>
+            <td>
+              <button
+                className="btn secondary small"
+                onClick={() =>
+                  void run(async () => {
+                    await setMyCredentialStatus(
+                      credential.id,
+                      credential.status === "active" ? "disabled" : "active",
+                    );
+                    await reload();
+                  })
+                }
+              >
+                {credential.status === "active" ? "禁用" : "启用"}
+              </button>
+            </td>
+          </tr>
+        ))}
+      </DataTable>
+    </div>
+  );
+}

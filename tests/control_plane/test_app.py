@@ -42,7 +42,7 @@ def test_health_reports_product_database_and_migrated_schema(tmp_path: Path) -> 
     assert response.json() == {
         "status": "ok",
         "product": "LingGen Agent",
-        "version": "0.5.1",
+        "version": "0.6.0",
         "database": {"status": "ok"},
     }
     # /health is pre-auth: the deployment layout must not leak.
@@ -95,7 +95,7 @@ def test_metrics_exposes_prometheus_text(tmp_path: Path) -> None:
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/plain")
     body = response.text
-    assert 'eap_build_info{product="LingGen Agent",version="0.5.1"} 1' in body
+    assert 'eap_build_info{product="LingGen Agent",version="0.6.0"} 1' in body
     assert 'eap_http_requests_total{method="GET",route="/health",status="200"} 1' in body
 
 

@@ -1,9 +1,11 @@
 """Enterprise model gateway: OpenAI-compatible endpoint over the model catalog.
 
-Request path: session auth → license gate → ``agent.use`` permission → org-scoped
+Request path: bearer auth (dashboard session or personal access token) → license
+gate → ``agent.use`` permission → org-scoped
 catalog resolution (active entries only) → period quota (block, or degrade whose
 target must itself be an active catalog entry) → strictest concurrency gate →
-credential-pool checkout keyed by the model's provider → forward to the model's
+credential-pool checkout keyed by the model's provider (the caller's personal key
+wins over the shared org pool) → forward to the model's
 upstream URL with the upstream model id → meter → settle.
 
 ``GET /v1/models`` is the distribution surface: it lists the caller's org active
@@ -43,7 +45,7 @@ from .model_catalog import (
 )
 from .quota import begin_request, check_concurrency, check_period_quota, end_request
 from .rbac import has_permission
-from .sessions import verify_session
+from .tokens import verify_gateway_token
 from .usage import UsageSummary, extract_usage, record_usage
 
 SyncTransport = Callable[[str, dict, dict[str, str]], dict]
@@ -212,8 +214,8 @@ class ModelGateway:
     # -- distribution -----------------------------------------------------
 
     def available_models(self, token: str) -> list[ModelEntry]:
-        with self._database.connect() as conn:
-            row = verify_session(conn, token)
+        with self._database.connect() as conn, conn:
+            row = verify_gateway_token(conn, token)
             if row is None:
                 raise HTTPException(status_code=401, detail="unknown or expired session")
             if not has_permission(conn, row[1], "agent.use"):
@@ -229,7 +231,7 @@ class ModelGateway:
 
     def admit(self, *, token: str, payload: dict, request_id: str) -> Admission:
         with self._database.connect() as conn, conn:
-            row = verify_session(conn, token)
+            row = verify_gateway_token(conn, token)
             if row is None:
                 raise HTTPException(status_code=401, detail="unknown or expired session")
             try:
@@ -280,7 +282,11 @@ class ModelGateway:
                 raise HTTPException(status_code=503, detail=str(exc)) from exc
             try:
                 credential = acquire_credential(
-                    conn, cipher, org_id=org_id, provider=entry.provider
+                    conn,
+                    cipher,
+                    org_id=org_id,
+                    provider=entry.provider,
+                    user_id=user_id,
                 )
             except PoolEmptyError as exc:
                 raise HTTPException(status_code=503, detail=str(exc)) from exc

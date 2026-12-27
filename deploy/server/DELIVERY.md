@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.5.1（控制面 `control_plane` 0.5.1，含 V1.1 企业模型网关与模型目录；0.5.1 修补管理台静态资源缓存策略）。
+> 适用版本：server v0.6.0（控制面 `control_plane` 0.6.0，含 V1.1 企业模型网关、模型目录与个人接入：访问令牌 PAT + 个人模型账号；0.6.0 在 0.5.x 基础上新增 `/api/pats`、`/api/me/credentials` 与网关 PAT 鉴权）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -18,7 +18,7 @@
 发行包内容（自包含，客户只需 Docker）：
 
 ```
-control_plane/            # 控制面源码（FastAPI，32 个模块，非 root uid 10001 运行）
+control_plane/            # 控制面源码（FastAPI，34 个模块，非 root uid 10001 运行）
 apps/console/dist/        # 管理台静态产物（预构建，无需 Node 环境）
 deploy/server/
   docker-compose.yml      # console 发布 80/443；control-plane 仅内部 8000
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.5.1.tar.gz
-cd LingGenAI-Enterprise-Server-0.5.1/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.5.1.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.6.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.6.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.6.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -200,6 +200,24 @@ curl -sS -N https://<地址>/api/v1/chat/completions \
 - `stream: true` 以 SSE 透传；网关向厂商请求 `stream_options.include_usage` 并取末包 usage 记账；末包缺 usage 记 estimated（报表单列，不混入精确计费）。
 - 上游故障返回 502；凭证池无可用 key 返回 503；配额/并发超限返回 429（detail 含 scope/limit/current）。
 
+### 7.4 个人接入：PAT 与个人模型账号（V1.1 增量）
+
+员工个人 agent 无人值守调用网关时用 **PAT** 代替登录密码；员工要自带模型厂商密钥时登记 **个人模型账号**（都在控制台「工作台 → 个人接入」，路由 `/access`，需 `agent.use` 权限，内置角色 `user` 即可见）。
+
+1. **生成 PAT**：个人接入页 →「访问令牌（PAT）」填名称与有效期（1–365 天，默认 90）→ 生成，令牌形如 `eap_pat_…`，**只显示一次**。也可调 API：`POST /api/pats`（`{"name":"laptop-agent","expires_in_days":90}`，带会话令牌）→ 返回 `token`/`id`/`expires_at`；`GET /api/pats` 看自己的令牌列表（不含明文）；`POST /api/pats/{id}/revoke` 吊销。
+2. **个人 agent 使用**：`Authorization: Bearer eap_pat_…` 直接调 `/api/v1/models` 与 `/api/v1/chat/completions`（OpenAI SDK：`base_url=https://<地址>/api/v1`，`api_key=PAT`）。PAT 只对模型网关有效——管理接口一律要交互式会话；到期、吊销、或员工被禁用后立即 401；配额/用量/审计照常记在该员工名下。
+3. **个人模型账号**（可选）：个人接入页 →「个人模型账号」填 Provider、标签、密钥（`POST /api/me/credentials`；`POST /api/me/credentials/{id}/status` 启停本人密钥）。网关取密钥顺序：**调用者个人凭证（同 Provider、active、LRU）→ 组织凭证池**；个人凭证禁用/没有时自动回退。密钥同样加密存储，仅显示末四位。
+
+```bash
+# 生成 PAT（先用管理员/员工会话令牌登录后）
+curl -sS https://<地址>/api/pats -H "Authorization: Bearer $EAP_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name":"laptop-agent","expires_in_days":90}'
+# 用 PAT 调网关（无需会话/密码）
+curl -sS https://<地址>/api/v1/models -H "Authorization: Bearer eap_pat_…"
+```
+
+审计事件：`pat.create`、`pat.revoke`、`user_credential.create`、`user_credential.status`。
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -208,7 +226,7 @@ curl -sS -N https://<地址>/api/v1/chat/completions \
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.5.1`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.6.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -218,6 +236,7 @@ curl -sS -N https://<地址>/api/v1/chat/completions \
 | 10 | 重启不丢数据 | `docker compose restart` 后管理员登录仍正常（数据库在卷中） | ☐ |
 | 11 | 密钥移交 | `EAP_CREDENTIAL_ENCRYPTION_KEY` 已存入客户密钥管理系统，交付方不留副本 | ☐ |
 | 12 | 模型网关可用（V1.1） | 控制台登记凭证 + 模型后，`/api/v1/models` 列出该模型；`/api/v1/chat/completions` 返回厂商响应；用量报表出现计量；停用后返回 404 | ☐ |
+| 13 | 个人接入（V1.1 增量） | 员工账号在「个人接入」生成 PAT → 用 PAT 调 `/api/v1/models` 返回 200；吊销后同令牌返回 401；登记个人模型账号后调用（用量记录 `credential_id` 为个人凭证 `ucred_…`），禁用个人凭证后回退组织池 | ☐ |
 
 ---
 
@@ -252,6 +271,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 
 升级前先做一次手动备份；`caddy-data` 卷不动则自签信任持续有效。
 从 v0.4.0 升级到 v0.5.x：启动时自动应用 migration v13（模型目录）与 v14（可见角色/目录单价），追加式变更，无需手工迁移。自 0.5.1 起管理台静态资源带缓存策略（index.html 每次回源校验、/assets/* 长期缓存且缺失即 404），升级后不会再被旧页面指向已删除的旧资源；若浏览器里仍残留旧页面，强刷一次（⌘⇧R）即可。
+从 v0.5.x 升级到 v0.6.0：自动应用 migration v15（`personal_access_tokens`、`user_credentials`，并重建 `usage_records` 让 `credential_id` 兼容个人/组织两类凭证 id），既有数据保留。
 
 ### 9.3 迁移主机
 
@@ -275,6 +295,7 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 - 本地登录失败 5 次锁定 15 分钟（未知账号同样计数，防用户名枚举）。
 - CORS 默认关闭；多域名控制台需显式 `EAP_ALLOWED_ORIGINS` 白名单。
 - `/health` 不泄露内部路径；`.env` 权限 600；一次性密码不落盘。
+- PAT 只对模型网关有效（管理接口仅接受交互式会话）；库里只存 SHA-256 摘要，到期/吊销/员工停用即失效；个人凭证与组织凭证池同样 Fernet 加密，仅留末四位提示。
 - 密钥与密码一律不进聊天、邮件、文档；客户侧走密钥管理系统/密码管理器。
 
 ---
@@ -295,8 +316,8 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.5.1**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.5.1.tar.gz` 及同名 `.sha256`）。
-- 版本线说明：server 版本（0.5.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）。
+- 本手册对应 **server v0.6.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.6.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.6.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
 交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。
