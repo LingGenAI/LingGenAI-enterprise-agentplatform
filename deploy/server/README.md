@@ -342,6 +342,20 @@ curl -sS -X POST https://<主机名>/api/context-sources/src_…/documents -H "A
   -H "Content-Type: application/json" -d '{"title":"首件检验规程","text":"…正文…"}'
 ```
 
+## 知识库语义检索（V1.2 增量）
+
+- 模型目录新增 `kind`（`chat` | `embedding`，默认 `chat`，迁移 v25）：`POST /api/models` 接受 `kind`，`POST /api/models/{id}` 可更正；列表/序列化含 `kind`。**embedding 条目只服务内置知识库**，不出现在 `GET /v1/models`，也不能被 `/v1/chat/completions`（含降级目标）或平台 MCP `list_models` 列出；其 `upstream_url` 填 OpenAI 兼容 `/embeddings` 完整地址、`provider` 走组织凭证池。知识库固定使用本组织按名称排序第一个启用的 embedding 模型。
+- 入库 `POST /api/context-sources/{id}/documents` 响应新增 `semantic_chunks` / `semantic_dim` / `semantic_model` / `semantic_error`：每块写入 L2 归一化语义向量（`kb_chunks.semantic_embedding` / `semantic_dim` / `semantic_model`，批量 16、单输入截断 8000 字）；embedding 未配置或上游/凭据失败时**不阻断入库**，只记录 `semantic_error`。`GET …/documents` 每条文档新增 `semantic_chunks`。
+- 检索（`POST /api/context/sources/{id}/retrieve` 与平台 MCP `retrieve_context`）：`score = 0.65 × max(语义余弦, 0) + 0.35 × max(词汇余弦, 0)`，`hits[]` 附 `lexical_score` / `semantic_score`（缺语义向量时为 `null`，仅保留 0.35 × 词汇分）；`raw.engine` 在语义生效时为 `hybrid-hashing+embedding`，否则 `builtin-hashing-vector`，并附 `raw.semantic_model` / `raw.semantic_error`。
+- `POST /api/context-sources/{id}/reindex`（`context.manage` 或该源 B8 `manage` 授权；仅 builtin 源）：为整库分块重算语义向量（先算后写，上游失败 502 且旧向量不变；无启用 embedding 模型 400），审计 `context_source.reindex`。
+- 控制台：模型目录页新增类型选择与「类型」列；上下文服务页文档面板新增「语义」列（已嵌入/总分块）与「重建语义索引」按钮。
+
+```bash
+curl -sS -X POST https://<主机名>/api/models -H "Authorization: Bearer <会话令牌>" -H "Content-Type: application/json" \
+  -d '{"name":"emb-small","provider":"localemb","kind":"embedding","upstream_url":"https://emb.example.com/v1/embeddings","upstream_model":"text-embed-3"}'
+curl -sS -X POST https://<主机名>/api/context-sources/src_…/reindex -H "Authorization: Bearer <会话令牌>"
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

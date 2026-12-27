@@ -36,6 +36,7 @@ class ModelCreate(BaseModel):
     visible_roles: list[str] = []
     input_price_per_1k: float | None = None
     output_price_per_1k: float | None = None
+    kind: str = "chat"
 
 
 class ModelUpdate(BaseModel):
@@ -43,6 +44,7 @@ class ModelUpdate(BaseModel):
     provider: str = ""
     upstream_url: str = ""
     upstream_model: str = ""
+    kind: str = ""
     visible_roles: list[str] | None = None
     input_price_per_1k: float | None = None
     output_price_per_1k: float | None = None
@@ -73,6 +75,7 @@ def _serialize(entry: ModelEntry) -> dict:
         "upstream_url": entry.upstream_url,
         "upstream_model": entry.upstream_model,
         "status": entry.status,
+        "kind": entry.kind,
         "visible_roles": list(entry.visible_roles),
         "input_price_per_1k": entry.input_price_per_1k,
         "output_price_per_1k": entry.output_price_per_1k,
@@ -111,6 +114,7 @@ def register_model_routes(application: FastAPI, database: Database) -> None:
                     input_price_per_1k=body.input_price_per_1k,
                     output_price_per_1k=body.output_price_per_1k,
                     visible_roles=body.visible_roles,
+                    kind=body.kind,
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -120,7 +124,7 @@ def register_model_routes(application: FastAPI, database: Database) -> None:
                 actor_id=actor[1],
                 org_id=actor[5],
                 target=model_id,
-                detail={"name": body.name, "provider": body.provider},
+                detail={"name": body.name, "provider": body.provider, "kind": body.kind},
             )
             return {"model_id": model_id, "status": "active"}
 
@@ -169,6 +173,7 @@ def register_model_routes(application: FastAPI, database: Database) -> None:
                     provider=body.provider or None,
                     upstream_url=body.upstream_url or None,
                     upstream_model=body.upstream_model or None,
+                    kind=body.kind or None,
                 )
                 if updated and "visible_roles" in body.model_fields_set and body.visible_roles is not None:
                     updated = set_model_visible_roles(

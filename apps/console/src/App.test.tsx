@@ -77,6 +77,7 @@ vi.mock("@/lib/api", () => ({
   listKbDocuments: vi.fn(async () => ({ source_id: "", source_name: "", documents: [] })),
   addKbDocument: vi.fn(),
   deleteKbDocument: vi.fn(),
+  reindexContextSource: vi.fn(),
   listMcpServers: vi.fn(async () => ({ servers: [] })),
   createMcpServer: vi.fn(),
   updateMcpServer: vi.fn(),
@@ -368,6 +369,7 @@ describe("console App authorization", () => {
           upstream_url: "https://llm.example.com/v1/chat/completions",
           upstream_model: "deepseek-upstream",
           status: "active",
+          kind: "chat",
           visible_roles: ["builtin:user"],
           input_price_per_1k: 0.002,
           output_price_per_1k: 0.008,
@@ -380,6 +382,7 @@ describe("console App authorization", () => {
     expect(container.textContent).toContain("deepseek-chat");
     expect(container.textContent).toContain("deepseek-upstream");
     expect(container.textContent).toContain("builtin:user");
+    expect(container.textContent).toContain("类型");
   });
 
   it("lets an org admin register a context source on the 上下文服务 page", async () => {
@@ -973,6 +976,7 @@ describe("console App authorization", () => {
           created_by: "u1",
           created_at: "2026-12-27T00:00:00+00:00",
           updated_at: "2026-12-27T00:00:00+00:00",
+          semantic_chunks: 2,
         },
       ],
     });
@@ -981,6 +985,17 @@ describe("console App authorization", () => {
       title: "包装作业指导书",
       chunk_count: 1,
       replaced: false,
+      semantic_chunks: 1,
+      semantic_dim: 3,
+      semantic_model: "emb-small",
+      semantic_error: null,
+    });
+    vi.mocked(api.reindexContextSource).mockResolvedValueOnce({
+      source_id: "src_kb",
+      chunks: 2,
+      semantic_chunks: 2,
+      semantic_dim: 3,
+      semantic_model: "emb-small",
     });
     vi.mocked(api.deleteKbDocument).mockResolvedValueOnce({
       source_id: "src_kb",
@@ -1034,6 +1049,20 @@ describe("console App authorization", () => {
       title: "包装作业指导书",
       text: "包装作业指导书：产品装入防静电袋。",
     });
+    expect(container.textContent).toContain("语义向量 1 条（emb-small，3 维）");
+    expect(container.textContent).toContain("2/2");
+
+    const reindexButton = Array.from(container.querySelectorAll("button")).find(
+      (b) => (b.textContent ?? "").trim() === "重建语义索引",
+    );
+    await act(async () => {
+      reindexButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.reindexContextSource).toHaveBeenCalledWith("src_kb");
+    expect(container.textContent).toContain("语义索引已重建：2/2 个分块，模型 emb-small，3 维");
 
     const deleteButton = Array.from(container.querySelectorAll("button")).find(
       (b) => (b.textContent ?? "").trim() === "删除",

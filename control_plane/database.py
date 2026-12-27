@@ -794,6 +794,17 @@ MIGRATIONS = (
             "ALTER TABLE agent_presets ADD COLUMN context_sources TEXT NOT NULL DEFAULT '[]'",
         ),
     ),
+    Migration(
+        version=25,
+        name="embedding_models_and_semantic_kb_chunks",
+        statements=(
+            "ALTER TABLE models ADD COLUMN kind TEXT NOT NULL DEFAULT 'chat'",
+            "CREATE INDEX idx_models_org_kind ON models (org_id, kind, status)",
+            "ALTER TABLE kb_chunks ADD COLUMN semantic_embedding BLOB",
+            "ALTER TABLE kb_chunks ADD COLUMN semantic_dim INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE kb_chunks ADD COLUMN semantic_model TEXT",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

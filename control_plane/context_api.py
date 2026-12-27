@@ -60,12 +60,19 @@ from .context_proxy import (
 )
 from .credentials import CredentialCipher
 from .database import Database
+from .embeddings import (
+    EmbeddingUnavailable,
+    active_embedding_model,
+    embed_texts,
+    semantic_query,
+)
 from .http_common import authenticated_user, bearer_token
 from .knowledge_base import (
     add_document,
     delete_document,
     document_counts,
     list_documents,
+    reindex_source,
     retrieve_builtin,
     serialize_document,
 )
@@ -375,14 +382,24 @@ def register_context_routes(
             actor = authenticated_user(conn, authorization)
             _require_manage(conn, actor[1], actor[5], "context_source", source_id)
             source = _require_builtin_source(conn, actor[5], source_id)
+            embedding_model = active_embedding_model(conn, actor[5])
+            embed_many = (
+                (lambda texts: embed_texts(
+                    conn, settings, org_id=actor[5], model=embedding_model, texts=texts
+                ))
+                if embedding_model is not None
+                else None
+            )
             try:
-                document_id, chunk_count, replaced = add_document(
+                result = add_document(
                     conn,
                     org_id=actor[5],
                     source_id=source.id,
                     title=body.title,
                     text=body.text,
                     created_by=actor[1],
+                    embed_many=embed_many,
+                    semantic_model=embedding_model.name if embedding_model is not None else None,
                 )
             except ValueError as exc:
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -393,17 +410,24 @@ def register_context_routes(
                 org_id=actor[5],
                 target=source.id,
                 detail={
-                    "document_id": document_id,
+                    "document_id": result.document_id,
                     "title": body.title.strip(),
-                    "chunk_count": chunk_count,
-                    "replaced": replaced,
+                    "chunk_count": result.chunk_count,
+                    "replaced": result.replaced,
+                    "semantic_chunks": result.semantic_chunks,
+                    "semantic_model": result.semantic_model,
+                    "semantic_error": result.semantic_error is not None,
                 },
             )
             return {
-                "document_id": document_id,
+                "document_id": result.document_id,
                 "title": body.title.strip(),
-                "chunk_count": chunk_count,
-                "replaced": replaced,
+                "chunk_count": result.chunk_count,
+                "replaced": result.replaced,
+                "semantic_chunks": result.semantic_chunks,
+                "semantic_dim": result.semantic_dim,
+                "semantic_model": result.semantic_model,
+                "semantic_error": result.semantic_error,
             }
 
     @application.post("/context-sources/{source_id}/documents/{document_id}/delete")
@@ -427,6 +451,48 @@ def register_context_routes(
                 detail={"document_id": document_id},
             )
             return {"source_id": source_id, "document_id": document_id, "deleted": True}
+
+    @application.post("/context-sources/{source_id}/reindex")
+    def context_source_reindex(
+        source_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_manage(conn, actor[1], actor[5], "context_source", source_id)
+            source = _require_builtin_source(conn, actor[5], source_id)
+            embedding_model = active_embedding_model(conn, actor[5])
+            if embedding_model is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="no active embedding model is configured (register a model with kind=embedding)",
+                )
+            try:
+                result = reindex_source(
+                    conn,
+                    org_id=actor[5],
+                    source_id=source.id,
+                    embed_many=lambda texts: embed_texts(
+                        conn, settings, org_id=actor[5], model=embedding_model, texts=texts
+                    ),
+                    semantic_model=embedding_model.name,
+                )
+            except EmbeddingUnavailable as exc:
+                raise HTTPException(status_code=502, detail=str(exc)) from exc
+            record_event(
+                conn,
+                action="context_source.reindex",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=source.id,
+                detail={
+                    "chunks": result["chunks"],
+                    "semantic_chunks": result["semantic_chunks"],
+                    "semantic_dim": result["semantic_dim"],
+                    "semantic_model": result["semantic_model"],
+                },
+            )
+            return {"source_id": source.id, **result}
 
     # -- admin: MCP tool directory ----------------------------------------
 
@@ -618,8 +684,16 @@ def register_context_routes(
             ):
                 raise HTTPException(status_code=404, detail="context source not found")
             if source.kind == "builtin":
+                semantic = semantic_query(conn, settings, org_id=row[5], query=query)
                 hits, upstream = retrieve_builtin(
-                    conn, org_id=row[5], source_id=source.id, query=query, top_k=top_k
+                    conn,
+                    org_id=row[5],
+                    source_id=source.id,
+                    query=query,
+                    top_k=top_k,
+                    semantic_query=semantic.vector,
+                    semantic_model=semantic.model,
+                    semantic_error=semantic.error,
                 )
             else:
                 secret: str | None = None

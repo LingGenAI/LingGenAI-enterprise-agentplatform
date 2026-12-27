@@ -23,9 +23,10 @@ from dataclasses import dataclass, replace
 
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,63}$")
 STATUSES = ("active", "disabled")
+MODEL_KINDS = ("chat", "embedding")
 
 _COLUMNS = (
-    "id, org_id, name, display_name, provider, upstream_url, upstream_model, status, "
+    "id, org_id, name, display_name, provider, upstream_url, upstream_model, status, kind, "
     "input_price_per_1k, output_price_per_1k"
 )
 
@@ -40,13 +41,17 @@ class ModelEntry:
     upstream_url: str
     upstream_model: str
     status: str
+    kind: str = "chat"
     input_price_per_1k: float | None = None
     output_price_per_1k: float | None = None
     visible_roles: tuple[str, ...] = ()
 
 
 def _row_to_entry(row: tuple) -> ModelEntry:
-    id_, org_id, name, display_name, provider, upstream_url, upstream_model, status, price_in, price_out = row[:10]
+    (
+        id_, org_id, name, display_name, provider, upstream_url, upstream_model,
+        status, kind, price_in, price_out,
+    ) = row[:11]
     return ModelEntry(
         id=id_,
         org_id=org_id,
@@ -56,6 +61,7 @@ def _row_to_entry(row: tuple) -> ModelEntry:
         upstream_url=upstream_url,
         upstream_model=upstream_model,
         status=status,
+        kind=kind or "chat",
         input_price_per_1k=price_in,
         output_price_per_1k=price_out,
     )
@@ -85,6 +91,13 @@ def _validate_name(name: str) -> str:
     if not _NAME_RE.match(name):
         raise ValueError("model name must match [A-Za-z0-9][A-Za-z0-9._:/-]{0,63}")
     return name
+
+
+def _validate_kind(kind: str) -> str:
+    kind = kind.strip()
+    if kind not in MODEL_KINDS:
+        raise ValueError(f"kind must be one of {MODEL_KINDS}")
+    return kind
 
 
 def _validate_provider(provider: str) -> str:
@@ -159,10 +172,12 @@ def create_model(
     input_price_per_1k: float | None = None,
     output_price_per_1k: float | None = None,
     visible_roles: Sequence[str] = (),
+    kind: str = "chat",
 ) -> str:
-    """Register one model entry; returns the new id. Caller commits."""
+    """Register one model entry (chat or embedding); returns the new id. Caller commits."""
 
     name = _validate_name(name)
+    kind = _validate_kind(kind)
     provider = _validate_provider(provider)
     upstream_url = _validate_upstream_url(upstream_url)
     upstream_model = _validate_upstream_model(upstream_model or name)
@@ -175,13 +190,13 @@ def create_model(
             """
             INSERT INTO models (
                 id, org_id, name, display_name, provider, upstream_url, upstream_model,
-                input_price_per_1k, output_price_per_1k
+                input_price_per_1k, output_price_per_1k, kind
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 model_id, org_id, name, display_name, provider, upstream_url, upstream_model,
-                price_in, price_out,
+                price_in, price_out, kind,
             ),
         )
     except sqlite3.IntegrityError as exc:
@@ -258,11 +273,15 @@ def update_model(
     provider: str | None = None,
     upstream_url: str | None = None,
     upstream_model: str | None = None,
+    kind: str | None = None,
 ) -> bool:
     """Change routing/display fields of an org's entry; False when absent."""
 
     updates: list[str] = []
     params: list[str] = []
+    if kind is not None:
+        updates.append("kind = ?")
+        params.append(_validate_kind(kind))
     if display_name is not None:
         updates.append("display_name = ?")
         params.append(display_name.strip())
@@ -350,6 +369,7 @@ def is_visible_to(entry: ModelEntry, role_ids: set[str]) -> bool:
 
 
 __all__ = [
+    "MODEL_KINDS",
     "STATUSES",
     "ModelEntry",
     "create_model",

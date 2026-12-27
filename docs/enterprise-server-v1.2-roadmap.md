@@ -1,0 +1,34 @@
+# LingGen 企业控制面 V1.2 路线图 Backlog
+
+> 基线：LingGen Enterprise Server 0.15.0（`server-v0.15.0`，控制面 55 个模块、168 项测试、console vitest 28 项）
+> 上一阶段：`docs/enterprise-server-v1.1-roadmap.md`（B1–B9 已全部交付）
+> 主题：**从「管理面齐全」到「知识库好用 + 治理细化 + 客户端消费」**
+
+## 一句话结论
+
+V1.1 补齐了平台级运营物件（模型目录/网关、预设模板、技能包、LDAP/TOTP、客户端版本治理、MCP 代理、对外 OpenAPI/平台 MCP、资源级 RBAC、内置知识库）。V1.2 不再铺新面积，做三件深水区工作：
+
+1. **知识库从可用到好用**：接入语义 embedding 模型并做混合排序（C1）、多格式文档导入与预设挂载 MCP 工具（C2）。
+2. **治理细化**：资源级授权的到期时间与资源归属（owner）、按资源的审计过滤、服务账号的管理面作用域令牌（C3、C5）。
+3. **客户端消费面**：V1.1 各下发面（`/me/preset`、`/me/skills`、`/v1/models`、`/context/*`、版本策略）已就绪，缺统一入口与桌面端/TUI/CLI 消费（C4）。
+
+## 明确不做（V2 池子）
+
+- Web 对话入口（产品形态差异，V1 定位「Web 管理 + 桌面运行时」）
+- MySQL/PG 存储后端、集中定时任务治理、按组织能力开关（图片生成等）
+
+## V1.2 Backlog（按交付顺序）
+
+| # | 项 | 说明 |
+|---|---|---|
+| C1 | **知识库语义检索** | **已交付（control_plane 0.16.0）**：模型目录 `kind=embedding`（migration v25 `models.kind` + `kb_chunks.semantic_embedding/semantic_dim/semantic_model`）；`embeddings.py`（OpenAI 兼容 `/embeddings`、组织凭证池、批 16、输入截断 8000 字、L2 归一化，固定取按名排序首个启用的 embedding 模型）；入库写语义向量（失败不阻断，`semantic_chunks`/`semantic_dim`/`semantic_model`/`semantic_error`）；检索按 `0.65×语义 + 0.35×词汇` 融合，`hits[]` 附 `lexical_score`/`semantic_score`，`raw.engine=hybrid-hashing+embedding`；`POST /context-sources/{id}/reindex`（先算后写，失败 502 不改旧向量，无模型 400）；embedding 条目不进 `/v1/models`、`/v1/chat/completions`（含降级目标）与平台 MCP `list_models`。控制台：模型目录类型选择/列，上下文服务文档面板「语义」列与「重建语义索引」。测试：`tests/control_plane/test_kb_semantic_search.py`（3 项：kind 与对话网关隔离；语义入库 + 混合检索 + MCP + 查询嵌入失败退化；存量文档 reindex + 入库时上游失败 + pool 空 + 权限/审计）；全量 171 项。**未含**：多向量/维度切换自动重建、rerank 模型、按文档选择是否语义化、混合权重按源可配 |
+| C2 | 多格式文档导入 + 预设挂载 MCP 工具 | DOCX（stdlib zip+XML）/Markdown 解析入库；`agent_presets.mcp_servers`（≤20 项、本组织校验）与 `/me/preset`、MCP `get_my_preset` 的 `resolved_mcp_servers`（可见性/授权过滤） |
+| C3 | 资源级授权增强 | `resource_grants.expires_at` 到期自动失效（判定与列表标注）；资源 owner（创建者默认可管理）；控制台资源页面内嵌授权入口 |
+| C4 | 客户端同步包 | `GET /api/me/bootstrap`（会话/PAT/服务令牌）：生效预设 + `resolved_context_sources` + `resolved_mcp_servers` + 技能包 + 模型目录 + 客户端版本策略，供桌面端/TUI/CLI 单次拉齐 |
+| C5 | 服务账号管理面令牌 + 审计导出 | 服务令牌作用域细分（网关只读 / 管理面）；`GET /api/audit/export`（NDJSON，含哈希链字段） |
+| C6 | 文档管理增强 | 文档预览/分页、批量导入、按文档重建语义向量 |
+
+## 进展备注
+
+- **C1 已交付（control_plane 0.16.0）**：见上表；当前 0.16.0、控制面 171 项测试 + console vitest 28 项。
+- C2–C6 待开始。

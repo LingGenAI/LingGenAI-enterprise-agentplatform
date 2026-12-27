@@ -47,6 +47,7 @@ from .context_proxy import (
 )
 from .credentials import CredentialCipher
 from .database import Database
+from .embeddings import semantic_query
 from .http_common import gateway_actor
 from .knowledge_base import retrieve_builtin
 from .model_catalog import is_visible_to, list_active_models, user_role_ids
@@ -166,14 +167,16 @@ def register_mcp_server_routes(
         entries = [
             entry
             for entry in list_active_models(conn, row[5])
-            if is_visible_to(entry, role_ids)
+            if entry.kind == "chat"
+            and (
+            is_visible_to(entry, role_ids)
             or has_grant(
                 conn,
                 org_id=row[5],
                 resource_type="model",
                 resource_id=entry.id,
                 user_id=row[1],
-            )
+            ))
         ]
         return {
             "models": [
@@ -228,8 +231,16 @@ def register_mcp_server_routes(
         ):
             raise ToolError("context source not found")
         if source.kind == "builtin":
+            semantic = semantic_query(conn, settings, org_id=row[5], query=query)
             hits, upstream = retrieve_builtin(
-                conn, org_id=row[5], source_id=source.id, query=query, top_k=top_k
+                conn,
+                org_id=row[5],
+                source_id=source.id,
+                query=query,
+                top_k=top_k,
+                semantic_query=semantic.vector,
+                semantic_model=semantic.model,
+                semantic_error=semantic.error,
             )
         else:
             secret: str | None = None

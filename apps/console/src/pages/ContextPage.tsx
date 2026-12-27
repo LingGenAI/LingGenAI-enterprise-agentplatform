@@ -7,6 +7,7 @@ import {
   listContextSources,
   listKbDocuments,
   listMcpServers,
+  reindexContextSource,
   setContextSourceStatus,
   setMcpServerStatus,
   type ContextSourceItem,
@@ -255,10 +256,27 @@ export default function ContextPage() {
         <div className="card">
           <h2>内置知识库文档 · {docSource.name}</h2>
           <p className="muted">
-            正文按 480 字分块、重叠 60 字，用本地哈希向量（512 维，字符二元组 + 英文单词）入库并做余弦相似度检索；
-            同标题再次入库覆盖旧文档，检索命中返回 <code>{"{text, score, source}"}</code>，审计
-            <code>context.retrieve</code>。
+            正文按 480 字分块、重叠 60 字，用本地哈希向量（512 维，字符二元组 + 英文单词）入库；
+            模型目录若登记了启用的 <code>kind=embedding</code> 模型，同时为每个分块写入语义向量（OpenAI 兼容
+            /embeddings，走组织凭证池），检索按「0.65 × 语义 + 0.35 × 词汇」融合排序；未配置 embedding 模型或
+            上游失败时自动退回纯词汇检索。同标题再次入库覆盖旧文档，审计 <code>context.retrieve</code>。
           </p>
+          <button
+            className="btn secondary small"
+            onClick={() =>
+              void run(async () => {
+                const result = await reindexContextSource(docSource.id);
+                setNotice(
+                  `语义索引已重建：${result.semantic_chunks}/${result.chunks} 个分块，模型 ${result.semantic_model}，${result.semantic_dim} 维。`,
+                );
+                const refreshed = await listKbDocuments(docSource.id);
+                setDocuments(refreshed.documents);
+                await reload();
+              })
+            }
+          >
+            重建语义索引
+          </button>
           <form
             className="form-row"
             onSubmit={(event) => {
@@ -269,10 +287,17 @@ export default function ContextPage() {
                   text: docForm.text,
                 });
                 setDocForm({ title: "", text: "" });
+                const semantic = result.semantic_chunks > 0
+                  ? `，语义向量 ${result.semantic_chunks} 条（${result.semantic_model}，${result.semantic_dim} 维）`
+                  : result.semantic_error
+                    ? `，语义向量缺失：${result.semantic_error}`
+                    : "";
                 setNotice(
-                  result.replaced
-                    ? `文档已覆盖（${result.chunk_count} 个分块）。`
-                    : `文档已入库（${result.chunk_count} 个分块）。`,
+                  (result.replaced
+                    ? `文档已覆盖（${result.chunk_count} 个分块`
+                    : `文档已入库（${result.chunk_count} 个分块`) +
+                    semantic +
+                    "）。",
                 );
                 const refreshed = await listKbDocuments(docSource.id);
                 setDocuments(refreshed.documents);
@@ -303,12 +328,19 @@ export default function ContextPage() {
               入库
             </button>
           </form>
-          <DataTable loading={loading} empty="该知识库暂无文档" headers={["标题", "字数", "分块", "更新时间", "操作"]}>
+          <DataTable
+            loading={loading}
+            empty="该知识库暂无文档"
+            headers={["标题", "字数", "分块", "语义", "更新时间", "操作"]}
+          >
             {documents.map((document) => (
               <tr key={document.id}>
                 <td>{document.title}</td>
                 <td>{document.char_count}</td>
                 <td>{document.chunk_count}</td>
+                <td className="muted">
+                  {document.semantic_chunks ?? 0}/{document.chunk_count}
+                </td>
                 <td className="muted">{document.updated_at}</td>
                 <td>
                   <button

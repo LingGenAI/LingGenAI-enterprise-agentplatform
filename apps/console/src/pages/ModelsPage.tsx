@@ -11,6 +11,7 @@ import { useAuthError } from "./use-auth-error";
 const EMPTY_FORM = {
   name: "",
   display_name: "",
+  kind: "chat",
   provider: "deepseek",
   upstream_url: "",
   upstream_model: "",
@@ -62,6 +63,7 @@ export default function ModelsPage() {
                 upstream_url: form.upstream_url,
                 upstream_model: form.upstream_model || undefined,
                 visible_roles: roles.length ? roles : undefined,
+                kind: form.kind,
                 input_price_per_1k: priced
                   ? form.input_price.trim() === ""
                     ? null
@@ -95,6 +97,16 @@ export default function ModelsPage() {
               placeholder="DeepSeek Chat"
               onChange={(e) => setForm({ ...form, display_name: e.target.value })}
             />
+          </Field>
+          <Field label="类型">
+            <select
+              className="input"
+              value={form.kind}
+              onChange={(e) => setForm({ ...form, kind: e.target.value })}
+            >
+              <option value="chat">chat（对话模型，网关 /v1/chat/completions）</option>
+              <option value="embedding">embedding（向量模型，内置知识库语义检索）</option>
+            </select>
           </Field>
           <Field label="Provider（凭证池）">
             <input
@@ -157,6 +169,7 @@ export default function ModelsPage() {
         headers={[
           "模型名",
           "显示名",
+          "类型",
           "Provider",
           "上游模型 ID",
           "上游地址",
@@ -170,6 +183,7 @@ export default function ModelsPage() {
           <tr key={model.id}>
             <td>{model.name}</td>
             <td>{model.display_name}</td>
+            <td className="muted">{model.kind === "embedding" ? "embedding（向量）" : "chat"}</td>
             <td>{model.provider}</td>
             <td className="muted">{model.upstream_model}</td>
             <td className="muted">{model.upstream_url}</td>

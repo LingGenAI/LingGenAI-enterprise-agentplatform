@@ -22,6 +22,14 @@ tail of the window.
 
 All write helpers run on the caller's connection and do not commit; every
 query is scoped by ``org_id``.
+
+Semantic vectors (V1.2): when the organization has an active embedding model
+(:mod:`embeddings`), ingestion also stores an L2-normalized embedding per chunk
+(``semantic_embedding`` / ``semantic_dim`` / ``semantic_model``) and retrieval
+fuses semantic cosine (weight ``SEMANTIC_WEIGHT``) with the lexical hashing
+score (weight ``LEXICAL_WEIGHT``). Chunks ingested before an embedding model
+existed carry no semantic vector and score lexical-only until ``reindex_source``
+re-embeds them; an embedding failure never blocks ingestion or retrieval.
 """
 
 from __future__ import annotations
@@ -34,7 +42,11 @@ import struct
 import uuid
 from dataclasses import dataclass
 
+from .embeddings import EmbeddingUnavailable
+
 EMBEDDING_DIM = 512
+SEMANTIC_WEIGHT = 0.65
+LEXICAL_WEIGHT = 0.35
 CHUNK_SIZE = 480
 CHUNK_OVERLAP = 60
 MAX_DOCUMENT_CHARS = 200_000
@@ -55,6 +67,20 @@ class KbDocument:
     created_by: str | None
     created_at: str
     updated_at: str
+    semantic_chunks: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class IngestResult:
+    """Outcome of ``add_document``: lexical chunks plus optional semantic vectors."""
+
+    document_id: str
+    chunk_count: int
+    replaced: bool
+    semantic_chunks: int = 0
+    semantic_dim: int = 0
+    semantic_model: str | None = None
+    semantic_error: str | None = None
 
 
 # --- embedding ---------------------------------------------------------------
@@ -104,6 +130,18 @@ def unpack_embedding(blob: bytes) -> tuple[float, ...]:
     if len(blob) != EMBEDDING_DIM * 4:
         return ()
     return struct.unpack(f"<{EMBEDDING_DIM}f", blob)
+
+
+def pack_vector(vector: list[float]) -> bytes:
+    """Pack an arbitrary-dimension float32 vector (semantic embeddings)."""
+
+    return struct.pack(f"<{len(vector)}f", *vector)
+
+
+def unpack_vector(blob: bytes, dim: int) -> tuple[float, ...]:
+    if dim <= 0 or len(blob) != dim * 4:
+        return ()
+    return struct.unpack(f"<{dim}f", blob)
 
 
 # --- chunking ----------------------------------------------------------------
@@ -165,11 +203,14 @@ def _document_from_row(row: tuple) -> KbDocument:
         created_by=row[5],
         created_at=row[6],
         updated_at=row[7],
+        semantic_chunks=row[8],
     )
 
 
 _DOCUMENT_COLUMNS = (
-    "id, source_id, title, char_count, chunk_count, created_by, created_at, updated_at"
+    "d.id, d.source_id, d.title, d.char_count, d.chunk_count, d.created_by, "
+    "d.created_at, d.updated_at, "
+    "(SELECT COUNT(*) FROM kb_chunks c WHERE c.document_id = d.id AND c.semantic_dim > 0)"
 )
 
 
@@ -181,10 +222,14 @@ def add_document(
     title: str,
     text: str,
     created_by: str | None = None,
-) -> tuple[str, int, bool]:
+    embed_many=None,
+    semantic_model: str | None = None,
+) -> IngestResult:
     """Add or replace (same title in the same source) one document.
 
-    Returns ``(document_id, chunk_count, replaced)``.
+    ``embed_many`` (optional) maps the chunk texts to L2-normalized semantic
+    vectors; an :class:`EmbeddingUnavailable` from it degrades the ingest to
+    lexical-only and is reported in ``semantic_error``.
     """
 
     clean_title = _validate_title(title)
@@ -192,6 +237,16 @@ def add_document(
     chunks = chunk_text(body)
     if not chunks:
         raise ValueError("text produced no chunks")
+    semantic_vectors: list[list[float]] | None = None
+    semantic_error: str | None = None
+    if embed_many is not None:
+        try:
+            vectors = embed_many(chunks)
+            if len(vectors) != len(chunks):
+                raise EmbeddingUnavailable("embedding upstream returned an unexpected number of vectors")
+            semantic_vectors = vectors
+        except EmbeddingUnavailable as exc:
+            semantic_error = str(exc)
     existing = conn.execute(
         "SELECT id FROM kb_documents WHERE org_id = ? AND source_id = ? AND title = ?",
         (org_id, source_id, clean_title),
@@ -221,11 +276,13 @@ def add_document(
             """,
             (document_id, org_id, source_id, clean_title, len(body), len(chunks), created_by),
         )
+    semantic_dim = len(semantic_vectors[0]) if semantic_vectors else 0
     conn.executemany(
         """
         INSERT INTO kb_chunks
-            (id, org_id, source_id, document_id, chunk_index, text, embedding, dim)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (id, org_id, source_id, document_id, chunk_index, text, embedding, dim,
+             semantic_embedding, semantic_dim, semantic_model)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         [
             (
@@ -237,18 +294,29 @@ def add_document(
                 chunk,
                 pack_embedding(embed_text(chunk)),
                 EMBEDDING_DIM,
+                pack_vector(semantic_vectors[index]) if semantic_vectors else None,
+                semantic_dim if semantic_vectors else 0,
+                semantic_model if semantic_vectors else None,
             )
             for index, chunk in enumerate(chunks)
         ],
     )
-    return document_id, len(chunks), replaced
+    return IngestResult(
+        document_id=document_id,
+        chunk_count=len(chunks),
+        replaced=replaced,
+        semantic_chunks=len(chunks) if semantic_vectors else 0,
+        semantic_dim=semantic_dim,
+        semantic_model=semantic_model if semantic_vectors else None,
+        semantic_error=semantic_error,
+    )
 
 
 def list_documents(conn: sqlite3.Connection, org_id: str, source_id: str) -> list[KbDocument]:
     rows = conn.execute(
         f"""
-        SELECT {_DOCUMENT_COLUMNS} FROM kb_documents
-        WHERE org_id = ? AND source_id = ? ORDER BY title
+        SELECT {_DOCUMENT_COLUMNS} FROM kb_documents d
+        WHERE d.org_id = ? AND d.source_id = ? ORDER BY d.title
         """,
         (org_id, source_id),
     ).fetchall()
@@ -281,16 +349,31 @@ def document_counts(conn: sqlite3.Connection, org_id: str) -> dict[str, int]:
 
 
 def search(
-    conn: sqlite3.Connection, *, org_id: str, source_id: str, query: str, top_k: int
+    conn: sqlite3.Connection,
+    *,
+    org_id: str,
+    source_id: str,
+    query: str,
+    top_k: int,
+    semantic_query: list[float] | None = None,
 ) -> list[dict]:
-    """Cosine similarity over one source's chunks → ``[{text, score, source}]``."""
+    """Rank one source's chunks → ``[{text, score, source, lexical_score, semantic_score}]``.
+
+    Without ``semantic_query`` the score is the lexical hashing cosine; with it
+    the score fuses ``SEMANTIC_WEIGHT`` × semantic cosine (clipped at 0) and
+    ``LEXICAL_WEIGHT`` × lexical cosine. Chunks that carry no semantic vector of
+    the same dimension keep their lexical part only, scaled by the lexical weight.
+    """
 
     query_vector = embed_text(query)
-    if not any(query_vector):
+    semantic_dim = len(semantic_query) if semantic_query else 0
+    has_lexical = any(query_vector)
+    if not has_lexical and not semantic_dim:
         return []
     rows = conn.execute(
         """
-        SELECT c.text, c.embedding, c.dim, d.title, c.chunk_index
+        SELECT c.text, c.embedding, c.dim, c.semantic_embedding, c.semantic_dim,
+               d.title, c.chunk_index
         FROM kb_chunks c
         JOIN kb_documents d ON d.id = c.document_id
         WHERE c.org_id = ? AND c.source_id = ?
@@ -298,31 +381,123 @@ def search(
         """,
         (org_id, source_id),
     ).fetchall()
-    scored: list[tuple[float, str, int, str]] = []
-    for text, blob, dim, title, chunk_index in rows:
-        if dim != EMBEDDING_DIM:
-            continue
-        vector = unpack_embedding(blob)
-        if not vector:
-            continue
-        score = sum(a * b for a, b in zip(query_vector, vector))
-        if score > 0.0:
-            scored.append((score, title, chunk_index, text))
+    scored: list[tuple[float, str, int, str, float, float | None]] = []
+    for text, blob, dim, semantic_blob, chunk_semantic_dim, title, chunk_index in rows:
+        lexical = 0.0
+        if has_lexical and dim == EMBEDDING_DIM:
+            vector = unpack_embedding(blob)
+            if vector:
+                lexical = sum(a * b for a, b in zip(query_vector, vector))
+        semantic: float | None = None
+        if semantic_dim and chunk_semantic_dim == semantic_dim and semantic_blob:
+            semantic_vector = unpack_vector(semantic_blob, semantic_dim)
+            if semantic_vector:
+                semantic = sum(a * b for a, b in zip(semantic_query, semantic_vector))
+        if semantic is None:
+            fused = max(lexical, 0.0) if not semantic_dim else LEXICAL_WEIGHT * max(lexical, 0.0)
+        else:
+            fused = SEMANTIC_WEIGHT * max(semantic, 0.0) + LEXICAL_WEIGHT * max(lexical, 0.0)
+        if fused > 0.0:
+            scored.append((fused, title, chunk_index, text, lexical, semantic))
     scored.sort(key=lambda item: (-item[0], item[1], item[2]))
     return [
-        {"text": text, "score": round(score, 4), "source": title}
-        for score, title, _, text in scored[:top_k]
+        {
+            "text": text,
+            "score": round(fused, 4),
+            "source": title,
+            "lexical_score": round(lexical, 4),
+            "semantic_score": round(semantic, 4) if semantic is not None else None,
+        }
+        for fused, title, _, text, lexical, semantic in scored[:top_k]
     ]
 
 
 def retrieve_builtin(
-    conn: sqlite3.Connection, *, org_id: str, source_id: str, query: str, top_k: int
+    conn: sqlite3.Connection,
+    *,
+    org_id: str,
+    source_id: str,
+    query: str,
+    top_k: int,
+    semantic_query: list[float] | None = None,
+    semantic_model: str | None = None,
+    semantic_error: str | None = None,
 ) -> tuple[list[dict], dict]:
     """Retrieve from a builtin source → ``(hits, raw)`` matching the proxy contract."""
 
-    hits = search(conn, org_id=org_id, source_id=source_id, query=query, top_k=top_k)
-    raw = {"engine": "builtin-hashing-vector", "dim": EMBEDDING_DIM, "hits": hits}
+    hits = search(
+        conn,
+        org_id=org_id,
+        source_id=source_id,
+        query=query,
+        top_k=top_k,
+        semantic_query=semantic_query,
+    )
+    hybrid = semantic_query is not None
+    raw = {
+        "engine": "hybrid-hashing+embedding" if hybrid else "builtin-hashing-vector",
+        "dim": EMBEDDING_DIM,
+        "hits": hits,
+        "semantic_model": semantic_model,
+        "semantic_error": semantic_error,
+    }
     return hits, raw
+
+
+def reindex_source(
+    conn: sqlite3.Connection,
+    *,
+    org_id: str,
+    source_id: str,
+    embed_many,
+    semantic_model: str,
+) -> dict:
+    """Recompute semantic vectors for every chunk of one source (all-or-nothing).
+
+    Vectors are computed before any write, so an :class:`EmbeddingUnavailable`
+    leaves the stored vectors untouched. Returns
+    ``{chunks, semantic_chunks, semantic_dim, semantic_model}``.
+    """
+
+    rows = conn.execute(
+        """
+        SELECT id, text FROM kb_chunks
+        WHERE org_id = ? AND source_id = ?
+        ORDER BY document_id, chunk_index
+        """,
+        (org_id, source_id),
+    ).fetchall()
+    if not rows:
+        return {
+            "chunks": 0,
+            "semantic_chunks": 0,
+            "semantic_dim": 0,
+            "semantic_model": semantic_model,
+        }
+    vectors = embed_many([row[1] for row in rows])
+    if len(vectors) != len(rows):
+        raise EmbeddingUnavailable("embedding upstream returned an unexpected number of vectors")
+    dimensions = {len(vector) for vector in vectors}
+    if len(dimensions) != 1:
+        raise EmbeddingUnavailable("embedding upstream returned inconsistent dimensions")
+    dim = dimensions.pop()
+    conn.executemany(
+        """
+        UPDATE kb_chunks
+        SET semantic_embedding = ?, semantic_dim = ?, semantic_model = ?
+        WHERE id = ? AND org_id = ?
+        """,
+        [
+            (pack_vector(vector), dim, semantic_model, row[0], org_id)
+            for row, vector in zip(rows, vectors)
+        ],
+    )
+    return {
+        "chunks": len(rows),
+        "semantic_chunks": len(rows),
+        "semantic_dim": dim,
+        "semantic_model": semantic_model,
+    }
 
 
 def serialize_document(document: KbDocument) -> dict:
@@ -335,6 +510,7 @@ def serialize_document(document: KbDocument) -> dict:
         "created_by": document.created_by,
         "created_at": document.created_at,
         "updated_at": document.updated_at,
+        "semantic_chunks": document.semantic_chunks,
     }
 
 
@@ -342,8 +518,11 @@ __all__ = [
     "CHUNK_OVERLAP",
     "CHUNK_SIZE",
     "EMBEDDING_DIM",
+    "LEXICAL_WEIGHT",
     "MAX_DOCUMENT_CHARS",
     "MAX_TITLE_CHARS",
+    "SEMANTIC_WEIGHT",
+    "IngestResult",
     "KbDocument",
     "add_document",
     "chunk_text",
@@ -352,8 +531,11 @@ __all__ = [
     "embed_text",
     "list_documents",
     "pack_embedding",
+    "pack_vector",
+    "reindex_source",
     "retrieve_builtin",
     "search",
     "serialize_document",
     "unpack_embedding",
+    "unpack_vector",
 ]

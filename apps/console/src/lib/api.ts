@@ -306,6 +306,7 @@ export const createModel = (input: {
   visible_roles?: string[];
   input_price_per_1k?: number | null;
   output_price_per_1k?: number | null;
+  kind?: string;
 }) => api<{ model_id: string; status: string }>("POST", "/models", input);
 export const updateModel = (
   id: string,
@@ -314,6 +315,7 @@ export const updateModel = (
     provider?: string;
     upstream_url?: string;
     upstream_model?: string;
+    kind?: string;
     visible_roles?: string[] | null;
     input_price_per_1k?: number | null;
     output_price_per_1k?: number | null;
@@ -360,6 +362,7 @@ export interface KbDocumentItem {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  semantic_chunks: number;
 }
 export const listKbDocuments = (sourceId: string) =>
   api<{ source_id: string; source_name: string; documents: KbDocumentItem[] }>(
@@ -367,11 +370,24 @@ export const listKbDocuments = (sourceId: string) =>
     `/context-sources/${encodeURIComponent(sourceId)}/documents`,
   );
 export const addKbDocument = (sourceId: string, input: { title: string; text: string }) =>
-  api<{ document_id: string; title: string; chunk_count: number; replaced: boolean }>(
-    "POST",
-    `/context-sources/${encodeURIComponent(sourceId)}/documents`,
-    input,
-  );
+  api<{
+    document_id: string;
+    title: string;
+    chunk_count: number;
+    replaced: boolean;
+    semantic_chunks: number;
+    semantic_dim: number;
+    semantic_model: string | null;
+    semantic_error: string | null;
+  }>("POST", `/context-sources/${encodeURIComponent(sourceId)}/documents`, input);
+export const reindexContextSource = (sourceId: string) =>
+  api<{
+    source_id: string;
+    chunks: number;
+    semantic_chunks: number;
+    semantic_dim: number;
+    semantic_model: string;
+  }>("POST", `/context-sources/${encodeURIComponent(sourceId)}/reindex`);
 export const deleteKbDocument = (sourceId: string, documentId: string) =>
   api<{ source_id: string; document_id: string; deleted: boolean }>(
     "POST",
@@ -639,6 +655,7 @@ export interface ModelItem {
   upstream_url: string;
   upstream_model: string;
   status: string;
+  kind: string;
   visible_roles: string[];
   input_price_per_1k: number | null;
   output_price_per_1k: number | null;

@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.15.0（控制面 `control_plane` 0.15.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号 + 服务账号/服务令牌）、上下文服务（知识源目录 + 检索代理、**内置向量知识库**、MCP 工具目录与只读 MCP 传输代理）、Agent 预设模板（**可挂载知识源**）、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理、对外 OpenAPI 文档与平台 MCP 端点，以及资源级授权（resource_grants）；0.15.0 在 0.14.0 基础上新增内置知识库 `kind=builtin`（migration v24：`kb_documents`/`kb_chunks`，本地哈希向量检索，文档入库/删除接口 `…/documents`）与预设挂载知识源 `context_sources`（`/api/me/preset` 与平台 MCP `get_my_preset` 返回按可见性过滤的 `resolved_context_sources`））。
+> 适用版本：server v0.16.0（控制面 `control_plane` 0.16.0，含 V1.1 企业模型网关、模型目录（chat / embedding 两类）、个人接入（访问令牌 PAT + 个人模型账号 + 服务账号/服务令牌）、上下文服务（知识源目录 + 检索代理、内置向量知识库 + **语义 embedding 混合检索**、MCP 工具目录与只读 MCP 传输代理）、Agent 预设模板（可挂载知识源）、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理、对外 OpenAPI 文档与平台 MCP 端点，以及资源级授权（resource_grants）；0.16.0（V1.2 C1）在 0.15.0 基础上新增模型目录 `kind=embedding` 条目（migration v25：`models.kind` + `kb_chunks.semantic_embedding/semantic_dim/semantic_model`）：内置知识库入库时按启用的 embedding 模型（OpenAI 兼容 `/embeddings`，走组织凭证池）写入语义向量，检索按 0.65×语义 + 0.35×词汇融合排序，新增 `POST /api/context-sources/{id}/reindex` 重建语义索引；embedding 未配置或上游失败时自动退回纯词汇检索；`/v1/models` 与 `/v1/chat/completions` 只服务 `kind=chat` 模型）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -18,7 +18,7 @@
 发行包内容（自包含，客户只需 Docker）：
 
 ```
-control_plane/            # 控制面源码（FastAPI，55 个模块，非 root uid 10001 运行）
+control_plane/            # 控制面源码（FastAPI，56 个模块，非 root uid 10001 运行）
 apps/console/dist/        # 管理台静态产物（预构建，无需 Node 环境）
 deploy/server/
   docker-compose.yml      # console 发布 80/443；control-plane 仅内部 8000
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.15.0.tar.gz
-cd LingGenAI-Enterprise-Server-0.15.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.15.0.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.16.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.16.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.16.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -478,6 +478,36 @@ curl -sS -X POST https://<地址>/api/presets -H "Authorization: Bearer <会话�
 curl -sS https://<地址>/api/me/preset -H "Authorization: Bearer <PAT>"
 ```
 
+### 7.14 知识库语义检索（embedding 模型与混合排序，V1.2 C1）
+
+**模型目录 `kind = "embedding"`（migration v25 给 `models` 加 `kind`，默认 `'chat'`）**
+
+- `POST /api/models` 新增 `kind`（`chat` | `embedding`，默认 `chat`；其他值 400）；`POST /api/models/{id}` 可用 `kind` 更正类型；列表与序列化含 `kind`；审计 `model.create` 记 `kind`。
+- 只有 `kind=chat` 的条目出现在 `GET /v1/models`、可被 `POST /v1/chat/completions` 调用（含降级目标）与平台 MCP `list_models`；embedding 条目不进入对话网关。
+- embedding 条目的 `upstream_url` 填上游**完整 `/embeddings` 地址**（OpenAI 兼容），`provider` 对应组织凭证池；知识库调用固定取该组织**按名称排序第一个启用的 embedding 模型**，使用组织凭证（不取个人凭证）。
+
+**入库与检索**
+
+- `POST /api/context-sources/{id}/documents` 响应新增 `semantic_chunks`、`semantic_dim`、`semantic_model`、`semantic_error`：有启用 embedding 模型时为每个分块写入 L2 归一化语义向量（`kb_chunks.semantic_embedding` / `semantic_dim` / `semantic_model`，每批 16 条、单条输入截断 8000 字）；无 embedding 模型则 `semantic_chunks=0`、`semantic_model=null`；上游/凭据失败**不阻断入库**（文档照常创建，`semantic_chunks=0` 且 `semantic_error` 给出原因）。
+- `GET /api/context-sources/{id}/documents` 每条文档新增 `semantic_chunks`（已有语义向量的分块数）。
+- 检索 `POST /api/context/sources/{id}/retrieve` 与平台 MCP `retrieve_context`：`hits[].score = 0.65 × max(语义余弦, 0) + 0.35 × max(词汇余弦, 0)`，并附 `lexical_score` / `semantic_score`（无语义向量或查询未嵌入时 `semantic_score=null`；缺语义向量的分块只保留 0.35 × 词汇分）；`raw.engine = "hybrid-hashing+embedding"`（语义生效时）或 `"builtin-hashing-vector"`，`raw.semantic_model` 为当前 embedding 模型名，`raw.semantic_error` 为查询嵌入失败原因；无 embedding 模型时两者为 `null`。
+- `POST /api/context-sources/{id}/reindex`（`context.manage` 或该源 B8 `manage` 授权；仅 builtin 源）：用当前启用的 embedding 模型为整库分块重算语义向量（先算后写，失败 502 且旧向量不变）；无启用 embedding 模型 400；响应 `{"source_id","chunks","semantic_chunks","semantic_dim","semantic_model"}`；审计 `context_source.reindex`。
+- 控制台：模型目录页新增「类型」选择与列（chat / embedding（向量））；上下文服务页内置知识库文档面板新增「语义」列（已嵌入/总分块）与「重建语义索引」按钮，入库提示含语义向量条数或缺失原因。
+
+```bash
+# 1) 登记 embedding 模型（OpenAI 兼容 /embeddings 完整地址）
+curl -sS -X POST https://<地址>/api/models -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" -d '{"name":"emb-small","provider":"localemb","kind":"embedding",
+  "upstream_url":"https://emb.example.com/v1/embeddings","upstream_model":"text-embed-3"}'
+# 2) 入库文档（自动写入语义向量）或为存量文档重建语义索引
+curl -sS -X POST https://<地址>/api/context-sources/src_…/documents -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" -d '{"title":"设备点检规程","text":"…正文…"}'
+curl -sS -X POST https://<地址>/api/context-sources/src_…/reindex -H "Authorization: Bearer <会话令牌>"
+# 3) 混合检索（响应 raw.engine=hybrid-hashing+embedding，hits 含 semantic_score/lexical_score）
+curl -sS -X POST https://<地址>/api/context/sources/src_…/retrieve -H "Authorization: Bearer <PAT>" \
+  -H "Content-Type: application/json" -d '{"query":"机器检查","top_k":3}'
+```
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -486,7 +516,7 @@ curl -sS https://<地址>/api/me/preset -H "Authorization: Bearer <PAT>"
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.15.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.16.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -507,6 +537,7 @@ curl -sS https://<地址>/api/me/preset -H "Authorization: Bearer <PAT>"
 | 21 | 服务账号 / 对外 API / 平台 MCP 端点（V1.1 增量） | 管理员在「服务账号」页创建服务账号（指派 `user` 角色）并签发 `eap_svc_…` 令牌（明文仅显示一次）；用该令牌调 `GET /api/v1/models` 成功且只看到该角色可见的模型，调 `GET /api/service-accounts` 得 401；吊销令牌或停用服务账号后立即 401；`GET /api/public-api/openapi.json` 无需鉴权返回 OpenAPI 3.1 契约（含 `/v1/models`…`/mcp` 共 11 个路径）；「对外 API」页展示端点表与 curl 示例；`POST /api/mcp` 依次完成 `initialize`（返回协议版本与 `serverInfo`）、`tools/list`（5 个工具）、`tools/call` 的 `list_models` / `list_context_sources` / `retrieve_context`（经控制面代理并注入上游密钥）/ `get_my_preset`，未知方法返回 `-32601`、未知工具 `-32602`，`notifications/initialized` 返回 202，审计 `mcp_endpoint.call` 不记参数值 | ☐ |
 | 22 | 资源级授权（V1.1 增量） | 管理员在「资源授权」页（或 `POST /api/resource-grants`）把某知识源/模型/MCP 服务器（`visible_roles` 限管理员角色）以 `level=access` 授权给普通用户或团队：该用户立即在 `GET /api/context/sources`、`/v1/models`、`/api/context/tools` 看到该资源并可用（检索/调用）；撤销后恢复不可见；团队授权对其子团队成员生效；组织凭证被授予任一授权后仅获授权者可取用（其余用户取到 401/503 池空），取消全部授权或停用凭证后行为恢复；把某预设 `level=manage` 授权给无 `presets.manage` 的用户后，该用户可更新/停用该预设但看不到预设列表、对其它预设仍 403、也不能再转授权；`preset`/`skill` 的 `level=access` 返回 400；审计 `resource_grant.create`/`resource_grant.revoke` | ☐ |
 | 23 | 内置向量知识库与预设挂载知识源（V1.1 增量） | 管理员登记 `kind=builtin` 知识源（无需地址）→ 在「上下文服务」页「文档」面板（或 `POST /api/context-sources/{id}/documents`）入库两篇文档（同标题重传为覆盖）→ 普通用户用 PAT 调 `POST /api/context/sources/{id}/retrieve` 按关键词命中对应文档片段（`hits[].source` 为文档标题、`kind=builtin`、`raw.engine=builtin-hashing-vector`），平台 MCP `retrieve_context` 同样可用；删除文档后不再命中；停用或 `visible_roles` 不匹配（且无 B8 授权）一律 404；把 `builtin` 源挂到预设 `context_sources` 并指派团队 → 成员 `GET /api/me/preset` 返回 `preset.context_sources` 与按可见性过滤的 `resolved_context_sources`；引用不存在/跨组织知识源返回 400；审计 `context_source.document.create/delete` 与 `context.retrieve` 不含正文或查询原文 | ☐ |
+| 24 | 知识库语义检索（V1.2 C1） | 管理员在「模型目录」登记 `kind=embedding` 模型（上游填 `/embeddings` 地址）并确保该 provider 在凭证池有可用密钥 → 向 builtin 知识源入库文档的响应 `semantic_chunks > 0`（未配置时 `0` 且 `semantic_model=null`，上游失败时文档仍入库并给出 `semantic_error`）→ 用 PAT 调 `POST /api/context/sources/{id}/retrieve`，`raw.engine=hybrid-hashing+embedding`、命中 `hits[].semantic_score` 与 `lexical_score` 按 0.65/0.35 加权成 `score`（同义查询可命中无字面重合的文档）；停用/删除 embedding 模型或上游不可用即退回 `builtin-hashing-vector` 并标注 `semantic_error`；对存量文档执行 `POST /api/context-sources/{id}/reindex` 后 `GET …/documents` 的 `semantic_chunks` 覆盖全部分块，无启用 embedding 模型时 reindex 返回 400；`GET /api/v1/models` 不出现 embedding 条目、以 embedding 模型名调 `/v1/chat/completions` 返回 404；审计 `context_source.document.create` 含 `semantic_chunks`/`semantic_error`、`context_source.reindex` 记账 | ☐ |
 
 ---
 
@@ -551,6 +582,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 从 v0.12.x 升级到 v0.13.0：自动应用 migration v22（新增 `service_accounts`、`service_account_roles`、`service_tokens` 表），并自动补 `service_accounts.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
 从 v0.13.x 升级到 v0.14.0：自动应用 migration v23（新增 `resource_grants` 表），无新权限；存量资源在没有任何授权记录时行为不变（仍按角色可见性 / 组织共享凭证池）。
 从 v0.14.x 升级到 v0.15.0：自动应用 migration v24（新增 `kb_documents`、`kb_chunks` 表，并给 `agent_presets` 增加 `context_sources` 列，存量预设默认 `[]`），无新权限；既有外部检索源不受影响，新增知识源类型 `builtin`。
+从 v0.15.x 升级到 v0.16.0：自动应用 migration v25（`models.kind` 默认 `'chat'`；`kb_chunks` 增 `semantic_embedding`/`semantic_dim`/`semantic_model`），无新权限；存量模型全部视为对话模型，存量知识库分块无缩放向量时维持纯词汇检索，登记 `kind=embedding` 模型后可对知识源执行 reindex。
 
 ### 9.3 迁移主机
 
@@ -595,8 +627,8 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.15.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.15.0.tar.gz` 及同名 `.sha256`）。
-- 版本线说明：server 版本（0.15.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）、服务账号 / 对外 OpenAPI / 平台 MCP 端点（§7.11）、资源级授权（§7.12）、内置向量知识库与预设挂载知识源（§7.13）。
+- 本手册对应 **server v0.16.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.16.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.16.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）、服务账号 / 对外 OpenAPI / 平台 MCP 端点（§7.11）、资源级授权（§7.12）、内置向量知识库与预设挂载知识源（§7.13）、知识库语义检索（§7.14）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
 交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。

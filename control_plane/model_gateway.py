@@ -225,14 +225,16 @@ class ModelGateway:
             return [
                 entry
                 for entry in list_active_models(conn, row[5])
-                if is_visible_to(entry, role_ids)
+                if entry.kind == "chat"
+                and (
+                is_visible_to(entry, role_ids)
                 or has_grant(
                     conn,
                     org_id=row[5],
                     resource_type="model",
                     resource_id=entry.id,
                     user_id=row[1],
-                )
+                ))
             ]
 
     # -- admission --------------------------------------------------------
@@ -254,7 +256,7 @@ class ModelGateway:
                 raise HTTPException(status_code=400, detail="model is required")
             role_ids = user_role_ids(conn, user_id)
             entry = resolve_active_model(conn, org_id, requested)
-            if entry is None or not (
+            if entry is None or entry.kind != "chat" or not (
                 is_visible_to(entry, role_ids)
                 or has_grant(
                     conn,
@@ -277,7 +279,7 @@ class ModelGateway:
                         status_code=500, detail="degrade policy is missing a target model"
                     )
                 target = resolve_active_model(conn, org_id, decision.degrade_model)
-                if target is None:
+                if target is None or target.kind != "chat":
                     raise HTTPException(
                         status_code=500,
                         detail="degrade policy is missing a target model",
