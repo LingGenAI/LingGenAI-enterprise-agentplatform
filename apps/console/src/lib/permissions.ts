@@ -8,6 +8,7 @@ export type Permission =
   | "models.manage"
   | "context.manage"
   | "presets.manage"
+  | "skills.manage"
   | "audit.view"
   | "approvals.handle"
   | "license.manage"
@@ -23,6 +24,7 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     "models.manage",
     "context.manage",
     "presets.manage",
+    "skills.manage",
     "audit.view",
     "approvals.handle",
     "license.manage",
@@ -36,6 +38,7 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     "models.manage",
     "context.manage",
     "presets.manage",
+    "skills.manage",
     "audit.view",
     "approvals.handle",
     "agent.use",
@@ -83,6 +86,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { path: "/models", label: "模型目录", permission: "models.manage" },
   { path: "/context", label: "上下文服务", permission: "context.manage" },
   { path: "/presets", label: "预设模板", permission: "presets.manage" },
+  { path: "/skills", label: "技能包", permission: "skills.manage" },
   { path: "/license", label: "软件许可", permission: "license.manage", platformOnly: true },
 ];
 

@@ -30,6 +30,7 @@ from .license import LicenseError, LicenseService
 from .metrics import Metrics
 from .model_api import register_model_routes
 from .preset_api import register_preset_routes
+from .skill_api import register_skill_routes
 from .token_api import register_token_routes
 from .model_gateway import (
     StreamOpener,
@@ -244,6 +245,7 @@ def create_app(
     register_token_routes(application, database, settings)
     register_context_routes(application, database, settings, transport=context_transport)
     register_preset_routes(application, database)
+    register_skill_routes(application, database)
     register_gateway_routes(
         application,
         database,

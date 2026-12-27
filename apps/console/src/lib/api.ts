@@ -82,6 +82,53 @@ export async function api<T>(
   return (await response.json()) as T;
 }
 
+/** 上传原始字节体（技能包 ZIP），返回 JSON 响应。 */
+export async function apiUpload<T>(path: string, body: Blob, contentType: string): Promise<T> {
+  const token = getToken();
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl()}${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": contentType,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body,
+    });
+  } catch {
+    throw new ApiError(0, "控制面服务不可达，请检查网络或联系管理员");
+  }
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      (typeof detail?.detail === "string" && detail.detail) || `请求失败（${response.status}）`,
+    );
+  }
+  return (await response.json()) as T;
+}
+
+/** 下载二进制响应（技能包 ZIP）。 */
+export async function apiDownload(path: string): Promise<Blob> {
+  const token = getToken();
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl()}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    throw new ApiError(0, "控制面服务不可达，请检查网络或联系管理员");
+  }
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      (typeof detail?.detail === "string" && detail.detail) || `请求失败（${response.status}）`,
+    );
+  }
+  return await response.blob();
+}
+
 export interface SessionInfo {
   user_id: string;
   username: string;
@@ -280,6 +327,47 @@ export const unassignPreset = (id: string, input: { target_type: string; target_
   );
 export const getMyPreset = () =>
   api<{ preset: PresetContent | null; resolved_from: PresetSource | null }>("GET", "/me/preset");
+
+export const listSkills = () =>
+  api<{ skills: SkillPackageItem[]; pending: string[] }>("GET", "/skills");
+export const uploadSkill = (file: File) =>
+  apiUpload<{
+    skill_id: string;
+    name: string;
+    version: string;
+    version_id: string;
+    sha256: string;
+    size_bytes: number;
+    file_count: number;
+    created: boolean;
+  }>("/skills", file, "application/zip");
+export const setSkillVersion = (id: string, versionId: string) =>
+  api<{ skill_id: string; version_id: string; switched: boolean }>(
+    "POST",
+    `/skills/${encodeURIComponent(id)}/version`,
+    { version_id: versionId },
+  );
+export const setSkillStatus = (id: string, status: string) =>
+  api<{ skill_id: string; status: string }>("POST", `/skills/${encodeURIComponent(id)}/status`, {
+    status,
+  });
+export const bindSkill = (id: string, input: { target_type: string; target_id: string }) =>
+  api<{ skill_id: string; name: string; target_type: string; target_id: string; bound: boolean }>(
+    "POST",
+    `/skills/${encodeURIComponent(id)}/bindings`,
+    input,
+  );
+export const unbindSkill = (id: string, input: { target_type: string; target_id: string }) =>
+  api<{
+    skill_id: string;
+    name: string;
+    target_type: string;
+    target_id: string;
+    removed: boolean;
+  }>("POST", `/skills/${encodeURIComponent(id)}/bindings/remove`, input);
+export const getMySkills = () => api<{ skills: MySkill[] }>("GET", "/me/skills");
+export const downloadMySkill = (name: string) =>
+  apiDownload(`/me/skills/${encodeURIComponent(name)}/download`);
 
 export const listVisibleContextSources = () =>
   api<{ sources: VisibleContextSource[] }>("GET", "/context/sources");
@@ -507,5 +595,41 @@ export interface PresetSource {
   target_type: string;
   target_id: string;
   target_label: string;
+}
+
+export interface SkillVersionInfo {
+  id: string;
+  version: string;
+  sha256: string;
+  size_bytes: number;
+  file_count: number;
+  created_at: string;
+  is_current: boolean;
+}
+
+export interface SkillBindings {
+  presets: { id: string; name: string }[];
+  users: { id: string; username: string }[];
+}
+
+export interface SkillPackageItem {
+  id: string;
+  name: string;
+  description: string;
+  status: string;
+  current_version: SkillVersionInfo | null;
+  versions: SkillVersionInfo[];
+  bindings: SkillBindings;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MySkill {
+  name: string;
+  description: string;
+  version: string;
+  sha256: string;
+  size_bytes: number;
+  source: string;
 }
 

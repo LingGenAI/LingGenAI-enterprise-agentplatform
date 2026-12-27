@@ -15,6 +15,7 @@ import {
   listMcpServers,
   listModels,
   listPresets,
+  listSkills,
   listUsers,
 } from "@/lib/api";
 
@@ -78,6 +79,14 @@ vi.mock("@/lib/api", () => ({
   assignPreset: vi.fn(),
   unassignPreset: vi.fn(),
   getMyPreset: vi.fn(async () => ({ preset: null, resolved_from: null })),
+  listSkills: vi.fn(async () => ({ skills: [], pending: [] })),
+  uploadSkill: vi.fn(),
+  setSkillVersion: vi.fn(),
+  setSkillStatus: vi.fn(),
+  bindSkill: vi.fn(),
+  unbindSkill: vi.fn(),
+  getMySkills: vi.fn(async () => ({ skills: [] })),
+  downloadMySkill: vi.fn(),
   listPats: vi.fn(async () => ({ tokens: [] })),
   createPat: vi.fn(),
   revokePat: vi.fn(),
@@ -440,6 +449,73 @@ describe("console App authorization", () => {
     expect(container.textContent).toContain("plant");
     expect(container.textContent).toContain("解绑");
   });
+
+  it("shows the skill library with versions and bindings on the 技能包 page", async () => {
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u10",
+      username: "admin",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["org_admin"],
+      must_change_password: false,
+    });
+    vi.mocked(listSkills).mockResolvedValueOnce({
+      skills: [
+        {
+          id: "skill_1",
+          name: "mes-sop",
+          description: "MES SOP 查询与报工指引。",
+          status: "active",
+          current_version: {
+            id: "skillver_2",
+            version: "2.0.0",
+            sha256: "b".repeat(64),
+            size_bytes: 4096,
+            file_count: 3,
+            created_at: "2026-12-27T00:00:00+00:00",
+            is_current: true,
+          },
+          versions: [
+            {
+              id: "skillver_2",
+              version: "2.0.0",
+              sha256: "b".repeat(64),
+              size_bytes: 4096,
+              file_count: 3,
+              created_at: "2026-12-27T00:00:00+00:00",
+              is_current: true,
+            },
+            {
+              id: "skillver_1",
+              version: "1.0.0",
+              sha256: "a".repeat(64),
+              size_bytes: 3000,
+              file_count: 2,
+              created_at: "2026-12-26T00:00:00+00:00",
+              is_current: false,
+            },
+          ],
+          bindings: {
+            presets: [{ id: "preset_1", name: "产线助手" }],
+            users: [{ id: "user_9", username: "alice" }],
+          },
+          created_at: "2026-12-26T00:00:00+00:00",
+          updated_at: "2026-12-27T00:00:00+00:00",
+        },
+      ],
+      pending: ["ghost-skill"],
+    });
+    await renderAt("/skills");
+    expect(container.querySelector("h1")?.textContent).toBe("技能包");
+    expect(container.querySelector("nav")?.textContent ?? "").toContain("技能包");
+    expect(container.textContent).toContain("mes-sop");
+    expect(container.textContent).toContain("2.0.0");
+    expect(container.textContent).toContain("产线助手");
+    expect(container.textContent).toContain("alice");
+    expect(container.textContent).toContain("ghost-skill");
+    expect(container.textContent).toContain("设为当前");
+  });
 });
+
 
 

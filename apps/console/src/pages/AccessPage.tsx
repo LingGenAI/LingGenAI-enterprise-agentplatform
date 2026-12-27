@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import {
   createMyCredential,
   createPat,
+  downloadMySkill,
   getMyPreset,
+  getMySkills,
   listContextTools,
   listMyCredentials,
   listPats,
@@ -11,6 +13,7 @@ import {
   setMyCredentialStatus,
   type ContextTool,
   type CredentialItem,
+  type MySkill,
   type PersonalToken,
   type PresetContent,
   type PresetSource,
@@ -27,6 +30,7 @@ export default function AccessPage() {
   const [tools, setTools] = useState<ContextTool[]>([]);
   const [myPreset, setMyPreset] = useState<PresetContent | null>(null);
   const [presetSource, setPresetSource] = useState<PresetSource | null>(null);
+  const [mySkills, setMySkills] = useState<MySkill[]>([]);
   const [tokenForm, setTokenForm] = useState({ name: "", expires_in_days: 90 });
   const [issued, setIssued] = useState<{ name: string; token: string; expires_at: string } | null>(
     null,
@@ -37,12 +41,13 @@ export default function AccessPage() {
   const reload = useCallback(
     () =>
       run(async () => {
-        const [pat, mine, src, mcp, preset] = await Promise.all([
+        const [pat, mine, src, mcp, preset, skillList] = await Promise.all([
           listPats(),
           listMyCredentials(),
           listVisibleContextSources(),
           listContextTools(),
           getMyPreset(),
+          getMySkills(),
         ]);
         setTokens(pat.tokens);
         setCredentials(mine.credentials);
@@ -50,6 +55,7 @@ export default function AccessPage() {
         setTools(mcp.tools);
         setMyPreset(preset.preset);
         setPresetSource(preset.resolved_from);
+        setMySkills(skillList.skills);
       }),
     [run],
   );
@@ -265,6 +271,47 @@ export default function AccessPage() {
           </>
         ) : (
           <p className="muted">当前未绑定任何 Agent 预设。</p>
+        )}
+      </div>
+
+      <div className="card">
+        <h2>我的技能包</h2>
+        <p className="muted">
+          来自生效预设的「技能」与直接绑定到你的技能包（仅启用中）。个人 agent 调{" "}
+          <code>GET /api/me/skills</code> 获取同一列表，再按{" "}
+          <code>GET /api/me/skills/{"{name}"}/download</code> 拉取 ZIP 并校验返回头{" "}
+          <code>X-Skill-Sha256</code>。
+        </p>
+        {mySkills.length === 0 ? (
+          <p className="muted">当前没有可用的技能包。</p>
+        ) : (
+          <ul>
+            {mySkills.map((skill) => (
+              <li key={skill.name}>
+                {skill.name} <span className="muted">v{skill.version}</span>{" "}
+                <span className="muted">
+                  （{skill.source === "preset" ? "预设" : "直接绑定"} · sha256{" "}
+                  {skill.sha256.slice(0, 12)}…）
+                </span>{" "}
+                <button
+                  className="btn secondary small"
+                  onClick={() =>
+                    void run(async () => {
+                      const blob = await downloadMySkill(skill.name);
+                      const url = URL.createObjectURL(blob);
+                      const anchor = document.createElement("a");
+                      anchor.href = url;
+                      anchor.download = `${skill.name}-${skill.version}.zip`;
+                      anchor.click();
+                      URL.revokeObjectURL(url);
+                    })
+                  }
+                >
+                  下载 ZIP
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 

@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.8.0（控制面 `control_plane` 0.8.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号）、上下文服务（知识源目录 + 检索代理、MCP 工具目录）与 **Agent 预设模板**；0.8.0 在 0.7.0 基础上新增 `/api/presets`、`/api/presets/{id}`、`/api/presets/{id}/status`、`/api/presets/{id}/assignments`、`/api/presets/{id}/assignments/remove`、`/api/me/preset` 与 `presets.manage` 权限）。
+> 适用版本：server v0.9.0（控制面 `control_plane` 0.9.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号）、上下文服务（知识源目录 + 检索代理、MCP 工具目录）、Agent 预设模板与 **技能包管理**；0.9.0 在 0.8.0 基础上新增 `/api/skills`、`/api/skills/{id}/version`、`/api/skills/{id}/status`、`/api/skills/{id}/bindings`、`/api/skills/{id}/bindings/remove`、`/api/me/skills`、`/api/me/skills/{name}/download` 与 `skills.manage` 权限）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -18,7 +18,7 @@
 发行包内容（自包含，客户只需 Docker）：
 
 ```
-control_plane/            # 控制面源码（FastAPI，39 个模块，非 root uid 10001 运行）
+control_plane/            # 控制面源码（FastAPI，41 个模块，非 root uid 10001 运行）
 apps/console/dist/        # 管理台静态产物（预构建，无需 Node 环境）
 deploy/server/
   docker-compose.yml      # console 发布 80/443；control-plane 仅内部 8000
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.8.0.tar.gz
-cd LingGenAI-Enterprise-Server-0.8.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.8.0.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.9.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.9.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.9.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -264,6 +264,33 @@ curl -sS https://<地址>/api/me/preset -H "Authorization: Bearer $EAP_PAT"
 
 约束：同组织预设名唯一；`system_prompt` ≤ 8000 字；`skills` / `tools` 各 ≤ 50 项、每项 ≤ 64 字（自动去重）；`model` 不在模型目录或 `quota_policy_id` 不属于本组织返回 400；管理操作审计 `preset.create/update/status/assign/unassign`。
 
+### 7.7 技能包管理（V1.1 增量）
+
+把 Hermes 技能（根目录或单层目录下的 `SKILL.md` + `scripts/` + `references/` + `templates/`）打成 ZIP 上传到组织技能库，版本化保存并下发到目标员工的个人 agent / 桌面端；桌面端把下载的 ZIP 解压到 `~/.hermes/skills/<name>/` 后，Hermes 技能加载器即把 `SKILL.md` 的 `description` 注入提示词索引。
+
+1. **上传**：控制台「资源管理 → 技能包」选择 ZIP →「上传」；API：`POST /api/skills`（原始 ZIP 作请求体，`Content-Type: application/zip`；可选查询 `?name=&version=&description=` 覆盖 frontmatter）。需 `skills.manage` 权限（组织管理员默认拥有）。同名再传即新增版本并设为当前，同版本重复上传返回 400。
+2. **校验**（不过一律 400，超大 413）：ZIP ≤ 2 MiB、≤ 200 个文件、解压后 ≤ 8 MiB；拒绝符号链接、加密条目、绝对路径、`..`、反斜杠；恰好一个 `SKILL.md`（UTF-8，frontmatter 取 `name`/`description`/`version`，缺省版本 `1.0.0`），所有文件必须在同一技能目录内；名称 `^[a-z0-9][a-z0-9_-]{0,63}$`；`__MACOSX/`、`.DS_Store` 自动忽略。控制面规范化重打包并记录 `sha256`（即下载时 `X-Skill-Sha256`）。
+3. **版本与状态**：`POST /api/skills/{id}/version` 体 `{"version_id":"…"}` 回滚当前版本；`POST /api/skills/{id}/status`（`active` / `disabled`）。
+4. **绑定**：`POST /api/skills/{id}/bindings` 体 `{"target_type":"user"|"preset","target_id":"…"}`；解绑 `POST /api/skills/{id}/bindings/remove`。绑定到预设 = 把技能名追加进该预设的 `skills` 列表（预设模板页同步可见）；绑定到用户记入 `skill_assignments`。`GET /api/skills` 返回每包当前版本、历史版本、绑定（`bindings.presets` / `bindings.users`）与 `pending`（预设引用了但还没上传的技能名）。
+5. **员工 / agent 同步**（会话令牌或 PAT 均可，需 `agent.use`）：
+   - `GET /api/me/skills` → 本人生效技能 = 生效预设技能名 ∩ 启用技能包 ∪ 直接绑定给本人的启用技能包：`[{"name","description","version","sha256","size_bytes","source":"preset"|"user"}]`；
+   - `GET /api/me/skills/{name}/download` → 当前版本 ZIP（`application/zip`），响应头 `X-Skill-Version`、`X-Skill-Sha256`；不可见或已停用 → 404。
+
+```bash
+# 管理面（管理员会话令牌）
+curl -sS -X POST "https://<地址>/api/skills" -H "Authorization: Bearer $EAP_TOKEN" \
+  -H "Content-Type: application/zip" --data-binary @mes-sop-1.0.0.zip
+curl -sS -X POST "https://<地址>/api/skills/<skill_id>/bindings" -H "Authorization: Bearer $EAP_TOKEN" \
+  -H "Content-Type: application/json" -d '{"target_type":"preset","target_id":"<preset_id>"}'
+
+# 员工视角（PAT）：同步 + 下载 + 校验
+curl -sS https://<地址>/api/me/skills -H "Authorization: Bearer $EAP_PAT"
+curl -sS -OJ https://<地址>/api/me/skills/mes-sop/download -H "Authorization: Bearer $EAP_PAT"
+shasum -a 256 mes-sop-*.zip   # 与列表里的 sha256 一致
+```
+
+审计：`skill.upload` / `skill.version` / `skill.status` / `skill.bind` / `skill.unbind`。
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -272,7 +299,7 @@ curl -sS https://<地址>/api/me/preset -H "Authorization: Bearer $EAP_PAT"
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.8.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.9.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -285,6 +312,7 @@ curl -sS https://<地址>/api/me/preset -H "Authorization: Bearer $EAP_PAT"
 | 13 | 个人接入（V1.1 增量） | 员工账号在「个人接入」生成 PAT → 用 PAT 调 `/api/v1/models` 返回 200；吊销后同令牌返回 401；登记个人模型账号后调用（用量记录 `credential_id` 为个人凭证 `ucred_…`），禁用个人凭证后回退组织池 | ☐ |
 | 14 | 上下文服务（V1.1 增量） | 管理员在「上下文服务」登记知识源（含密钥）与 MCP 工具 → 员工用 PAT 调 `GET /api/context/sources` 可见、`POST /api/context/sources/{id}/retrieve` 返回 `hits`（上游收到解密后的密钥）；审计 `context.retrieve` 无查询原文；停用或不可见返回 404；`GET /api/context/tools` 列出可见 MCP 工具 | ☐ |
 | 15 | Agent 预设模板（V1.1 增量） | 管理员在「预设模板」登记预设（提示词 + 默认模型 + 技能 + 工具 + 配额引用）并指派给团队 → 该团队**新建**员工用 PAT 调 `GET /api/me/preset` 立即返回该预设（`resolved_from.target_type=team`）；给该员工单独指派其它预设后改为用户绑定；停用预设后回落团队/上级团队或返回 `preset:null` | ☐ |
+| 16 | 技能包管理（V1.1 增量） | 管理员在「技能包」上传 SKILL.md 技能包 ZIP → 绑定到预设或用户 → 目标员工（PAT）调 `GET /api/me/skills` 可见（含版本与 sha256）、`GET /api/me/skills/{name}/download` 拿到 ZIP（`X-Skill-Sha256` 与内容一致）；传入新版后下载变为新版本、回滚后恢复；停用或未绑定返回 404；非法 ZIP（缺 SKILL.md/越界路径/超大）返回 400/413 | ☐ |
 
 ---
 
@@ -322,6 +350,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 从 v0.5.x 升级到 v0.6.0：自动应用 migration v15（`personal_access_tokens`、`user_credentials`，并重建 `usage_records` 让 `credential_id` 兼容个人/组织两类凭证 id），既有数据保留。
 从 v0.6.x 升级到 v0.7.0：自动应用 migration v16（`context_sources`、`mcp_servers` 两张追加表），并自动补 `context.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
 从 v0.7.x 升级到 v0.8.0：自动应用 migration v17（`agent_presets`、`agent_preset_assignments` 两张追加表），并自动补 `presets.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
+从 v0.8.x 升级到 v0.9.0：自动应用 migration v18（`skill_packages`、`skill_versions`、`skill_assignments` 三张追加表），并自动补 `skills.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
 
 ### 9.3 迁移主机
 
@@ -366,8 +395,8 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.8.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.8.0.tar.gz` 及同名 `.sha256`）。
-- 版本线说明：server 版本（0.8.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）与 Agent 预设模板（§7.6）。
+- 本手册对应 **server v0.9.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.9.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.9.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）与技能包管理（§7.7）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
 交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。

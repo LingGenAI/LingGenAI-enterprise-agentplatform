@@ -13,6 +13,7 @@ const paths = {
   models: "M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5M12 12v10",
   context: "M4 5h16v5H4zM4 14h16v5H4zM7 7.5h.1M7 16.5h.1",
   presets: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h4",
+  skills: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5",
   access: "M12 15a4 4 0 1 1-8 0 4 4 0 0 1 8 0M11 15h10M18 15v3M21 15v3",
   audit: "M19 12V3H4v18h8M8 7h7M8 11h4M19 16a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M18 19l3 3",
   license: "M19 9a7 7 0 1 1-14 0 7 7 0 1 1 14 0M8 15l-1 7 5-3 5 3-1-7M9 9l2 2 4-4",

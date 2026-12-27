@@ -586,6 +586,52 @@ MIGRATIONS = (
             "CREATE INDEX idx_agent_preset_assignments_preset ON agent_preset_assignments (preset_id)",
         ),
     ),
+    Migration(
+        version=18,
+        name="skill_packages_versions_and_assignments",
+        statements=(
+            """
+            CREATE TABLE skill_packages (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                current_version_id TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_skill_packages_org ON skill_packages (org_id)",
+            """
+            CREATE TABLE skill_versions (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                package_id TEXT NOT NULL REFERENCES skill_packages(id) ON DELETE CASCADE,
+                version TEXT NOT NULL,
+                sha256 TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                file_count INTEGER NOT NULL,
+                manifest_json TEXT NOT NULL DEFAULT '{}',
+                archive BLOB NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (package_id, version)
+            )
+            """,
+            "CREATE INDEX idx_skill_versions_package ON skill_versions (package_id)",
+            """
+            CREATE TABLE skill_assignments (
+                org_id TEXT NOT NULL,
+                skill_id TEXT NOT NULL REFERENCES skill_packages(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (org_id, skill_id, user_id)
+            )
+            """,
+            "CREATE INDEX idx_skill_assignments_user ON skill_assignments (org_id, user_id)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

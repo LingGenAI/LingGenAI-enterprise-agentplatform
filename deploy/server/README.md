@@ -192,6 +192,37 @@ curl -sS https://<主机名>/api/presets/<preset_id>/assignments -H "Authorizati
 curl -sS https://<主机名>/api/me/preset -H "Authorization: Bearer $EAP_PAT"
 ```
 
+## 技能包管理（V1.1 增量）
+
+把 Hermes 技能打包成 ZIP 上传到组织技能库，版本化保存，按预设或用户下发，个人 agent / 桌面端经 `/api/me/skills` 同步。
+
+**管理面（控制台 → 资源管理 → 技能包，`/skills`；需 `skills.manage`，组织管理员默认拥有）**
+
+- 上传：`POST /api/skills`（原始 ZIP 作请求体，`Content-Type: application/zip`；可选查询覆盖 `?name=&version=&description=`）→ `201 {"skill_id","name","version","version_id","sha256","size_bytes","file_count","created"}`。同名再传即新增版本并设为当前；同版本重复上传返回 400。
+- 校验：≤ 2 MiB（超出 413）、≤ 200 个文件、解压后 ≤ 8 MiB；拒绝符号链接、加密条目、绝对路径、`..`、反斜杠；ZIP 根或单层目录下须恰好一个 `SKILL.md`（UTF-8，YAML frontmatter 取 `name`/`description`/`version`，缺省版本 1.0.0）；名称 `^[a-z0-9][a-z0-9_-]{0,63}$`；`__MACOSX/` 与 `.DS_Store` 自动忽略。存档会规范化重打包并记录 `sha256`。
+- 版本与状态：`POST /api/skills/{id}/version`（体 `{"version_id":"…"}` 回滚当前版本）、`POST /api/skills/{id}/status`（`active`/`disabled`）。
+- 绑定：`POST /api/skills/{id}/bindings`，体 `{"target_type":"user"|"preset","target_id":"…"}`；`POST /api/skills/{id}/bindings/remove` 解绑。绑定到 `preset` 即把技能名追加进该预设的 `skills` 列表（预设页同时可见）；绑定到 `user` 记入 `skill_assignments`。
+- 列表：`GET /api/skills` → 每包当前版本、历史版本、绑定（`bindings.presets`/`bindings.users`）及 `pending`（预设引用了但还没上传的技能名）。
+
+**员工 / agent 侧（会话令牌或 PAT 均可，需 `agent.use`）**
+
+- `GET /api/me/skills` → 本人生效技能（生效预设的技能名 ∩ 启用技能包 ∪ 直接绑定给本人的启用技能包）：`[{"name","description","version","sha256","size_bytes","source":"preset"|"user"}]`。
+- `GET /api/me/skills/{name}/download` → 当前版本 ZIP 字节（`application/zip`），响应头 `X-Skill-Version`、`X-Skill-Sha256`；不在本人生效集合内或已停用返回 404。
+
+审计：`skill.upload` / `skill.version` / `skill.status` / `skill.bind` / `skill.unbind`。
+
+```bash
+# 管理面：上传技能包（ZIP 直接作请求体）
+curl -sS -X POST "https://<主机名>/api/skills" -H "Authorization: Bearer $EAP_TOKEN" \
+  -H "Content-Type: application/zip" --data-binary @mes-sop-1.0.0.zip
+# 绑定到预设（或 target_type=user 绑定到用户）
+curl -sS -X POST "https://<主机名>/api/skills/<skill_id>/bindings" -H "Authorization: Bearer $EAP_TOKEN" \
+  -H "Content-Type: application/json" -d '{"target_type":"preset","target_id":"<preset_id>"}'
+# 员工视角（PAT）：同步列表 + 下载
+curl -sS https://<主机名>/api/me/skills -H "Authorization: Bearer $EAP_PAT"
+curl -sS -OJ https://<主机名>/api/me/skills/mes-sop/download -H "Authorization: Bearer $EAP_PAT"
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

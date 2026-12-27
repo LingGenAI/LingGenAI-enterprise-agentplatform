@@ -26,6 +26,7 @@ const descriptions: Record<string, string> = {
   个人接入: "为个人 agent 生成访问令牌（PAT），并可登记自己的模型账号密钥。",
   上下文服务: "注册企业知识源（RAGFlow / Dify / HTTP 检索）与 MCP 工具目录，按角色控制可见性，供个人 agent 调用。",
   预设模板: "把系统提示词、默认模型、技能、工具与配额引用打包成 Agent 预设，指派给团队或用户，用户按「本人绑定 → 所属团队 → 上级团队」继承生效预设。",
+  技能包: "上传 Hermes 技能包 ZIP（SKILL.md + 脚本/参考文件）到组织技能库，版本化管理并绑定预设或用户，个人 agent 经 /api/me/skills 同步下发。",
   软件许可: "查看席位和有效期，导入 LingGen License Center 签发的离线许可。",
 };
 

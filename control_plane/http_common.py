@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from fastapi import HTTPException
 
+from .rbac import has_permission
 from .sessions import verify_session
+from .tokens import verify_gateway_token
 
 
 def bearer_token(authorization: str | None) -> str:
@@ -25,4 +27,15 @@ def authenticated_user(conn, authorization: str | None) -> tuple:
     return row
 
 
-__all__ = ["authenticated_user", "bearer_token"]
+def gateway_actor(conn, authorization: str) -> tuple:
+    """Resolve a gateway caller (dashboard session or PAT) holding ``agent.use``."""
+
+    row = verify_gateway_token(conn, bearer_token(authorization))
+    if row is None:
+        raise HTTPException(status_code=401, detail="unknown or expired token")
+    if not has_permission(conn, row[1], "agent.use"):
+        raise HTTPException(status_code=403, detail="agent.use is required")
+    return row
+
+
+__all__ = ["authenticated_user", "bearer_token", "gateway_actor"]
