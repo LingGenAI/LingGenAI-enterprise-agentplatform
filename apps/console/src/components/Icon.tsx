@@ -29,6 +29,8 @@ const paths = {
   eye: "M2 12Q12-4 22 12 12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   hidden: "M3 3l18 18M7 7a19 19 0 0 0-5 5q6 10 14 6M10 5q7-1 12 7l-3 4",
   plus: "M12 4v16M4 12h16",
+  "service-accounts": "M5 8h14v10H5zM9 12h.1M15 12h.1M9 15h6M12 4v4M8 18v2M16 18v2",
+  developer: "M8 7l-5 5 5 5M16 7l5 5-5 5M13 5l-2 14",
   upload: "M12 16V3M6 9l6-6 6 6M4 15v6h16v-6",
 };
 

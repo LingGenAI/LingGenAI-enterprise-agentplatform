@@ -10,6 +10,7 @@ export type Permission =
   | "presets.manage"
   | "skills.manage"
   | "clients.manage"
+  | "service_accounts.manage"
   | "audit.view"
   | "approvals.handle"
   | "license.manage"
@@ -27,6 +28,7 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     "presets.manage",
     "skills.manage",
     "clients.manage",
+    "service_accounts.manage",
     "audit.view",
     "approvals.handle",
     "license.manage",
@@ -42,6 +44,7 @@ export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
     "presets.manage",
     "skills.manage",
     "clients.manage",
+    "service_accounts.manage",
     "audit.view",
     "approvals.handle",
     "agent.use",
@@ -77,6 +80,7 @@ export interface NavEntry {
 /** 管理台导航：每项声明所需权限，无权限即不显示（后端仍独立强制校验）。 */
 export const NAV_ENTRIES: readonly NavEntry[] = [
   { path: "/access", label: "个人接入", permission: "agent.use" },
+  { path: "/developer", label: "对外 API", permission: "agent.use" },
   { path: "/orgs", label: "组织管理", permission: "users.manage" },
   { path: "/users", label: "用户与团队", permission: "users.manage" },
   { path: "/devices", label: "设备管理", permission: "users.manage" },
@@ -91,6 +95,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { path: "/presets", label: "预设模板", permission: "presets.manage" },
   { path: "/skills", label: "技能包", permission: "skills.manage" },
   { path: "/client-versions", label: "客户端版本", permission: "clients.manage" },
+  { path: "/service-accounts", label: "服务账号", permission: "service_accounts.manage" },
   { path: "/license", label: "软件许可", permission: "license.manage", platformOnly: true },
 ];
 

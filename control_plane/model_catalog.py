@@ -329,9 +329,16 @@ def set_model_pricing(
     return cursor.rowcount > 0
 
 
-def user_role_ids(conn: sqlite3.Connection, user_id: str) -> set[str]:
+def user_role_ids(conn: sqlite3.Connection, principal_id: str) -> set[str]:
+    """Role ids of a user or service account (visibility checks for both principals)."""
+
     rows = conn.execute(
-        "SELECT role_id FROM user_roles WHERE user_id = ?", (user_id,)
+        """
+        SELECT role_id FROM user_roles WHERE user_id = ?
+        UNION
+        SELECT role_id FROM service_account_roles WHERE service_account_id = ?
+        """,
+        (principal_id, principal_id),
     ).fetchall()
     return {row[0] for row in rows}
 

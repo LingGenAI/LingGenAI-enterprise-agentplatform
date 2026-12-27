@@ -114,6 +114,17 @@ vi.mock("@/lib/api", () => ({
   updateClientRelease: vi.fn(),
   setClientReleaseStatus: vi.fn(),
   setClientVersionPolicy: vi.fn(),
+  getServiceAccounts: vi.fn(async () => ({ accounts: [] })),
+  createServiceAccount: vi.fn(),
+  updateServiceAccount: vi.fn(),
+  setServiceAccountStatus: vi.fn(),
+  createServiceToken: vi.fn(),
+  revokeServiceToken: vi.fn(),
+  getPublicOpenApi: vi.fn(async () => ({
+    openapi: "3.1.0",
+    info: { title: "LingGenAI Enterprise Server — External API", version: "0.13.0" },
+    paths: {},
+  })),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -716,7 +727,100 @@ describe("console App authorization", () => {
       canary_percent: undefined,
     });
   });
+
+  it("shows the service accounts page and reveals a freshly issued service token once", async () => {
+    const api = await import("@/lib/api");
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u3",
+      username: "admin",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["org_admin"],
+      must_change_password: false,
+    });
+    vi.mocked(api.getServiceAccounts).mockResolvedValueOnce({
+      accounts: [
+        {
+          id: "sa_1",
+          name: "ci-bot",
+          description: "CI 集成",
+          status: "active",
+          roles: [{ id: "builtin:user", name: "user" }],
+          tokens: [
+            {
+              id: "stk_1",
+              name: "ci",
+              scopes: ["agent.use"],
+              expires_at: "2027-03-27T00:00:00+00:00",
+              last_used_at: null,
+              created_at: "2026-12-27T00:00:00+00:00",
+              status: "active",
+            },
+          ],
+          last_used_at: null,
+          created_at: "2026-12-27T00:00:00+00:00",
+        },
+      ],
+    });
+    vi.mocked(api.createServiceToken).mockResolvedValueOnce({
+      token_id: "stk_2",
+      token: "eap_svc_demo-token-once",
+      name: "nightly",
+      scopes: ["agent.use"],
+      expires_at: "2027-03-27T00:00:00+00:00",
+    });
+    await renderAt("/service-accounts");
+    expect(container.querySelector("h1")?.textContent).toBe("服务账号");
+    expect(container.querySelector("nav")?.textContent ?? "").toContain("服务账号");
+    expect(container.textContent).toContain("ci-bot");
+    expect(container.textContent).toContain("CI 集成");
+    expect(container.textContent).toContain("有效");
+
+    const tokenInput = container.querySelector<HTMLInputElement>('input[placeholder="如 sync-nightly"]');
+    expect(tokenInput).toBeTruthy();
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+    await act(async () => {
+      setter?.call(tokenInput, "nightly");
+      tokenInput?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      tokenInput?.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.createServiceToken).toHaveBeenCalledWith("sa_1", { name: "nightly", expires_in_days: 90 });
+    expect(container.textContent).toContain("只显示这一次");
+    expect(container.textContent).toContain("eap_svc_demo-token-once");
+  });
+
+  it("renders the external API document on the 对外 API page", async () => {
+    const api = await import("@/lib/api");
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u2",
+      username: "alice",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["user"],
+      must_change_password: false,
+    });
+    vi.mocked(api.getPublicOpenApi).mockResolvedValueOnce({
+      openapi: "3.1.0",
+      info: { title: "LingGenAI Enterprise Server — External API", version: "0.13.0" },
+      paths: {
+        "/v1/models": { get: { summary: "列出可用模型", tags: ["模型网关"] } },
+        "/mcp": { post: { summary: "平台 MCP Server（JSON-RPC 2.0 over HTTP）", tags: ["MCP 端点"] } },
+      },
+    });
+    await renderAt("/developer");
+    expect(container.querySelector("h1")?.textContent).toBe("对外 API");
+    expect(container.querySelector("nav")?.textContent ?? "").toContain("对外 API");
+    expect(container.textContent).toContain("共 2 个端点");
+    expect(container.textContent).toContain("/v1/models");
+    expect(container.textContent).toContain("列出可用模型");
+    expect(container.textContent).toContain("模型网关");
+    expect(
+      container.querySelector('a[href="https://cp.example.com/public-api/openapi.json"]'),
+    ).toBeTruthy();
+  });
 });
-
-
-

@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.12.0（控制面 `control_plane` 0.12.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号）、上下文服务（知识源目录 + 检索代理、MCP 工具目录与**只读 MCP 传输代理**）、Agent 预设模板、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理；0.12.0 在 0.11.0 基础上新增 `/api/context/mcp/{id}/tools`、`/api/context/mcp/{id}/call`，`/api/mcp-servers` 增 `proxy_mode`/`secret`/`read_only_tools`）。
+> 适用版本：server v0.13.0（控制面 `control_plane` 0.13.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号 + **服务账号/服务令牌**）、上下文服务（知识源目录 + 检索代理、MCP 工具目录与只读 MCP 传输代理）、Agent 预设模板、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理，以及**对外 OpenAPI 文档**与**平台 MCP 端点**；0.13.0 在 0.12.0 基础上新增 `/api/service-accounts`（含 `/{id}`、`/{id}/status`、`/{id}/tokens`、`/{id}/tokens/{token_id}/revoke`）、`GET /api/public-api/openapi.json`、`POST /api/mcp` 与 `service_accounts.manage` 权限）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -18,7 +18,7 @@
 发行包内容（自包含，客户只需 Docker）：
 
 ```
-control_plane/            # 控制面源码（FastAPI，49 个模块，非 root uid 10001 运行）
+control_plane/            # 控制面源码（FastAPI，53 个模块，非 root uid 10001 运行）
 apps/console/dist/        # 管理台静态产物（预构建，无需 Node 环境）
 deploy/server/
   docker-compose.yml      # console 发布 80/443；control-plane 仅内部 8000
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.12.0.tar.gz
-cd LingGenAI-Enterprise-Server-0.12.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.12.0.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.13.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.13.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.13.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -369,6 +369,48 @@ curl -sS -X POST https://<地址>/api/context/mcp/<server_id>/call -H "Authoriza
   -H "Content-Type: application/json" -d '{"tool":"read_table","arguments":{"table":"orders"}}'
 ```
 
+### 7.11 服务账号 / 对外 OpenAPI 文档 / 平台 MCP 端点（V1.1 增量）
+
+**A. 服务账号与服务令牌**（migration v22：`service_accounts`、`service_account_roles`、`service_tokens`；权限 `service_accounts.manage`，`platform_admin`/`org_admin` 获得）
+
+- 服务账号是组织内的**非人类身份**：不占用户席位、不能登录控制台；通过 `service_account_roles` 指派一个或多个内置/自定义角色，角色决定其网关权限与可见性（模型、知识源、预设、技能与用户同一套规则）。
+- **服务令牌** `eap_svc_…`：仅签发时返回一次明文，库里只存 SHA-256 摘要；作用域固定 `agent.use`；有效期 1–365 天（默认 90）。**仅网关面有效**（模型网关、上下文服务、预设、技能、MCP 代理、平台 MCP 端点），管理面接口仍只接受人员会话。令牌吊销、到期或服务账号停用立即 401（fail closed）；每次使用更新令牌与服务账号的 `last_used_at`。
+- 管理面（会话 + `service_accounts.manage`，按组织隔离）：
+  - `GET /api/service-accounts` → `{"accounts":[{"id","name","description","status","roles":[{"id","name"}],"tokens":[{"id","name","scopes","expires_at","last_used_at","created_at","status"}],"last_used_at","created_at"}]}`（不含摘要）
+  - `POST /api/service-accounts` `{"name","description","roles":["…"]}` → 201 `{"service_account_id","status"}`（名称 org 内唯一；未知角色 400）
+  - `POST /api/service-accounts/{id}` `{"name","description","roles"}` → 更新（`roles` 整体替换）
+  - `POST /api/service-accounts/{id}/status` `{"status":"active"|"disabled"}`
+  - `POST /api/service-accounts/{id}/tokens` `{"name","expires_in_days"}` → 201 `{"token_id","token","name","scopes","expires_at"}`（**明文只出现这一次**；停用的服务账号 400）
+  - `POST /api/service-accounts/{id}/tokens/{token_id}/revoke` → `{"token_id","status":"revoked"}`
+  - 审计：`service_account.create/update/status`、`service_token.create/revoke`，不含令牌明文。
+- 控制台新增「服务账号」页（组织与访问分组）：新建、改角色、启停、签发令牌（一次性展示）、吊销、令牌清单。
+
+**B. 对外 OpenAPI 文档**
+
+- `GET /api/public-api/openapi.json`（公开、无需鉴权）返回手工维护的 OpenAPI 3.1 契约，只覆盖网关面与平台 MCP 端点：`/v1/models`、`/v1/chat/completions`、`/context/sources`、`/context/sources/{source_id}/retrieve`、`/context/tools`、`/context/mcp/{server_id}/tools`、`/context/mcp/{server_id}/call`、`/me/preset`、`/me/skills`、`/devices/heartbeat`（设备令牌）、`/mcp`；`servers[0].url` 为 `/api`。
+- 控制台新增「对外 API」页（工作台分组，`agent.use` 可见）：渲染端点表（方法/路径/说明/标签）、给出 curl 示例与 `openapi.json` 下载。
+- 契约测试保证文档中每个「路径 + 方法」都真实存在于应用路由。
+
+**C. 平台 MCP 端点（把平台能力暴露给 MCP 客户端）**
+
+- `POST /api/mcp`：JSON-RPC 2.0 over HTTP，**无状态**（不发 `Mcp-Session-Id`、不提供 GET SSE 流，`GET /api/mcp` 返回 405）；鉴权为网关 Bearer（会话 / PAT / 服务令牌）+ `agent.use`。
+- 方法：`initialize`（返回 `protocolVersion: 2025-03-26`、`capabilities.tools`、`serverInfo{name:"linggen-enterprise",version}`）、`notifications/initialized`（202，空体）、`ping`、`tools/list`、`tools/call`；协议错误：畸形信封 `-32600`、非法 JSON 400 + `-32700`、未知方法 `-32601`、未知工具/参数非对象 `-32602`；工具级失败用结果 `isError: true` 表达（不占 JSON-RPC 错误码）。
+- 内置工具（以调用方身份执行，可见性与网关一致）：`list_models`、`list_context_sources`、`retrieve_context` `{source_id, query, top_k?}`（经控制面代理检索，注入上游密钥；审计 `context.retrieve` 带 `via: mcp_endpoint`）、`get_my_preset`、`list_my_skills`。每次 `tools/call` 审计 `mcp_endpoint.call`（工具名 + `is_error`，不记参数值）。
+
+```bash
+# 管理员：创建服务账号并签发服务令牌（明文只返回一次）
+curl -sS -X POST https://<地址>/api/service-accounts -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" -d '{"name":"ci-bot","description":"CI 集成","roles":["user"]}'
+curl -sS -X POST https://<地址>/api/service-accounts/<service_account_id>/tokens \
+  -H "Authorization: Bearer <会话令牌>" -H "Content-Type: application/json" -d '{"name":"ci","expires_in_days":90}'
+# 系统集成：用服务令牌调用模型网关与平台 MCP 端点
+curl -sS https://<地址>/api/v1/models -H "Authorization: Bearer eap_svc_…"
+curl -sS -X POST https://<地址>/api/mcp -H "Authorization: Bearer eap_svc_…" \
+  -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+# 对外契约
+curl -sS https://<地址>/api/public-api/openapi.json
+```
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -377,7 +419,7 @@ curl -sS -X POST https://<地址>/api/context/mcp/<server_id>/call -H "Authoriza
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.12.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.13.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -395,6 +437,7 @@ curl -sS -X POST https://<地址>/api/context/mcp/<server_id>/call -H "Authoriza
 | 18 | 两步验证 TOTP（V1.1 增量） | 在「个人接入 → 两步验证（TOTP）」生成密钥并用验证器扫码/手输，输入动态码确认启用；退出后登录（本地或目录）不填 `otp` → 401 `invalid or missing TOTP code`，填当前动态码 → 成功，同一动态码立即重放 → 401；用动态码可停用 | ☐ |
 | 19 | 客户端版本治理（V1.1 增量） | 管理员在「客户端版本」登记 `0.3.1` 发布并设为正式版；设备心跳 `POST /api/devices/heartbeat {"version":"0.2.0"}` 返回 `target_version:0.3.1`、`update_available:true`；设最低支持版本 `0.3.0` 后该设备 `upgrade_required:true` 且任务拉取 403，升级上报 `0.3.1` 后恢复；灰度版仅命中对应比例设备，退役灰度或把旧版重新设为正式版即回滚；版本看板按版本统计设备数与低于最低版本数 | ☐ |
 | 20 | MCP 只读传输代理（V1.1 增量） | 管理员登记 `transport=http` 的 MCP 服务器并带上游令牌、`proxy_mode=read_only` 与 `read_only_tools` 白名单；员工用 PAT 调 `GET /api/context/mcp/{id}/tools` 只看到 `readOnlyHint=true` 或白名单内的工具（标 `readOnlyHint=false` 的一律不出现）；`POST /api/context/mcp/{id}/call` 转发只读工具成功且审计 `mcp.tool_call` 不记参数值，调用写工具 403、未知工具 404；上游收到服务端注入的 Bearer 令牌；`proxy_mode=off` 或 stdio/sse 服务器返回 409；停用或不可见服务器 404 | ☐ |
+| 21 | 服务账号 / 对外 API / 平台 MCP 端点（V1.1 增量） | 管理员在「服务账号」页创建服务账号（指派 `user` 角色）并签发 `eap_svc_…` 令牌（明文仅显示一次）；用该令牌调 `GET /api/v1/models` 成功且只看到该角色可见的模型，调 `GET /api/service-accounts` 得 401；吊销令牌或停用服务账号后立即 401；`GET /api/public-api/openapi.json` 无需鉴权返回 OpenAPI 3.1 契约（含 `/v1/models`…`/mcp` 共 11 个路径）；「对外 API」页展示端点表与 curl 示例；`POST /api/mcp` 依次完成 `initialize`（返回协议版本与 `serverInfo`）、`tools/list`（5 个工具）、`tools/call` 的 `list_models` / `list_context_sources` / `retrieve_context`（经控制面代理并注入上游密钥）/ `get_my_preset`，未知方法返回 `-32601`、未知工具 `-32602`，`notifications/initialized` 返回 202，审计 `mcp_endpoint.call` 不记参数值 | ☐ |
 
 ---
 
@@ -436,6 +479,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 从 v0.9.x 升级到 v0.10.0：自动应用 migration v19（`user_totp` 追加表），无新权限；LDAP 为可选配置，不配置时行为与 0.9.0 完全一致，既有数据保留。
 从 v0.10.x 升级到 v0.11.0：自动应用 migration v20（`devices` 追加 `client_version` / `client_version_seen_at` 列；新增 `client_releases`、`client_version_policies` 表），并自动补 `clients.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
 从 v0.11.x 升级到 v0.12.0：自动应用 migration v21（`mcp_servers` 追加 `proxy_mode`（默认 `off`，仅目录）/`secret_ciphertext`/`key_hint`/`read_only_tools`/`use_count`/`last_used_at` 列），无新权限；既有 MCP 服务器保持仅目录，行为不变。
+从 v0.12.x 升级到 v0.13.0：自动应用 migration v22（新增 `service_accounts`、`service_account_roles`、`service_tokens` 表），并自动补 `service_accounts.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
 
 ### 9.3 迁移主机
 
@@ -480,8 +524,8 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.12.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.12.0.tar.gz` 及同名 `.sha256`）。
-- 版本线说明：server 版本（0.12.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）。
+- 本手册对应 **server v0.13.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.13.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.13.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）、服务账号 / 对外 OpenAPI / 平台 MCP 端点（§7.11）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
 交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。

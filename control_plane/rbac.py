@@ -22,6 +22,7 @@ PERMISSIONS: dict[str, str] = {
     "presets.manage": "预设模板管理：维护 Agent 预设模板与团队/用户绑定",
     "skills.manage": "技能包管理：上传技能包、版本切换与绑定预设/用户",
     "clients.manage": "客户端版本治理：维护桌面客户端发布版本、灰度/回滚与最低支持版本门禁",
+    "service_accounts.manage": "服务账号管理：创建/停用组织服务账号、指派角色并签发/吊销服务令牌",
     "audit.view": "审计查看：检索与导出审计事件",
     "approvals.handle": "审批处理：处理审批请求",
     "license.manage": "License 管理：激活与查看许可",
@@ -46,6 +47,7 @@ BUILTIN_ROLES: dict[str, frozenset[str]] = {
             "presets.manage",
             "skills.manage",
             "clients.manage",
+            "service_accounts.manage",
             "audit.view",
             "approvals.handle",
             "agent.use",
@@ -230,7 +232,7 @@ def seed_rbac(conn: sqlite3.Connection) -> None:
 
 
 def user_permissions(conn: sqlite3.Connection, user_id: str) -> frozenset[str]:
-    """Union of every permission granted through the user's assigned roles."""
+    """Union of every permission granted through the user's or service account's roles."""
 
     rows = conn.execute(
         """
@@ -238,14 +240,21 @@ def user_permissions(conn: sqlite3.Connection, user_id: str) -> frozenset[str]:
         FROM user_roles ur
         JOIN role_permissions rp ON rp.role_id = ur.role_id
         WHERE ur.user_id = ?
+        UNION
+        SELECT DISTINCT rp.permission_code
+        FROM service_account_roles sar
+        JOIN role_permissions rp ON rp.role_id = sar.role_id
+        WHERE sar.service_account_id = ?
         """,
-        (user_id,),
+        (user_id, user_id),
     ).fetchall()
     return frozenset(row[0] for row in rows)
 
 
-def has_permission(conn: sqlite3.Connection, user_id: str, code: str) -> bool:
-    return code in user_permissions(conn, user_id)
+def has_permission(conn: sqlite3.Connection, principal_id: str, code: str) -> bool:
+    """Permission check for either a user id or a service account id."""
+
+    return code in user_permissions(conn, principal_id)
 
 
 def user_role_names(conn: sqlite3.Connection, user_id: str) -> list[str]:
@@ -254,9 +263,13 @@ def user_role_names(conn: sqlite3.Connection, user_id: str) -> list[str]:
         SELECT r.name FROM user_roles ur
         JOIN roles r ON r.id = ur.role_id
         WHERE ur.user_id = ?
-        ORDER BY r.name
+        UNION
+        SELECT r.name FROM service_account_roles sar
+        JOIN roles r ON r.id = sar.role_id
+        WHERE sar.service_account_id = ?
+        ORDER BY 1
         """,
-        (user_id,),
+        (user_id, user_id),
     ).fetchall()
     return [row[0] for row in rows]
 

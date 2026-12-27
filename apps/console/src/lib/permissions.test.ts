@@ -11,7 +11,7 @@ describe("console permission model", () => {
 
   it("filters navigation by role and platform-only entries", () => {
     const userNav = visibleNav(["user"]);
-    expect(userNav.map((entry) => entry.path)).toEqual(["/access"]);
+    expect(userNav.map((entry) => entry.path)).toEqual(["/access", "/developer"]);
 
     const auditorNav = visibleNav(["auditor"]);
     expect(auditorNav.map((entry) => entry.path)).toEqual(["/audit"]);
@@ -30,6 +30,10 @@ describe("console permission model", () => {
     expect(hasPermission(["org_admin"], "skills.manage")).toBe(true);
     expect(hasPermission(["user"], "skills.manage")).toBe(false);
     expect(canVisit(["org_admin"], "/skills")).toBe(true);
+    expect(hasPermission(["org_admin"], "service_accounts.manage")).toBe(true);
+    expect(hasPermission(["user"], "service_accounts.manage")).toBe(false);
+    expect(canVisit(["org_admin"], "/service-accounts")).toBe(true);
+    expect(canVisit(["user"], "/service-accounts")).toBe(false);
 
     const platformNav = visibleNav(["platform_admin"]);
     expect(platformNav.map((entry) => entry.path)).toContain("/license");

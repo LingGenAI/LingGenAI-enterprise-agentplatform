@@ -693,6 +693,50 @@ MIGRATIONS = (
             "ALTER TABLE mcp_servers ADD COLUMN last_used_at TEXT",
         ),
     ),
+    Migration(
+        version=22,
+        name="service_accounts",
+        statements=(
+            """
+            CREATE TABLE service_accounts (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                created_by TEXT,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            """
+            CREATE TABLE service_account_roles (
+                service_account_id TEXT NOT NULL,
+                role_id TEXT NOT NULL,
+                PRIMARY KEY (service_account_id, role_id)
+            )
+            """,
+            """
+            CREATE TABLE service_tokens (
+                id TEXT PRIMARY KEY,
+                service_account_id TEXT NOT NULL,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                scopes TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                last_used_at TEXT,
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (service_account_id, name)
+            )
+            """,
+            "CREATE INDEX idx_service_accounts_org ON service_accounts (org_id)",
+            "CREATE INDEX idx_service_tokens_sa ON service_tokens (service_account_id)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

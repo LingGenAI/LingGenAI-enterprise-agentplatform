@@ -288,6 +288,32 @@ curl -sS -X POST https://<主机名>/api/context/mcp/<server_id>/call -H "Author
   -H "Content-Type: application/json" -d '{"tool":"read_table","arguments":{"table":"orders"}}'
 ```
 
+## 服务账号 / 对外 OpenAPI / 平台 MCP 端点（V1.1 增量）
+
+**服务账号与服务令牌**（权限 `service_accounts.manage`，`platform_admin`/`org_admin`）
+
+- 服务账号是组织内的非人类身份（不占用户席位、不能登录控制台），经 `service_account_roles` 指派角色，角色决定网关权限与可见性。
+- 服务令牌 `eap_svc_…` 仅签发时显示一次、库里只存摘要，作用域 `agent.use`，有效期 1–365 天；**仅网关面有效**（模型、上下文、预设、技能、MCP 代理、平台 MCP 端点），管理面仍需人员会话；吊销/到期/停用即 401。
+- `GET/POST /api/service-accounts`、`POST /api/service-accounts/{id}`、`POST /api/service-accounts/{id}/status`、`POST /api/service-accounts/{id}/tokens`、`POST /api/service-accounts/{id}/tokens/{token_id}/revoke`；控制台「服务账号」页。
+
+**对外 OpenAPI 文档**
+
+- `GET /api/public-api/openapi.json`（公开）返回 OpenAPI 3.1 契约，覆盖网关面与平台 MCP 端点共 11 个路径（`servers[0].url=/api`）；控制台「对外 API」页（`agent.use` 可见）渲染端点表与 curl 示例。
+
+**平台 MCP 端点**
+
+- `POST /api/mcp`：JSON-RPC 2.0 over HTTP，无状态（无会话 ID、无 GET SSE 流）；鉴权为网关 Bearer + `agent.use`。
+- 方法：`initialize`、`notifications/initialized`（202）、`ping`、`tools/list`、`tools/call`；错误码 `-32600/-32601/-32602`，非法 JSON 400 + `-32700`；工具失败以结果 `isError: true` 表达。
+- 工具：`list_models`、`list_context_sources`、`retrieve_context`（`{source_id, query, top_k?}`，经控制面代理并注入上游密钥）、`get_my_preset`、`list_my_skills`；每次调用审计 `mcp_endpoint.call`（不记参数值）。
+
+```bash
+curl -sS -X POST https://<主机名>/api/service-accounts -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" -d '{"name":"ci-bot","roles":["user"]}'
+curl -sS -X POST https://<主机名>/api/mcp -H "Authorization: Bearer eap_svc_…" \
+  -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+curl -sS https://<主机名>/api/public-api/openapi.json
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

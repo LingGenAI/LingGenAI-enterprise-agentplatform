@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from .security import token_digest
+from .service_accounts import verify_service_token
 from .sessions import verify_session
 
 PAT_PREFIX = "eap_pat_"
@@ -157,12 +158,15 @@ def verify_gateway_token(
     *,
     now: datetime | None = None,
 ) -> tuple | None:
-    """Gateway bearer resolution: a live dashboard session first, then a PAT."""
+    """Gateway bearer resolution: session, then PAT, then service account token."""
 
     row = verify_session(conn, token, now=now)
     if row is not None:
         return row
-    return verify_pat(conn, token, now=now)
+    row = verify_pat(conn, token, now=now)
+    if row is not None:
+        return row
+    return verify_service_token(conn, token, now=now)
 
 
 __all__ = [

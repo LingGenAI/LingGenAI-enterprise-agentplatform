@@ -731,3 +731,98 @@ export interface MySkill {
   source: string;
 }
 
+
+/** ---- 服务账号与服务令牌（V1.1 B7） ---- */
+
+export interface ServiceAccountRole {
+  id: string;
+  name: string;
+}
+
+export interface ServiceTokenItem {
+  id: string;
+  name: string;
+  scopes: string[];
+  expires_at: string;
+  last_used_at: string | null;
+  created_at: string;
+  status: string;
+}
+
+export interface ServiceAccountItem {
+  id: string;
+  name: string;
+  description: string;
+  status: string;
+  roles: ServiceAccountRole[];
+  tokens: ServiceTokenItem[];
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface IssuedServiceToken {
+  token_id: string;
+  token: string;
+  name: string;
+  scopes: string[];
+  expires_at: string;
+}
+
+export const getServiceAccounts = () =>
+  api<{ accounts: ServiceAccountItem[] }>("GET", "/service-accounts");
+
+export const createServiceAccount = (input: {
+  name: string;
+  description?: string;
+  roles?: string[];
+}) => api<{ service_account_id: string; status: string }>("POST", "/service-accounts", input);
+
+export const updateServiceAccount = (
+  id: string,
+  input: { name?: string; description?: string; roles?: string[] | null },
+) =>
+  api<{ service_account_id: string; updated: boolean }>(
+    "POST",
+    `/service-accounts/${encodeURIComponent(id)}`,
+    input,
+  );
+
+export const setServiceAccountStatus = (id: string, status: string) =>
+  api<{ service_account_id: string; status: string }>(
+    "POST",
+    `/service-accounts/${encodeURIComponent(id)}/status`,
+    { status },
+  );
+
+export const createServiceToken = (id: string, input: { name: string; expires_in_days?: number }) =>
+  api<IssuedServiceToken>(
+    "POST",
+    `/service-accounts/${encodeURIComponent(id)}/tokens`,
+    input,
+  );
+
+export const revokeServiceToken = (id: string, tokenId: string) =>
+  api<{ token_id: string; status: string }>(
+    "POST",
+    `/service-accounts/${encodeURIComponent(id)}/tokens/${encodeURIComponent(tokenId)}/revoke`,
+  );
+
+/** ---- 对外 OpenAPI 文档（V1.1 B7） ---- */
+
+export interface OpenApiOperation {
+  summary?: string;
+  description?: string;
+  tags?: string[];
+  security?: Record<string, unknown>[];
+}
+
+export interface OpenApiDocument {
+  openapi: string;
+  info: { title: string; version: string; description?: string };
+  servers?: { url: string; description?: string }[];
+  security?: Record<string, unknown>[];
+  paths: Record<string, Record<string, OpenApiOperation>>;
+}
+
+export const getPublicOpenApi = () =>
+  api<OpenApiDocument>("GET", "/public-api/openapi.json");
