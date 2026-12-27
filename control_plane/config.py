@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 PRODUCT_NAME = "LingGen Agent"
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 DEFAULT_DATABASE_PATH = Path("control_plane.db")
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
@@ -82,6 +82,52 @@ class OIDCConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class LDAPConfig:
+    """Enterprise directory (LDAP/AD) for bind-based login. Endpoints are explicit.
+
+    Two lookup modes: ``user_dn_template`` (direct bind, e.g.
+    ``uid={username},ou=people,dc=example,dc=com`` or
+    ``{username}@corp.example.com``) or search-then-bind using a service account
+    (``bind_dn``/``bind_password`` searching ``base_dn`` for an equality match on
+    ``user_attribute``). ``role_map`` maps a directory group value (e.g. the full
+    ``memberOf`` DN) to a control-plane role name; users whose groups match
+    nothing get ``default_role``. JIT-provisioned users land in ``default_org``
+    (an existing, active organization name).
+    """
+
+    url: str
+    base_dn: str
+    bind_dn: str = ""
+    bind_password: str = ""
+    user_dn_template: str = ""
+    user_attribute: str = "uid"
+    group_attribute: str = "memberOf"
+    role_map: dict[str, str] = field(default_factory=dict)
+    default_role: str = "user"
+    default_org: str = ""
+    ca_cert_path: str = ""
+    timeout_seconds: float = 5.0
+
+    def __post_init__(self) -> None:
+        parts = urlsplit(self.url)
+        if parts.scheme not in ("ldap", "ldaps") or not parts.hostname:
+            raise ValueError("ldap.url must be ldap:// or ldaps:// with a host")
+        if not self.base_dn.strip():
+            raise ValueError("ldap.base_dn must not be empty")
+        if not self.user_attribute.strip():
+            raise ValueError("ldap.user_attribute must not be empty")
+        if self.user_dn_template:
+            if "{username}" not in self.user_dn_template:
+                raise ValueError("ldap.user_dn_template must contain {username}")
+        elif not self.bind_dn.strip():
+            raise ValueError(
+                "ldap.bind_dn is required unless user_dn_template is set"
+            )
+        if self.timeout_seconds <= 0:
+            raise ValueError("ldap.timeout_seconds must be positive")
+
+
+@dataclass(frozen=True, slots=True)
 class ControlPlaneConfig:
     """Runtime settings with no dependency on Hermes state or directories."""
 
@@ -91,6 +137,7 @@ class ControlPlaneConfig:
     local_login_enabled: bool = True
     session_ttl_seconds: int = DEFAULT_SESSION_TTL_SECONDS
     oidc: OIDCConfig | None = None
+    ldap: LDAPConfig | None = None
     credential_encryption_key: str | None = None
     license_public_key_path: str | None = None
     login_lockout_threshold: int = DEFAULT_LOGIN_LOCKOUT_THRESHOLD
@@ -157,6 +204,22 @@ class ControlPlaneConfig:
                 jwks_uri=os.environ.get("EAP_OIDC_JWKS_URI", ""),
                 role_map=role_map,
             )
+        ldap = None
+        if os.environ.get("EAP_LDAP_URL"):
+            ldap = LDAPConfig(
+                url=os.environ["EAP_LDAP_URL"],
+                base_dn=os.environ.get("EAP_LDAP_BASE_DN", ""),
+                bind_dn=os.environ.get("EAP_LDAP_BIND_DN", ""),
+                bind_password=os.environ.get("EAP_LDAP_BIND_PASSWORD", ""),
+                user_dn_template=os.environ.get("EAP_LDAP_USER_DN_TEMPLATE", ""),
+                user_attribute=os.environ.get("EAP_LDAP_USER_ATTRIBUTE", "uid"),
+                group_attribute=os.environ.get("EAP_LDAP_GROUP_ATTRIBUTE", "memberOf"),
+                role_map=json.loads(os.environ.get("EAP_LDAP_ROLE_MAP") or "{}"),
+                default_role=os.environ.get("EAP_LDAP_DEFAULT_ROLE", "user"),
+                default_org=os.environ.get("EAP_LDAP_DEFAULT_ORG", ""),
+                ca_cert_path=os.environ.get("EAP_LDAP_CA_CERT_PATH", ""),
+                timeout_seconds=float(os.environ.get("EAP_LDAP_TIMEOUT_SECONDS", "5")),
+            )
         return cls(
             database_path=os.environ.get("EAP_DATABASE_PATH", DEFAULT_DATABASE_PATH),
             host=os.environ.get("EAP_HOST", DEFAULT_HOST),
@@ -167,6 +230,7 @@ class ControlPlaneConfig:
                 os.environ.get("EAP_SESSION_TTL_SECONDS", DEFAULT_SESSION_TTL_SECONDS)
             ),
             oidc=oidc,
+            ldap=ldap,
             credential_encryption_key=os.environ.get("EAP_CREDENTIAL_ENCRYPTION_KEY"),
             license_public_key_path=os.environ.get("EAP_LICENSE_PUBLIC_KEY_PATH"),
             login_lockout_threshold=int(
@@ -194,6 +258,7 @@ __all__ = [
     "PRODUCT_NAME",
     "VERSION",
     "ControlPlaneConfig",
+    "LDAPConfig",
     "OIDCConfig",
     "_parse_origins",
 ]

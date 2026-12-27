@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.9.0（控制面 `control_plane` 0.9.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号）、上下文服务（知识源目录 + 检索代理、MCP 工具目录）、Agent 预设模板与 **技能包管理**；0.9.0 在 0.8.0 基础上新增 `/api/skills`、`/api/skills/{id}/version`、`/api/skills/{id}/status`、`/api/skills/{id}/bindings`、`/api/skills/{id}/bindings/remove`、`/api/me/skills`、`/api/me/skills/{name}/download` 与 `skills.manage` 权限）。
+> 适用版本：server v0.10.0（控制面 `control_plane` 0.10.0，含 V1.1 企业模型网关、模型目录、个人接入（访问令牌 PAT + 个人模型账号）、上下文服务（知识源目录 + 检索代理、MCP 工具目录）、Agent 预设模板、技能包管理，以及 **企业目录（LDAP/AD）登录与两步验证（TOTP）**；0.10.0 在 0.9.0 基础上新增 `/api/auth/ldap/login`、`/api/auth/methods`、`/api/me/totp`、`/api/me/totp/enroll`、`/api/me/totp/verify`、`/api/me/totp/disable`，本地/目录登录接受 `otp` 字段）。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -18,7 +18,7 @@
 发行包内容（自包含，客户只需 Docker）：
 
 ```
-control_plane/            # 控制面源码（FastAPI，41 个模块，非 root uid 10001 运行）
+control_plane/            # 控制面源码（FastAPI，44 个模块，非 root uid 10001 运行）
 apps/console/dist/        # 管理台静态产物（预构建，无需 Node 环境）
 deploy/server/
   docker-compose.yml      # console 发布 80/443；control-plane 仅内部 8000
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.9.0.tar.gz
-cd LingGenAI-Enterprise-Server-0.9.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.9.0.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.10.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.10.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.10.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -291,6 +291,33 @@ shasum -a 256 mes-sop-*.zip   # 与列表里的 sha256 一致
 
 审计：`skill.upload` / `skill.version` / `skill.status` / `skill.bind` / `skill.unbind`。
 
+### 7.8 企业目录（LDAP/AD）登录与两步验证（TOTP）（V1.1 增量）
+
+**目录登录**：控制面内置最小 LDAPv3 客户端（`control_plane/ldap_client.py`，纯 Python BER，无额外依赖），按 bind 校验企业目录账号，首次登录 JIT 建号（`subject = ldap:<DN>`，落 `EAP_LDAP_DEFAULT_ORG` 组织，首建授 `EAP_LDAP_ROLE_MAP` 映射角色或 `EAP_LDAP_DEFAULT_ROLE`），之后同账号复用。
+
+1. **配置**（`.env`，模板见 `.env.example`）：`EAP_LDAP_URL`（`ldap://` 或 `ldaps://host:636`；ldaps 校验证书，可用 `EAP_LDAP_CA_CERT_PATH` 指定内网 CA）、`EAP_LDAP_BASE_DN`，两种查找模式二选一：
+   - **先搜后绑**：`EAP_LDAP_BIND_DN` + `EAP_LDAP_BIND_PASSWORD` 服务账号在 `base_dn` 下按 `EAP_LDAP_USER_ATTRIBUTE`（默认 `uid`；AD 常用 `sAMAccountName`/`userPrincipalName`）做等式搜索（subtree，最多 2 条），必须恰好命中 1 条，再以该 DN + 用户密码 bind；
+   - **直接绑定模板**：`EAP_LDAP_USER_DN_TEMPLATE`（如 `uid={username},ou=people,dc=example,dc=com` 或 `{username}@corp.example.com`），跳过服务账号与搜索。
+2. **角色映射**：`EAP_LDAP_GROUP_ATTRIBUTE`（默认 `memberOf`）组值与 `EAP_LDAP_ROLE_MAP`（JSON 对象：组值 → 角色名，不区分大小写）匹配即授予对应角色；已链接用户每次登录重放映射（幂等）。
+3. **安全语义**：空密码在任何网络请求前拒绝（RFC 4513）；目录不可达或服务账号绑定失败 → 503「企业目录服务暂不可用」；错误密码/未知用户/未知组织统一 401 `invalid organization, username or password` 并计入登录失败锁定（5 次/900 秒 → 429，与本地登录共用）；同名本地密码账号（403）或已绑定其它 IdP 的账号（403）不允许被目录接管；密码与 DN 之外不落库，数据库不出现目录密码明文。
+4. **接口**：`GET /api/auth/methods`（pre-auth）→ `{"local_login_enabled","ldap","oidc","ldap_default_org"}`；`POST /api/auth/ldap/login` 体 `{"org":"","username","password","otp":""}`（`org` 留空 → `EAP_LDAP_DEFAULT_ORG`）→ 与本地登录相同的会话负载（`token`、`expires_at`、`must_change_password`）；`GET /api/auth/me` 的 `idp` 为 `ldap`。审计 `user.provision`（`source=ldap-jit`）与 `auth.login`（`idp=ldap` + `ldap_dn`）。
+5. **管理台**：登录页在 `ldap` 可用时出现「本地账号 / 企业目录（LDAP/AD）」切换，目录模式组织名称可留空、增加「动态验证码」输入框；错误信息中文化。
+
+**两步验证（TOTP，RFC 6238）**：SHA-1 / 6 位 / 30 秒 / ±1 步容差；表 `user_totp`（密钥 Fernet 密文，键来自 `EAP_CREDENTIAL_ENCRYPTION_KEY`，未配置返回 503）。
+
+- `GET /api/me/totp` → `{"enabled","pending"}`；`POST /api/me/totp/enroll` → 一次性 `{"secret","otpauth_uri","issuer","account"}`（`otpauth://totp/LingGen:<账号>?secret=...&issuer=LingGen`）；`POST /api/me/totp/verify` `{"code"}` → 激活（`totp.enable`）；`POST /api/me/totp/disable` `{"code"}` → 验证后删除（`totp.disable`）；均为会话专属（PAT 401）。
+- 启用后本地与 LDAP 登录都要求 `otp`：缺失/错误 401 `invalid or missing TOTP code` 并计入失败锁定；匹配到的 30 秒时间步记入 `last_used_step`，同一步（或更早）的码重放一律拒绝。
+- 管理台「个人接入」页新增「两步验证（TOTP）」卡片：生成密钥（显示密钥与 URI，可手输进验证器）、输入动态码确认启用、停用需再输一次动态码。
+
+```bash
+# 目录登录（org 留空 → 默认组织）
+curl -sS -X POST https://<地址>/api/auth/ldap/login -H "Content-Type: application/json" \
+  -d '{"org":"","username":"zhang","password":"<目录密码>"}'
+# 启用 TOTP 后再登录：加 "otp":"123456"
+curl -sS -X POST https://<地址>/api/auth/local/login -H "Content-Type: application/json" \
+  -d '{"org":"默认组织","username":"alice","password":"<密码>","otp":"123456"}'
+```
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -299,7 +326,7 @@ shasum -a 256 mes-sop-*.zip   # 与列表里的 sha256 一致
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.9.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.10.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -313,6 +340,8 @@ shasum -a 256 mes-sop-*.zip   # 与列表里的 sha256 一致
 | 14 | 上下文服务（V1.1 增量） | 管理员在「上下文服务」登记知识源（含密钥）与 MCP 工具 → 员工用 PAT 调 `GET /api/context/sources` 可见、`POST /api/context/sources/{id}/retrieve` 返回 `hits`（上游收到解密后的密钥）；审计 `context.retrieve` 无查询原文；停用或不可见返回 404；`GET /api/context/tools` 列出可见 MCP 工具 | ☐ |
 | 15 | Agent 预设模板（V1.1 增量） | 管理员在「预设模板」登记预设（提示词 + 默认模型 + 技能 + 工具 + 配额引用）并指派给团队 → 该团队**新建**员工用 PAT 调 `GET /api/me/preset` 立即返回该预设（`resolved_from.target_type=team`）；给该员工单独指派其它预设后改为用户绑定；停用预设后回落团队/上级团队或返回 `preset:null` | ☐ |
 | 16 | 技能包管理（V1.1 增量） | 管理员在「技能包」上传 SKILL.md 技能包 ZIP → 绑定到预设或用户 → 目标员工（PAT）调 `GET /api/me/skills` 可见（含版本与 sha256）、`GET /api/me/skills/{name}/download` 拿到 ZIP（`X-Skill-Sha256` 与内容一致）；传入新版后下载变为新版本、回滚后恢复；停用或未绑定返回 404；非法 ZIP（缺 SKILL.md/越界路径/超大）返回 400/413 | ☐ |
+| 17 | 企业目录（LDAP/AD）登录（V1.1 增量） | `.env` 配好 `EAP_LDAP_*` 后，`GET /api/auth/methods` 显示 `ldap:true`；管理台登录页「企业目录（LDAP/AD）」用 AD 账号密码登录成功，首次登录自动建号并授予 `EAP_LDAP_ROLE_MAP` 对应角色或默认角色；错误密码 401 并计入锁定（5 次 → 429）；目录不可达 503 | ☐ |
+| 18 | 两步验证 TOTP（V1.1 增量） | 在「个人接入 → 两步验证（TOTP）」生成密钥并用验证器扫码/手输，输入动态码确认启用；退出后登录（本地或目录）不填 `otp` → 401 `invalid or missing TOTP code`，填当前动态码 → 成功，同一动态码立即重放 → 401；用动态码可停用 | ☐ |
 
 ---
 
@@ -351,6 +380,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 从 v0.6.x 升级到 v0.7.0：自动应用 migration v16（`context_sources`、`mcp_servers` 两张追加表），并自动补 `context.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
 从 v0.7.x 升级到 v0.8.0：自动应用 migration v17（`agent_presets`、`agent_preset_assignments` 两张追加表），并自动补 `presets.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
 从 v0.8.x 升级到 v0.9.0：自动应用 migration v18（`skill_packages`、`skill_versions`、`skill_assignments` 三张追加表），并自动补 `skills.manage` 权限（`platform_admin`/`org_admin` 获得），既有数据保留。
+从 v0.9.x 升级到 v0.10.0：自动应用 migration v19（`user_totp` 追加表），无新权限；LDAP 为可选配置，不配置时行为与 0.9.0 完全一致，既有数据保留。
 
 ### 9.3 迁移主机
 
@@ -395,8 +425,8 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.9.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.9.0.tar.gz` 及同名 `.sha256`）。
-- 版本线说明：server 版本（0.9.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）与技能包管理（§7.7）。
+- 本手册对应 **server v0.10.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.10.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.10.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
 交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。

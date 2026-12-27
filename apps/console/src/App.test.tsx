@@ -10,6 +10,7 @@ import {
   createPat,
   fetchMe,
   getToken,
+  loginLdap,
   licenseStatus,
   listContextSources,
   listMcpServers,
@@ -32,6 +33,13 @@ vi.mock("@/lib/api", () => ({
   setToken: vi.fn(),
   clearToken: vi.fn(),
   loginLocal: vi.fn(),
+  loginLdap: vi.fn(),
+  fetchAuthMethods: vi.fn(async () => ({
+    local_login_enabled: true,
+    ldap: false,
+    oidc: false,
+    ldap_default_org: "",
+  })),
   fetchMe: vi.fn(),
   logout: vi.fn(async () => ({})),
   changePassword: vi.fn(),
@@ -93,6 +101,10 @@ vi.mock("@/lib/api", () => ({
   listMyCredentials: vi.fn(async () => ({ credentials: [] })),
   createMyCredential: vi.fn(),
   setMyCredentialStatus: vi.fn(),
+  getTotpStatus: vi.fn(async () => ({ enabled: false, pending: false })),
+  enrollTotp: vi.fn(),
+  verifyTotp: vi.fn(),
+  disableTotp: vi.fn(),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -514,6 +526,114 @@ describe("console App authorization", () => {
     expect(container.textContent).toContain("alice");
     expect(container.textContent).toContain("ghost-skill");
     expect(container.textContent).toContain("设为当前");
+  });
+
+  it("offers enterprise directory login and posts to the LDAP endpoint", async () => {
+    vi.mocked(getToken).mockReturnValue("");
+    const { fetchAuthMethods, loginLdap: ldapLogin } = await import("@/lib/api");
+    vi.mocked(fetchAuthMethods).mockResolvedValueOnce({
+      local_login_enabled: true,
+      ldap: true,
+      oidc: false,
+      ldap_default_org: "Acme",
+    });
+    vi.mocked(ldapLogin).mockResolvedValueOnce({ token: "tok" });
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u1",
+      username: "zhang",
+      org_id: "org-acme",
+      idp: "ldap",
+      roles: ["user"],
+      must_change_password: false,
+    });
+    await renderAt("/login");
+    expect(container.querySelector("h1")?.textContent).toBe("登录管理台");
+    const modes = Array.from(container.querySelectorAll("button")).filter((b) =>
+      (b.textContent ?? "").includes("企业目录"),
+    );
+    expect(modes.length).toBe(1);
+    await act(async () => {
+      modes[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(
+      container.querySelector<HTMLInputElement>("form input")?.placeholder,
+    ).toContain("留空使用默认组织：Acme");
+
+    const setNativeValue = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const inputs = Array.from(container.querySelectorAll<HTMLInputElement>("form input"));
+    setNativeValue(inputs[1], "zhang");
+    setNativeValue(inputs[2], "zhang-pw");
+    setNativeValue(inputs[3], "123456");
+    await act(async () => {
+      container
+        .querySelector("form")
+        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(ldapLogin).toHaveBeenCalledWith("", "zhang", "zhang-pw", "123456");
+  });
+
+  it("enrolls TOTP from the 个人接入 page and confirms with a code", async () => {
+    const api = await import("@/lib/api");
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u2",
+      username: "alice",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["user"],
+      must_change_password: false,
+    });
+    vi.mocked(api.enrollTotp).mockResolvedValueOnce({
+      secret: "JBSWY3DPEHPK3PXP",
+      otpauth_uri: "otpauth://totp/LingGen%3Aalice?secret=JBSWY3DPEHPK3PXP&issuer=LingGen",
+      issuer: "LingGen",
+      account: "alice",
+    });
+    vi.mocked(api.verifyTotp).mockResolvedValueOnce({ enabled: true });
+    await renderAt("/access");
+    expect(container.textContent).toContain("两步验证（TOTP）");
+    const enrollBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      (b.textContent ?? "").includes("生成密钥"),
+    );
+    expect(enrollBtn).toBeTruthy();
+    await act(async () => {
+      enrollBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    expect(container.textContent).toContain("JBSWY3DPEHPK3PXP");
+    expect(container.textContent).toContain("otpauth://totp/");
+
+    const setNativeValue = (el: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const codeInput = Array.from(container.querySelectorAll<HTMLInputElement>("input")).find(
+      (el) => (el.placeholder ?? "").includes("6 位动态码"),
+    );
+    expect(codeInput).toBeTruthy();
+    if (codeInput) setNativeValue(codeInput, "654321");
+    const confirmBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      (b.textContent ?? "").includes("确认启用"),
+    );
+    await act(async () => {
+      confirmBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.verifyTotp).toHaveBeenCalledWith("654321");
   });
 });
 

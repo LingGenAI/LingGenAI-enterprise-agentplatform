@@ -28,6 +28,7 @@ from .http_common import authenticated_user as _authenticated_user
 from .http_common import bearer_token as _bearer_token
 from .license import LicenseError, LicenseService
 from .metrics import Metrics
+from .mfa_api import register_mfa_routes
 from .model_api import register_model_routes
 from .preset_api import register_preset_routes
 from .skill_api import register_skill_routes
@@ -47,6 +48,14 @@ class LocalLoginRequest(BaseModel):
     org: str
     username: str
     password: str
+    otp: str = ""
+
+
+class LDAPLoginRequest(BaseModel):
+    org: str = ""
+    username: str
+    password: str
+    otp: str = ""
 
 
 class PasswordChangeRequest(BaseModel):
@@ -246,6 +255,7 @@ def create_app(
     register_context_routes(application, database, settings, transport=context_transport)
     register_preset_routes(application, database)
     register_skill_routes(application, database)
+    register_mfa_routes(application, database, auth)
     register_gateway_routes(
         application,
         database,
@@ -283,6 +293,36 @@ def create_app(
                     org=request.org,
                     username=request.username,
                     password=request.password,
+                    otp=request.otp or None,
+                )
+            except (AuthError, LicenseError) as exc:
+                raise _as_http_error(exc) from exc
+            must_change = _must_change_password(conn, issued.user_id)
+        payload = _session_payload(issued)
+        payload["must_change_password"] = must_change
+        return payload
+
+    @application.get("/auth/methods")
+    def auth_methods() -> dict[str, object]:
+        """Which login methods are available (pre-auth, for the console's login form)."""
+
+        return {
+            "local_login_enabled": settings.local_login_enabled,
+            "ldap": settings.ldap is not None,
+            "oidc": settings.oidc is not None,
+            "ldap_default_org": settings.ldap.default_org if settings.ldap else "",
+        }
+
+    @application.post("/auth/ldap/login")
+    def ldap_login(request: LDAPLoginRequest) -> dict[str, object]:
+        with database.connect() as conn, conn:
+            try:
+                issued = auth.ldap_login(
+                    conn,
+                    org=request.org,
+                    username=request.username,
+                    password=request.password,
+                    otp=request.otp or None,
                 )
             except (AuthError, LicenseError) as exc:
                 raise _as_http_error(exc) from exc

@@ -138,8 +138,37 @@ export interface SessionInfo {
   must_change_password: boolean;
 }
 
-export const loginLocal = (org: string, username: string, password: string) =>
-  api<{ token: string }>("POST", "/auth/local/login", { org, username, password });
+export interface AuthMethods {
+  local_login_enabled: boolean;
+  ldap: boolean;
+  oidc: boolean;
+  ldap_default_org: string;
+}
+
+export const fetchAuthMethods = () => api<AuthMethods>("GET", "/auth/methods");
+export const loginLocal = (org: string, username: string, password: string, otp = "") =>
+  api<{ token: string }>("POST", "/auth/local/login", { org, username, password, otp });
+export const loginLdap = (org: string, username: string, password: string, otp = "") =>
+  api<{ token: string }>("POST", "/auth/ldap/login", { org, username, password, otp });
+
+export interface TotpStatus {
+  enabled: boolean;
+  pending: boolean;
+}
+
+export interface TotpEnrollment {
+  secret: string;
+  otpauth_uri: string;
+  issuer: string;
+  account: string;
+}
+
+export const getTotpStatus = () => api<TotpStatus>("GET", "/me/totp");
+export const enrollTotp = () => api<TotpEnrollment>("POST", "/me/totp/enroll");
+export const verifyTotp = (code: string) =>
+  api<{ enabled: boolean }>("POST", "/me/totp/verify", { code });
+export const disableTotp = (code: string) =>
+  api<{ enabled: boolean }>("POST", "/me/totp/disable", { code });
 export const fetchMe = () => api<SessionInfo>("GET", "/auth/me");
 export const logout = () => api<{ revoked: boolean }>("POST", "/auth/logout", {});
 export const changePassword = (current: string, next: string) =>

@@ -223,6 +223,38 @@ curl -sS https://<主机名>/api/me/skills -H "Authorization: Bearer $EAP_PAT"
 curl -sS -OJ https://<主机名>/api/me/skills/mes-sop/download -H "Authorization: Bearer $EAP_PAT"
 ```
 
+## 企业目录（LDAP/AD）登录与两步验证（TOTP）（V1.1 增量）
+
+**目录登录**：控制面内置最小 LDAPv3 客户端（纯 Python BER，无额外依赖），按「bind 校验」认证企业目录账号，首次登录自动 JIT 建号（`subject = ldap:<DN>`）并授予角色；与本地账号、OIDC 并存。
+
+配置（`.env`，详见 `.env.example`）：`EAP_LDAP_URL`（`ldap://` 或 `ldaps://host:636`，ldaps 默认校验证书，可用 `EAP_LDAP_CA_CERT_PATH` 指定内网 CA）、`EAP_LDAP_BASE_DN`、两种查找模式二选一：
+
+- **先搜后绑**（服务账号）：`EAP_LDAP_BIND_DN` + `EAP_LDAP_BIND_PASSWORD`，按 `EAP_LDAP_USER_ATTRIBUTE`（默认 `uid`；AD 常用 `sAMAccountName` / `userPrincipalName`）在 `base_dn` 下做等式搜索（subtree，最多 2 条），必须恰好命中 1 条，再以该 DN + 用户密码做 simple bind。
+- **直接绑定模板**：`EAP_LDAP_USER_DN_TEMPLATE`（如 `uid={username},ou=people,dc=example,dc=com` 或 `{username}@corp.example.com`），跳过服务账号与搜索，直接 bind 该 DN。
+
+角色与组织：`EAP_LDAP_GROUP_ATTRIBUTE`（默认 `memberOf`）返回的组值与 `EAP_LDAP_ROLE_MAP`（JSON：组值 → 角色名，组值比对不区分大小写）匹配时授予对应角色；一个都没匹配上新用户授 `EAP_LDAP_DEFAULT_ROLE`（默认 `user`）。`EAP_LDAP_DEFAULT_ORG` 为未建号用户落入的组织名（同时是登录表单「组织名称」留空时的默认值）。空密码在任何网络请求之前就被拒绝（RFC 4513 未认证 bind）；目录不可达/服务账号绑定失败返回 503，不当作密码错误；错误密码、未知用户、未知组织统一 401 `invalid organization, username or password`，与本地登录共用失败锁定（默认 5 次/900 秒 → 429）。同名本地密码账号或已绑定其它 IdP 的账号不允许被目录接管（403）。
+
+```bash
+# 登录（组织可留空 → 使用 EAP_LDAP_DEFAULT_ORG）
+curl -sS -X POST https://<主机名>/api/auth/ldap/login -H "Content-Type: application/json" \
+  -d '{"org":"","username":"zhang","password":"<目录密码>"}'
+# 管理台登录页可选「企业目录（LDAP/AD）」模式；GET /api/auth/methods 返回可用登录方式（pre-auth）
+```
+
+**两步验证（TOTP，RFC 6238）**：SHA-1 / 6 位 / 30 秒 / ±1 步容差。登录后自助开启：
+
+- `GET /api/me/totp` → `{"enabled","pending"}`；
+- `POST /api/me/totp/enroll` → 返回一次性 `secret` 与 `otpauth://totp/LingGen:<账号>?...`（密钥仅以 Fernet 密文存库，依赖 `EAP_CREDENTIAL_ENCRYPTION_KEY`；未配置时 503）；
+- `POST /api/me/totp/verify` `{"code":"123456"}` → 验证通过后状态 pending → active；
+- `POST /api/me/totp/disable` `{"code":"..."}` → 用当前动态码证明持有后停用；
+- 启用后，**本地与目录登录**都必须带 `otp` 字段（否则 401 `invalid or missing TOTP code`）。每个动态码匹配到的 30 秒时间步会被记录，同一时间步（含更早）的码再次使用一律拒绝（防重放）；会话令牌专属（PAT 不可管理或绕过第二步验证）。审计 `totp.enable` / `totp.disable`。
+
+```bash
+# 启用后再登录：body 加 "otp":"123456"
+curl -sS -X POST https://<主机名>/api/auth/local/login -H "Content-Type: application/json" \
+  -d '{"org":"默认组织","username":"alice","password":"<密码>","otp":"123456"}'
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

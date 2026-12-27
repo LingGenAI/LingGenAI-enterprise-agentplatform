@@ -632,6 +632,23 @@ MIGRATIONS = (
             "CREATE INDEX idx_skill_assignments_user ON skill_assignments (org_id, user_id)",
         ),
     ),
+    Migration(
+        version=19,
+        name="user_totp",
+        statements=(
+            """
+            CREATE TABLE user_totp (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                org_id TEXT NOT NULL,
+                secret_ciphertext TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                last_used_step INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                confirmed_at TEXT
+            )
+            """,
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

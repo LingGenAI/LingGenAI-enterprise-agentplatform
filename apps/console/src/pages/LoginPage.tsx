@@ -1,35 +1,69 @@
-import { useState } from "react";
-import { fetchMe, loginLocal, setToken, type SessionInfo } from "@/lib/api";
+import { useEffect, useState } from "react";
+import {
+  fetchAuthMethods,
+  fetchMe,
+  loginLdap,
+  loginLocal,
+  setToken,
+  type AuthMethods,
+  type SessionInfo,
+} from "@/lib/api";
 import { ErrorNote, Field } from "@/components/common";
 
 import { Brand, Emblem } from "@/components/Brand";
 import { Icon } from "@/components/Icon";
 
+function friendlyError(message: string): string {
+  if (message === "invalid organization, username or password") {
+    return "组织名称、用户名或密码不正确，请核对后重试。";
+  }
+  if (message === "invalid or missing TOTP code") {
+    return "动态验证码不正确或缺失：该账号已启用两步验证，请输入验证器中的 6 位码。";
+  }
+  return message;
+}
+
 export default function LoginPage({ onSuccess }: { onSuccess: (info: SessionInfo) => void }) {
+  const [mode, setMode] = useState<"local" | "ldap">("local");
+  const [methods, setMethods] = useState<AuthMethods | null>(null);
   const [org, setOrg] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [reveal, setReveal] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchAuthMethods()
+      .then((result) => {
+        if (!active) return;
+        setMethods(result);
+        if (result.ldap && !result.local_login_enabled) setMode("ldap");
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const usingLdap = mode === "ldap" && Boolean(methods?.ldap);
+  const ldapOnly = Boolean(methods?.ldap && !methods.local_login_enabled);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError("");
-    loginLocal(org.trim(), username.trim(), password)
+    const login = usingLdap ? loginLdap : loginLocal;
+    login(org.trim(), username.trim(), password, otp.trim())
       .then(async (session) => {
         setToken(session.token);
         onSuccess(await fetchMe());
       })
       .catch((exc) => {
         setReveal(false);
-        const message = exc instanceof Error ? exc.message : "登录失败";
-        setError(
-          message === "invalid organization, username or password"
-            ? "组织名称、用户名或密码不正确，请核对后重试。"
-            : message,
-        );
+        setError(friendlyError(exc instanceof Error ? exc.message : "登录失败"));
       })
       .finally(() => setBusy(false));
   };
@@ -49,29 +83,57 @@ export default function LoginPage({ onSuccess }: { onSuccess: (info: SessionInfo
           <Brand />
           <div className="eyebrow">Enterprise Console</div>
           <h1>登录管理台</h1>
-          <p className="muted">使用组织分配的企业账号登录。</p>
+          <p className="muted">
+            {usingLdap ? "使用企业目录（LDAP / AD）账号登录。" : "使用组织分配的企业账号登录。"}
+          </p>
+          {methods?.ldap && !ldapOnly && (
+            <div className="login-modes" role="tablist" aria-label="登录方式">
+              <button
+                type="button"
+                className={`btn small ${usingLdap ? "secondary" : ""}`}
+                aria-pressed={!usingLdap}
+                onClick={() => setMode("local")}
+              >
+                本地账号
+              </button>
+              <button
+                type="button"
+                className={`btn small ${usingLdap ? "" : "secondary"}`}
+                aria-pressed={usingLdap}
+                onClick={() => setMode("ldap")}
+              >
+                企业目录（LDAP/AD）
+              </button>
+            </div>
+          )}
           <form method="post" onSubmit={submit}>
-            <Field label="组织名称">
+            <Field label={usingLdap ? "组织名称（可留空）" : "组织名称"}>
               <span className="input-wrap">
                 <Icon name="orgs" />
                 <input
                   className="input"
                   value={org}
                   onChange={(e) => setOrg(e.target.value)}
-                  placeholder="请输入完整组织名称"
+                  placeholder={
+                    usingLdap
+                      ? methods?.ldap_default_org
+                        ? `留空使用默认组织：${methods.ldap_default_org}`
+                        : "留空使用管理员配置的默认组织"
+                      : "请输入完整组织名称"
+                  }
                   autoComplete="organization"
-                  required
+                  required={!usingLdap}
                 />
               </span>
             </Field>
-            <Field label="用户名">
+            <Field label={usingLdap ? "目录账号（AD 用户名 / UPN）" : "用户名"}>
               <span className="input-wrap">
                 <Icon name="user" />
                 <input
                   className="input"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="请输入用户名"
+                  placeholder={usingLdap ? "请输入企业目录账号" : "请输入用户名"}
                   autoComplete="username"
                   required
                 />
@@ -101,12 +163,30 @@ export default function LoginPage({ onSuccess }: { onSuccess: (info: SessionInfo
                 </button>
               </span>
             </div>
+            <Field label="动态验证码（已启用两步验证时填写）">
+              <span className="input-wrap">
+                <Icon name="lock" />
+                <input
+                  className="input"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  placeholder="验证器 6 位动态码，未启用可留空"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                />
+              </span>
+            </Field>
             <ErrorNote message={error} />
             <button className="btn primary" type="submit" disabled={busy}>
               {busy ? "登录中…" : "登录"} <Icon name="arrow" />
             </button>
           </form>
-          <p className="login-help">忘记密码或组织名称？请联系组织管理员。</p>
+          <p className="login-help">
+            {usingLdap
+              ? "使用企业目录账号；忘记目录密码请联系 IT 服务台。"
+              : "忘记密码或组织名称？请联系组织管理员。"}
+          </p>
         </div>
       </section>
     </main>

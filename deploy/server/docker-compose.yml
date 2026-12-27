@@ -9,7 +9,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/server/Dockerfile.control-plane
-    image: linggen/enterprise-control-plane:0.9.0
+    image: linggen/enterprise-control-plane:0.10.0
     restart: unless-stopped
     environment:
       EAP_DATABASE_PATH: /var/lib/linggen/control_plane.db
@@ -34,6 +34,18 @@ services:
       EAP_OIDC_AUTHORIZATION_ENDPOINT: ${EAP_OIDC_AUTHORIZATION_ENDPOINT:-}
       EAP_OIDC_TOKEN_ENDPOINT: ${EAP_OIDC_TOKEN_ENDPOINT:-}
       EAP_OIDC_JWKS_URI: ${EAP_OIDC_JWKS_URI:-}
+      EAP_LDAP_URL: ${EAP_LDAP_URL:-}
+      EAP_LDAP_BASE_DN: ${EAP_LDAP_BASE_DN:-}
+      EAP_LDAP_BIND_DN: ${EAP_LDAP_BIND_DN:-}
+      EAP_LDAP_BIND_PASSWORD: ${EAP_LDAP_BIND_PASSWORD:-}
+      EAP_LDAP_USER_DN_TEMPLATE: ${EAP_LDAP_USER_DN_TEMPLATE:-}
+      EAP_LDAP_USER_ATTRIBUTE: ${EAP_LDAP_USER_ATTRIBUTE:-uid}
+      EAP_LDAP_GROUP_ATTRIBUTE: ${EAP_LDAP_GROUP_ATTRIBUTE:-memberOf}
+      EAP_LDAP_ROLE_MAP: ${EAP_LDAP_ROLE_MAP:-}
+      EAP_LDAP_DEFAULT_ROLE: ${EAP_LDAP_DEFAULT_ROLE:-user}
+      EAP_LDAP_DEFAULT_ORG: ${EAP_LDAP_DEFAULT_ORG:-}
+      EAP_LDAP_CA_CERT_PATH: ${EAP_LDAP_CA_CERT_PATH:-}
+      EAP_LDAP_TIMEOUT_SECONDS: ${EAP_LDAP_TIMEOUT_SECONDS:-5}
     volumes:
       - eap-data:/var/lib/linggen
     expose:
@@ -43,7 +55,7 @@ services:
     build:
       context: ../..
       dockerfile: deploy/server/Dockerfile.console
-    image: linggen/enterprise-server:0.9.0
+    image: linggen/enterprise-server:0.10.0
     restart: unless-stopped
     depends_on:
       control-plane:

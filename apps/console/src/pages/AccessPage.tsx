@@ -2,7 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import {
   createMyCredential,
   createPat,
+  disableTotp,
   downloadMySkill,
+  enrollTotp,
+  getTotpStatus,
+  verifyTotp,
   getMyPreset,
   getMySkills,
   listContextTools,
@@ -17,6 +21,8 @@ import {
   type PersonalToken,
   type PresetContent,
   type PresetSource,
+  type TotpEnrollment,
+  type TotpStatus,
   type VisibleContextSource,
 } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
@@ -31,6 +37,9 @@ export default function AccessPage() {
   const [myPreset, setMyPreset] = useState<PresetContent | null>(null);
   const [presetSource, setPresetSource] = useState<PresetSource | null>(null);
   const [mySkills, setMySkills] = useState<MySkill[]>([]);
+  const [totp, setTotp] = useState<TotpStatus | null>(null);
+  const [totpEnrollment, setTotpEnrollment] = useState<TotpEnrollment | null>(null);
+  const [totpCode, setTotpCode] = useState("");
   const [tokenForm, setTokenForm] = useState({ name: "", expires_in_days: 90 });
   const [issued, setIssued] = useState<{ name: string; token: string; expires_at: string } | null>(
     null,
@@ -41,13 +50,14 @@ export default function AccessPage() {
   const reload = useCallback(
     () =>
       run(async () => {
-        const [pat, mine, src, mcp, preset, skillList] = await Promise.all([
+        const [pat, mine, src, mcp, preset, skillList, totpState] = await Promise.all([
           listPats(),
           listMyCredentials(),
           listVisibleContextSources(),
           listContextTools(),
           getMyPreset(),
           getMySkills(),
+          getTotpStatus(),
         ]);
         setTokens(pat.tokens);
         setCredentials(mine.credentials);
@@ -56,6 +66,7 @@ export default function AccessPage() {
         setMyPreset(preset.preset);
         setPresetSource(preset.resolved_from);
         setMySkills(skillList.skills);
+        setTotp(totpState);
       }),
     [run],
   );
@@ -240,6 +251,97 @@ export default function AccessPage() {
           </tr>
         ))}
       </DataTable>
+
+      <div className="card">
+        <h2>两步验证（TOTP）</h2>
+        <p className="muted">
+          {"用手机验证器（Google Authenticator / Microsoft Authenticator / 微信小程序令牌等）生成 6 位动态码。启用后，本地账号与企业目录（LDAP/AD）登录都必须再填动态码，且同一动态码不可重复使用。"}
+        </p>
+        {totp?.enabled ? (
+          <>
+            <p>
+              <StatusBadge status="active" /> 已启用两步验证。
+            </p>
+            <div className="form-row">
+              <Field label="动态验证码（停用需要验证）">
+                <input
+                  className="input"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  placeholder="验证器中的 6 位码"
+                  inputMode="numeric"
+                  maxLength={6}
+                />
+              </Field>
+              <button
+                className="btn secondary"
+                type="button"
+                style={{ alignSelf: "end" }}
+                onClick={() =>
+                  void run(async () => {
+                    await disableTotp(totpCode.trim());
+                    setTotpCode("");
+                    await reload();
+                  })
+                }
+              >
+                停用两步验证
+              </button>
+            </div>
+          </>
+        ) : totpEnrollment ? (
+          <>
+            <p className="muted">
+              在验证器中手动添加以下密钥（TOTP，基于时间，6 位，30 秒），或把 URI 转成二维码后扫描：
+            </p>
+            <p>
+              密钥：<code>{totpEnrollment.secret}</code>
+            </p>
+            <p className="muted" style={{ wordBreak: "break-all" }}>
+              URI：<code>{totpEnrollment.otpauth_uri}</code>
+            </p>
+            <div className="form-row">
+              <Field label="输入验证器当前显示的 6 位码以确认启用">
+                <input
+                  className="input"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  placeholder="6 位动态码"
+                  inputMode="numeric"
+                  maxLength={6}
+                />
+              </Field>
+              <button
+                className="btn"
+                type="button"
+                style={{ alignSelf: "end" }}
+                onClick={() =>
+                  void run(async () => {
+                    await verifyTotp(totpCode.trim());
+                    setTotpCode("");
+                    setTotpEnrollment(null);
+                    await reload();
+                  })
+                }
+              >
+                确认启用
+              </button>
+            </div>
+          </>
+        ) : (
+          <button
+            className="btn"
+            type="button"
+            onClick={() =>
+              void run(async () => {
+                setTotpEnrollment(await enrollTotp());
+              })
+            }
+          >
+            生成密钥并启用两步验证
+          </button>
+        )}
+      </div>
 
       <div className="card">
         <h2>我的 Agent 预设</h2>
