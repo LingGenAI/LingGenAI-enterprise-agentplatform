@@ -34,7 +34,7 @@ from datetime import UTC, datetime
 
 from .model_catalog import resolve_role_ids
 
-SOURCE_KINDS = ("ragflow", "dify", "http")
+SOURCE_KINDS = ("ragflow", "dify", "http", "builtin")
 MCP_TRANSPORTS = ("stdio", "sse", "http")
 MCP_PROXY_MODES = ("off", "read_only")
 STATUSES = ("active", "disabled")
@@ -263,7 +263,7 @@ def create_source(
 
     clean_name = _validate_name(name)
     clean_kind = _validate_kind(kind)
-    clean_url = _validate_endpoint_url(endpoint_url)
+    clean_url = "" if clean_kind == "builtin" else _validate_endpoint_url(endpoint_url)
     options_text = _validate_options(clean_kind, options)
     roles_text = _resolve_roles(conn, org_id, visible_roles)
     source_id = f"src_{uuid.uuid4().hex}"
@@ -334,9 +334,21 @@ def update_source(
         new_kind = _validate_kind(kind)
         updates.append("kind = ?")
         params.append(new_kind)
-    if endpoint_url is not None:
+    if new_kind == "builtin":
+        if endpoint_url is not None and endpoint_url.strip():
+            raise ValueError("builtin sources do not use endpoint_url")
+        if kind is not None and current.kind != "builtin":
+            updates.append("endpoint_url = ?")
+            params.append("")
+    elif endpoint_url is not None:
         updates.append("endpoint_url = ?")
         params.append(_validate_endpoint_url(endpoint_url))
+    if (
+        new_kind != "builtin"
+        and not any(item.startswith("endpoint_url") for item in updates)
+        and not (current.endpoint_url or "").strip()
+    ):
+        raise ValueError("endpoint_url is required when switching away from a builtin source")
     if options is not None or kind is not None:
         raw_options = options if options is not None else json.loads(current.options)
         updates.append("options = ?")

@@ -61,6 +61,14 @@ from .context_proxy import (
 from .credentials import CredentialCipher
 from .database import Database
 from .http_common import authenticated_user, bearer_token
+from .knowledge_base import (
+    add_document,
+    delete_document,
+    document_counts,
+    list_documents,
+    retrieve_builtin,
+    serialize_document,
+)
 from .resource_grants import can_access, can_manage
 from .model_catalog import user_role_ids
 from .model_gateway import SyncTransport, urllib_transport
@@ -71,7 +79,7 @@ from .tokens import verify_gateway_token
 class SourceCreate(BaseModel):
     name: str
     kind: str
-    endpoint_url: str
+    endpoint_url: str = ""
     secret: str | None = None
     options: dict | None = None
     visible_roles: list[str] = []
@@ -93,6 +101,11 @@ class SourceStatus(BaseModel):
 class RetrieveRequest(BaseModel):
     query: str
     top_k: int = 5
+
+
+class DocumentInput(BaseModel):
+    title: str
+    text: str
 
 
 class McpServerCreate(BaseModel):
@@ -128,12 +141,13 @@ def _cipher(settings: ControlPlaneConfig) -> CredentialCipher:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-def _serialize_source(source: ContextSource) -> dict:
+def _serialize_source(source: ContextSource, document_count: int = 0) -> dict:
     return {
         "id": source.id,
         "name": source.name,
         "kind": source.kind,
         "endpoint_url": source.endpoint_url,
+        "document_count": document_count,
         "has_secret": source.has_secret,
         "key_hint": source.key_hint,
         "options": json.loads(source.options or "{}"),
@@ -202,8 +216,12 @@ def register_context_routes(
         with database.connect() as conn:
             actor = authenticated_user(conn, authorization)
             _require_context_admin(conn, actor[1])
+            counts = document_counts(conn, actor[5])
             return {
-                "sources": [_serialize_source(source) for source in list_sources(conn, actor[5])]
+                "sources": [
+                    _serialize_source(source, counts.get(source.id, 0))
+                    for source in list_sources(conn, actor[5])
+                ]
             }
 
     @application.post("/context-sources", status_code=201)
@@ -317,6 +335,98 @@ def register_context_routes(
                 detail={"status": body.status},
             )
             return {"source_id": source_id, "status": body.status}
+
+
+    # -- admin: builtin knowledge base documents -----------------------------
+
+    def _require_builtin_source(conn, org_id: str, source_id: str) -> ContextSource:
+        source = get_source(conn, org_id, source_id)
+        if source is None:
+            raise HTTPException(status_code=404, detail="context source not found")
+        if source.kind != "builtin":
+            raise HTTPException(
+                status_code=400, detail="documents are only supported for builtin sources"
+            )
+        return source
+
+    @application.get("/context-sources/{source_id}/documents")
+    def context_source_documents(
+        source_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn:
+            actor = authenticated_user(conn, authorization)
+            _require_manage(conn, actor[1], actor[5], "context_source", source_id)
+            source = _require_builtin_source(conn, actor[5], source_id)
+            documents = list_documents(conn, actor[5], source_id)
+            return {
+                "source_id": source.id,
+                "source_name": source.name,
+                "documents": [serialize_document(document) for document in documents],
+            }
+
+    @application.post("/context-sources/{source_id}/documents", status_code=201)
+    def context_source_document_add(
+        source_id: str,
+        body: DocumentInput,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_manage(conn, actor[1], actor[5], "context_source", source_id)
+            source = _require_builtin_source(conn, actor[5], source_id)
+            try:
+                document_id, chunk_count, replaced = add_document(
+                    conn,
+                    org_id=actor[5],
+                    source_id=source.id,
+                    title=body.title,
+                    text=body.text,
+                    created_by=actor[1],
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            record_event(
+                conn,
+                action="context_source.document.create",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=source.id,
+                detail={
+                    "document_id": document_id,
+                    "title": body.title.strip(),
+                    "chunk_count": chunk_count,
+                    "replaced": replaced,
+                },
+            )
+            return {
+                "document_id": document_id,
+                "title": body.title.strip(),
+                "chunk_count": chunk_count,
+                "replaced": replaced,
+            }
+
+    @application.post("/context-sources/{source_id}/documents/{document_id}/delete")
+    def context_source_document_delete(
+        source_id: str,
+        document_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_manage(conn, actor[1], actor[5], "context_source", source_id)
+            _require_builtin_source(conn, actor[5], source_id)
+            if not delete_document(conn, actor[5], source_id, document_id):
+                raise HTTPException(status_code=404, detail="document not found")
+            record_event(
+                conn,
+                action="context_source.document.delete",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=source_id,
+                detail={"document_id": document_id},
+            )
+            return {"source_id": source_id, "document_id": document_id, "deleted": True}
 
     # -- admin: MCP tool directory ----------------------------------------
 
@@ -507,23 +617,28 @@ def register_context_routes(
                 )
             ):
                 raise HTTPException(status_code=404, detail="context source not found")
-            secret: str | None = None
-            if source.has_secret:
-                ciphertext = source_secret_ciphertext(conn, row[5], source_id)
-                if not ciphertext:
-                    raise HTTPException(status_code=503, detail="context source credential is missing")
+            if source.kind == "builtin":
+                hits, upstream = retrieve_builtin(
+                    conn, org_id=row[5], source_id=source.id, query=query, top_k=top_k
+                )
+            else:
+                secret: str | None = None
+                if source.has_secret:
+                    ciphertext = source_secret_ciphertext(conn, row[5], source_id)
+                    if not ciphertext:
+                        raise HTTPException(status_code=503, detail="context source credential is missing")
+                    try:
+                        secret = _cipher(settings).decrypt(ciphertext)
+                    except ValueError as exc:
+                        raise HTTPException(status_code=503, detail=str(exc)) from exc
+                url, payload, headers = build_retrieve_request(
+                    source.kind, source.endpoint_url, source.options, secret, query, top_k
+                )
                 try:
-                    secret = _cipher(settings).decrypt(ciphertext)
-                except ValueError as exc:
-                    raise HTTPException(status_code=503, detail=str(exc)) from exc
-            url, payload, headers = build_retrieve_request(
-                source.kind, source.endpoint_url, source.options, secret, query, top_k
-            )
-            try:
-                upstream = proxy_transport(url, payload, headers)
-            except (OSError, ValueError) as exc:
-                raise HTTPException(status_code=502, detail="context source endpoint failed") from exc
-            hits = normalize_retrieve_response(source.kind, upstream)
+                    upstream = proxy_transport(url, payload, headers)
+                except (OSError, ValueError) as exc:
+                    raise HTTPException(status_code=502, detail="context source endpoint failed") from exc
+                hits = normalize_retrieve_response(source.kind, upstream)
             record_source_use(conn, source.id)
             record_event(
                 conn,

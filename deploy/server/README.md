@@ -328,6 +328,20 @@ curl -sS -X POST https://<主机名>/api/resource-grants -H "Authorization: Bear
   -d '{"resource_type":"context_source","resource_id":"src_…","principal_type":"user","principal_id":"u_alice","level":"access"}'
 ```
 
+## 内置向量知识库与预设挂载知识源（V1.1 增量）
+
+- 知识源新增 `kind=builtin`：无需外部检索服务。管理员经 `POST /api/context-sources/{id}/documents`（`{"title","text"}`）上传正文，控制面按 480 字 / 重叠 60 字分块并用本地 512 维哈希向量（中文二元组 + 英文单词，纯本地、确定性，**词汇级**向量检索而非语义 embedding）入库；`POST /api/context/sources/{id}/retrieve` 与平台 MCP `retrieve_context` 对 builtin 源直接本地检索（`hits[].source` 为文档标题，`raw.engine=builtin-hashing-vector`）；同标题重传覆盖；`GET …/documents`、`POST …/documents/{document_id}/delete`；需 `context.manage` 或该源的 B8 `manage` 授权；审计 `context_source.document.create/delete`（不记正文）。
+- migration v24：新增 `kb_documents`、`kb_chunks` 表，`agent_presets` 增加 `context_sources` 列（存量默认 `[]`）。
+- 预设挂载知识源：`POST /api/presets` / `POST /api/presets/{id}` 接受 `context_sources`（≤20 项、去重，必须是本组织知识源）；`GET /api/me/preset` 与平台 MCP `get_my_preset` 返回 `preset.context_sources` 及按可见性过滤的 `resolved_context_sources`（`visible_roles` 或 B8 授权、且启用）。
+- 控制台：上下文服务页可登记 builtin 知识源并通过「文档」面板入库/覆盖/删除文档；预设模板页表单与列表新增知识源列。
+
+```bash
+curl -sS -X POST https://<主机名>/api/context-sources -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" -d '{"name":"工艺知识库","kind":"builtin"}'
+curl -sS -X POST https://<主机名>/api/context-sources/src_…/documents -H "Authorization: Bearer <会话令牌>" \
+  -H "Content-Type: application/json" -d '{"title":"首件检验规程","text":"…正文…"}'
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。

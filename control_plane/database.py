@@ -759,6 +759,41 @@ MIGRATIONS = (
             "CREATE INDEX idx_resource_grants_principal ON resource_grants (org_id, principal_type, principal_id)",
         ),
     ),
+    Migration(
+        version=24,
+        name="builtin_knowledge_base_and_preset_context_sources",
+        statements=(
+            """
+            CREATE TABLE kb_documents (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                char_count INTEGER NOT NULL,
+                chunk_count INTEGER NOT NULL,
+                created_by TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, source_id, title)
+            )
+            """,
+            "CREATE INDEX idx_kb_documents_source ON kb_documents (org_id, source_id)",
+            """
+            CREATE TABLE kb_chunks (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                document_id TEXT NOT NULL,
+                chunk_index INTEGER NOT NULL,
+                text TEXT NOT NULL,
+                embedding BLOB NOT NULL,
+                dim INTEGER NOT NULL
+            )
+            """,
+            "CREATE INDEX idx_kb_chunks_source ON kb_chunks (org_id, source_id, document_id)",
+            "ALTER TABLE agent_presets ADD COLUMN context_sources TEXT NOT NULL DEFAULT '[]'",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

@@ -17,6 +17,7 @@ const EMPTY_PRESET = {
   model: "",
   skills: "",
   tools: "",
+  context_sources: "",
   quota_policy_id: "",
 };
 
@@ -75,6 +76,7 @@ export default function PresetsPage() {
                 model: form.model || undefined,
                 skills: splitList(form.skills),
                 tools: splitList(form.tools),
+                context_sources: splitList(form.context_sources),
                 quota_policy_id: form.quota_policy_id || undefined,
               });
               setForm(EMPTY_PRESET);
@@ -122,6 +124,14 @@ export default function PresetsPage() {
               value={form.tools}
               placeholder="如 terminal, files, web"
               onChange={(e) => setForm({ ...form, tools: e.target.value })}
+            />
+          </Field>
+          <Field label="挂载知识源（逗号分隔）">
+            <input
+              className="input"
+              value={form.context_sources}
+              placeholder="知识源 id，如 src_…（内置知识库与外部检索源均可），生效预设经 /api/me/preset 解析返回"
+              onChange={(e) => setForm({ ...form, context_sources: e.target.value })}
             />
           </Field>
           <Field label="配额策略 ID（可选）">
@@ -213,6 +223,7 @@ export default function PresetsPage() {
           "默认模型",
           "技能",
           "工具",
+          "知识源",
           "配额引用",
           "绑定",
           "状态",
@@ -226,6 +237,11 @@ export default function PresetsPage() {
             <td className="muted">{preset.model || "—"}</td>
             <td className="muted">{preset.skills.length ? preset.skills.join(", ") : "—"}</td>
             <td className="muted">{preset.tools.length ? preset.tools.join(", ") : "—"}</td>
+            <td className="muted">
+              {(preset.context_sources ?? []).length
+                ? (preset.context_sources ?? []).join(", ")
+                : "—"}
+            </td>
             <td className="muted">{preset.quota_policy_id || "—"}</td>
             <td className="muted">
               {preset.assignments.length === 0

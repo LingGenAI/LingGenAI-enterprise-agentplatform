@@ -48,6 +48,7 @@ from .context_proxy import (
 from .credentials import CredentialCipher
 from .database import Database
 from .http_common import gateway_actor
+from .knowledge_base import retrieve_builtin
 from .model_catalog import is_visible_to, list_active_models, user_role_ids
 from .model_gateway import SyncTransport, urllib_transport
 from .presets import resolve_effective_preset
@@ -107,10 +108,28 @@ def _rpc_error(request_id: object, code: int, message: str) -> dict:
     return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
 
 
-def _preset_payload(effective) -> dict:
+def _preset_payload(effective, conn=None, row: tuple | None = None) -> dict:
     if effective is None:
         return {"preset": None, "resolved_from": None}
     preset = effective.preset
+    resolved_sources: list[dict] = []
+    if conn is not None and row is not None:
+        role_ids = user_role_ids(conn, row[1])
+        for source_id in preset.context_sources:
+            source = get_source(conn, row[5], source_id)
+            if source is None or source.status != "active":
+                continue
+            if not can_access(
+                conn,
+                org_id=row[5],
+                resource_type="context_source",
+                resource_id=source.id,
+                user_id=row[1],
+                role_ids=role_ids,
+                visible_roles=source.visible_roles,
+            ):
+                continue
+            resolved_sources.append({"id": source.id, "name": source.name, "kind": source.kind})
     return {
         "preset": {
             "id": preset.id,
@@ -120,8 +139,10 @@ def _preset_payload(effective) -> dict:
             "model": preset.model,
             "skills": list(preset.skills),
             "tools": list(preset.tools),
+            "context_sources": list(preset.context_sources),
             "quota_policy_id": preset.quota_policy_id,
         },
+        "resolved_context_sources": resolved_sources,
         "resolved_from": {
             "target_type": effective.target_type,
             "target_id": effective.target_id,
@@ -206,24 +227,29 @@ def register_mcp_server_routes(
             visible_roles=source.visible_roles,
         ):
             raise ToolError("context source not found")
-        secret: str | None = None
-        if source.has_secret:
-            ciphertext = source_secret_ciphertext(conn, row[5], source.id)
-            if not ciphertext:
-                raise ToolError("context source credential is missing")
+        if source.kind == "builtin":
+            hits, upstream = retrieve_builtin(
+                conn, org_id=row[5], source_id=source.id, query=query, top_k=top_k
+            )
+        else:
+            secret: str | None = None
+            if source.has_secret:
+                ciphertext = source_secret_ciphertext(conn, row[5], source.id)
+                if not ciphertext:
+                    raise ToolError("context source credential is missing")
+                try:
+                    cipher = CredentialCipher.from_config(settings.credential_encryption_key)
+                    secret = cipher.decrypt(ciphertext)
+                except ValueError as exc:
+                    raise ToolError(str(exc)) from exc
+            url, payload, headers = build_retrieve_request(
+                source.kind, source.endpoint_url, source.options, secret, query, top_k
+            )
             try:
-                cipher = CredentialCipher.from_config(settings.credential_encryption_key)
-                secret = cipher.decrypt(ciphertext)
-            except ValueError as exc:
-                raise ToolError(str(exc)) from exc
-        url, payload, headers = build_retrieve_request(
-            source.kind, source.endpoint_url, source.options, secret, query, top_k
-        )
-        try:
-            upstream = retrieve_transport(url, payload, headers)
-        except (OSError, ValueError) as exc:
-            raise ToolError("context source endpoint failed") from exc
-        hits = normalize_retrieve_response(source.kind, upstream)
+                upstream = retrieve_transport(url, payload, headers)
+            except (OSError, ValueError) as exc:
+                raise ToolError("context source endpoint failed") from exc
+            hits = normalize_retrieve_response(source.kind, upstream)
         record_source_use(conn, source.id)
         record_event(
             conn,
@@ -250,7 +276,7 @@ def register_mcp_server_routes(
 
     def _get_my_preset(conn, row: tuple, arguments: dict) -> dict:
         _no_arguments("get_my_preset", arguments)
-        return _preset_payload(resolve_effective_preset(conn, row[5], row[1]))
+        return _preset_payload(resolve_effective_preset(conn, row[5], row[1]), conn, row)
 
     def _list_my_skills(conn, row: tuple, arguments: dict) -> dict:
         _no_arguments("list_my_skills", arguments)

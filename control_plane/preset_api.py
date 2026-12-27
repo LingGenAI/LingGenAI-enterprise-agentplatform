@@ -24,6 +24,7 @@ from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
 from .audit import record_event
+from .context_catalog import get_source
 from .database import Database
 from .http_common import authenticated_user, bearer_token
 from .presets import (
@@ -37,8 +38,9 @@ from .presets import (
     unassign_preset,
     update_preset,
 )
+from .model_catalog import user_role_ids
 from .rbac import has_permission
-from .resource_grants import can_manage
+from .resource_grants import can_access, can_manage
 from .tokens import verify_gateway_token
 
 
@@ -49,6 +51,7 @@ class PresetCreate(BaseModel):
     model: str = ""
     skills: list[str] = []
     tools: list[str] = []
+    context_sources: list[str] = []
     quota_policy_id: str = ""
 
 
@@ -59,6 +62,7 @@ class PresetUpdate(BaseModel):
     model: str | None = None
     skills: list[str] | None = None
     tools: list[str] | None = None
+    context_sources: list[str] | None = None
     quota_policy_id: str | None = None
 
 
@@ -80,6 +84,7 @@ def _serialize_preset(preset: AgentPreset, assignments: list[dict] | None = None
         "model": preset.model,
         "skills": list(preset.skills),
         "tools": list(preset.tools),
+        "context_sources": list(preset.context_sources),
         "quota_policy_id": preset.quota_policy_id,
         "status": preset.status,
         "created_at": preset.created_at,
@@ -152,6 +157,7 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
                     model=body.model,
                     skills=body.skills,
                     tools=body.tools,
+                    context_sources=body.context_sources,
                     quota_policy_id=body.quota_policy_id,
                 )
             except ValueError as exc:
@@ -186,6 +192,7 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
                     model=body.model,
                     skills=body.skills,
                     tools=body.tools,
+                    context_sources=body.context_sources,
                     quota_policy_id=body.quota_policy_id,
                 )
             except ValueError as exc:
@@ -310,6 +317,23 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
             if effective is None:
                 return {"preset": None, "resolved_from": None}
             preset = effective.preset
+            role_ids = user_role_ids(conn, row[1])
+            resolved_sources: list[dict] = []
+            for source_id in preset.context_sources:
+                source = get_source(conn, row[5], source_id)
+                if source is None or source.status != "active":
+                    continue
+                if not can_access(
+                    conn,
+                    org_id=row[5],
+                    resource_type="context_source",
+                    resource_id=source.id,
+                    user_id=row[1],
+                    role_ids=role_ids,
+                    visible_roles=source.visible_roles,
+                ):
+                    continue
+                resolved_sources.append({"id": source.id, "name": source.name, "kind": source.kind})
             return {
                 "preset": {
                     "id": preset.id,
@@ -319,8 +343,10 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
                     "model": preset.model,
                     "skills": list(preset.skills),
                     "tools": list(preset.tools),
+                    "context_sources": list(preset.context_sources),
                     "quota_policy_id": preset.quota_policy_id,
                 },
+                "resolved_context_sources": resolved_sources,
                 "resolved_from": {
                     "target_type": effective.target_type,
                     "target_id": effective.target_id,

@@ -327,7 +327,7 @@ export const listContextSources = () =>
 export const createContextSource = (input: {
   name: string;
   kind: string;
-  endpoint_url: string;
+  endpoint_url?: string;
   secret?: string | null;
   options?: Record<string, unknown> | null;
   visible_roles?: string[];
@@ -348,6 +348,34 @@ export const setContextSourceStatus = (id: string, status: string) =>
     "POST",
     `/context-sources/${encodeURIComponent(id)}/status`,
     { status },
+  );
+
+/** 内置知识库文档（V1.1 B9：builtin 知识源的文档入库与删除）。 */
+export interface KbDocumentItem {
+  id: string;
+  source_id: string;
+  title: string;
+  char_count: number;
+  chunk_count: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export const listKbDocuments = (sourceId: string) =>
+  api<{ source_id: string; source_name: string; documents: KbDocumentItem[] }>(
+    "GET",
+    `/context-sources/${encodeURIComponent(sourceId)}/documents`,
+  );
+export const addKbDocument = (sourceId: string, input: { title: string; text: string }) =>
+  api<{ document_id: string; title: string; chunk_count: number; replaced: boolean }>(
+    "POST",
+    `/context-sources/${encodeURIComponent(sourceId)}/documents`,
+    input,
+  );
+export const deleteKbDocument = (sourceId: string, documentId: string) =>
+  api<{ source_id: string; document_id: string; deleted: boolean }>(
+    "POST",
+    `/context-sources/${encodeURIComponent(sourceId)}/documents/${encodeURIComponent(documentId)}/delete`,
   );
 
 export const listMcpServers = () => api<{ servers: McpServerItem[] }>("GET", "/mcp-servers");
@@ -387,6 +415,7 @@ export const createPreset = (input: {
   model?: string;
   skills?: string[];
   tools?: string[];
+  context_sources?: string[];
   quota_policy_id?: string;
 }) => api<{ preset_id: string; status: string }>("POST", "/presets", input);
 export const updatePreset = (
@@ -398,6 +427,7 @@ export const updatePreset = (
     model?: string;
     skills?: string[];
     tools?: string[];
+    context_sources?: string[];
     quota_policy_id?: string;
   },
 ) => api<{ preset_id: string; updated: boolean }>("POST", `/presets/${encodeURIComponent(id)}`, input);
@@ -418,7 +448,11 @@ export const unassignPreset = (id: string, input: { target_type: string; target_
     input,
   );
 export const getMyPreset = () =>
-  api<{ preset: PresetContent | null; resolved_from: PresetSource | null }>("GET", "/me/preset");
+  api<{
+    preset: PresetContent | null;
+    resolved_context_sources?: ResolvedContextSource[];
+    resolved_from: PresetSource | null;
+  }>("GET", "/me/preset");
 
 export const listSkills = () =>
   api<{ skills: SkillPackageItem[]; pending: string[] }>("GET", "/skills");
@@ -615,6 +649,7 @@ export interface ContextSourceItem {
   name: string;
   kind: string;
   endpoint_url: string;
+  document_count: number;
   has_secret: boolean;
   key_hint: string;
   options: Record<string, unknown>;
@@ -671,11 +706,18 @@ export interface AgentPresetItem {
   model: string;
   skills: string[];
   tools: string[];
+  context_sources: string[];
   quota_policy_id: string;
   status: string;
   created_at: string;
   updated_at: string;
   assignments: PresetAssignment[];
+}
+
+export interface ResolvedContextSource {
+  id: string;
+  name: string;
+  kind: string;
 }
 
 export interface PresetContent {
@@ -686,6 +728,7 @@ export interface PresetContent {
   model: string;
   skills: string[];
   tools: string[];
+  context_sources: string[];
   quota_policy_id: string;
 }
 

@@ -74,6 +74,9 @@ vi.mock("@/lib/api", () => ({
   createContextSource: vi.fn(),
   updateContextSource: vi.fn(),
   setContextSourceStatus: vi.fn(),
+  listKbDocuments: vi.fn(async () => ({ source_id: "", source_name: "", documents: [] })),
+  addKbDocument: vi.fn(),
+  deleteKbDocument: vi.fn(),
   listMcpServers: vi.fn(async () => ({ servers: [] })),
   createMcpServer: vi.fn(),
   updateMcpServer: vi.fn(),
@@ -395,6 +398,7 @@ describe("console App authorization", () => {
           name: "产品文档库",
           kind: "http",
           endpoint_url: "https://kb.example.com/retrieve",
+          document_count: 0,
           has_secret: true,
           key_hint: "9876",
           options: {},
@@ -460,6 +464,7 @@ describe("console App authorization", () => {
           model: "deepseek-chat",
           skills: ["mes-sop"],
           tools: ["terminal"],
+          context_sources: ["src_9"],
           quota_policy_id: "quota_1",
           status: "active",
           created_at: "2026-12-27T00:00:00+00:00",
@@ -481,6 +486,7 @@ describe("console App authorization", () => {
     expect(container.textContent).toContain("产线助手");
     expect(container.textContent).toContain("deepseek-chat");
     expect(container.textContent).toContain("mes-sop");
+    expect(container.textContent).toContain("src_9");
     expect(container.textContent).toContain("plant");
     expect(container.textContent).toContain("解绑");
   });
@@ -923,5 +929,121 @@ describe("console App authorization", () => {
       principal_type: "user",
       principal_id: "u_2",
     });
+  });
+
+  it("manages builtin knowledge base documents on the 上下文服务 page", async () => {
+    const api = await import("@/lib/api");
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u11",
+      username: "admin",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["org_admin"],
+      must_change_password: false,
+    });
+    vi.mocked(api.listContextSources).mockResolvedValueOnce({
+      sources: [
+        {
+          id: "src_kb",
+          name: "工艺知识库",
+          kind: "builtin",
+          endpoint_url: "",
+          document_count: 1,
+          has_secret: false,
+          key_hint: "",
+          options: {},
+          visible_roles: [],
+          status: "active",
+          use_count: 0,
+          last_used_at: null,
+          created_at: "2026-12-27T00:00:00+00:00",
+        },
+      ],
+    });
+    vi.mocked(api.listKbDocuments).mockResolvedValue({
+      source_id: "src_kb",
+      source_name: "工艺知识库",
+      documents: [
+        {
+          id: "doc_1",
+          source_id: "src_kb",
+          title: "首件检验规程",
+          char_count: 640,
+          chunk_count: 2,
+          created_by: "u1",
+          created_at: "2026-12-27T00:00:00+00:00",
+          updated_at: "2026-12-27T00:00:00+00:00",
+        },
+      ],
+    });
+    vi.mocked(api.addKbDocument).mockResolvedValueOnce({
+      document_id: "doc_2",
+      title: "包装作业指导书",
+      chunk_count: 1,
+      replaced: false,
+    });
+    vi.mocked(api.deleteKbDocument).mockResolvedValueOnce({
+      source_id: "src_kb",
+      document_id: "doc_1",
+      deleted: true,
+    });
+    await renderAt("/context");
+    expect(container.textContent).toContain("工艺知识库");
+    expect(container.textContent).toContain("内置 · 1 篇文档");
+
+    const docButton = Array.from(container.querySelectorAll("button")).find(
+      (b) => (b.textContent ?? "").trim() === "文档",
+    );
+    await act(async () => {
+      docButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.listKbDocuments).toHaveBeenCalledWith("src_kb");
+    expect(container.textContent).toContain("内置知识库文档 · 工艺知识库");
+    expect(container.textContent).toContain("首件检验规程");
+
+    const titleInput = container.querySelector<HTMLInputElement>(
+      'input[placeholder="如 首件检验规程"]',
+    );
+    const textArea = container.querySelector<HTMLTextAreaElement>(
+      'textarea[placeholder="粘贴文档正文（最多 200000 字）"]',
+    );
+    const inputSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    const areaSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      "value",
+    )?.set;
+    await act(async () => {
+      inputSetter?.call(titleInput, "包装作业指导书");
+      titleInput?.dispatchEvent(new Event("input", { bubbles: true }));
+      areaSetter?.call(textArea, "包装作业指导书：产品装入防静电袋。");
+      textArea?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      textArea?.closest("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.addKbDocument).toHaveBeenCalledWith("src_kb", {
+      title: "包装作业指导书",
+      text: "包装作业指导书：产品装入防静电袋。",
+    });
+
+    const deleteButton = Array.from(container.querySelectorAll("button")).find(
+      (b) => (b.textContent ?? "").trim() === "删除",
+    );
+    await act(async () => {
+      deleteButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.deleteKbDocument).toHaveBeenCalledWith("src_kb", "doc_1");
   });
 });

@@ -34,6 +34,7 @@ TARGET_TYPES = ("team", "user")
 STATUSES = ("active", "disabled")
 MAX_SKILLS = 50
 MAX_TOOLS = 50
+MAX_CONTEXT_SOURCES = 20
 MAX_ENTRY_CHARS = 64
 MAX_SYSTEM_PROMPT_CHARS = 8000
 MAX_DESCRIPTION_CHARS = 500
@@ -41,7 +42,7 @@ MAX_TREE_DEPTH = 32
 
 _PRESET_COLUMNS = (
     "id, org_id, name, description, system_prompt, model, skills, tools, "
-    "quota_policy_id, status, created_at, updated_at"
+    "quota_policy_id, status, created_at, updated_at, context_sources"
 )
 
 
@@ -55,6 +56,7 @@ class AgentPreset:
     model: str
     skills: tuple[str, ...]
     tools: tuple[str, ...]
+    context_sources: tuple[str, ...]
     quota_policy_id: str
     status: str
     created_at: str
@@ -114,6 +116,27 @@ def _validate_list(items: Sequence[str], field: str, limit: int) -> str:
     return json.dumps(cleaned, ensure_ascii=False)
 
 
+def _validate_context_sources(
+    conn: sqlite3.Connection, org_id: str, items: Sequence[str]
+) -> str:
+    """Dedupe source ids and require each to be a context source of this org."""
+
+    cleaned: list[str] = []
+    for item in items:
+        entry = (item or "").strip()
+        if entry and entry not in cleaned:
+            cleaned.append(entry)
+    if len(cleaned) > MAX_CONTEXT_SOURCES:
+        raise ValueError(f"context_sources must have at most {MAX_CONTEXT_SOURCES} entries")
+    for entry in cleaned:
+        row = conn.execute(
+            "SELECT 1 FROM context_sources WHERE id = ? AND org_id = ?", (entry, org_id)
+        ).fetchone()
+        if row is None:
+            raise ValueError(f"context source not found in this organization: {entry}")
+    return json.dumps(cleaned, ensure_ascii=False)
+
+
 def _validate_model(conn: sqlite3.Connection, org_id: str, model: str) -> str:
     clean = (model or "").strip()
     if not clean:
@@ -161,7 +184,7 @@ def _validate_quota_policy(conn: sqlite3.Connection, org_id: str, policy_id: str
 def _preset_from_row(row: tuple) -> AgentPreset:
     (
         id_, org_id, name, description, system_prompt, model, skills, tools,
-        quota_policy_id, status, created_at, updated_at,
+        quota_policy_id, status, created_at, updated_at, context_sources,
     ) = row
     return AgentPreset(
         id=id_,
@@ -172,6 +195,7 @@ def _preset_from_row(row: tuple) -> AgentPreset:
         model=model,
         skills=tuple(json.loads(skills or "[]")),
         tools=tuple(json.loads(tools or "[]")),
+        context_sources=tuple(json.loads(context_sources or "[]")),
         quota_policy_id=quota_policy_id,
         status=status,
         created_at=created_at,
@@ -192,6 +216,7 @@ def create_preset(
     model: str = "",
     skills: Sequence[str] = (),
     tools: Sequence[str] = (),
+    context_sources: Sequence[str] = (),
     quota_policy_id: str = "",
 ) -> str:
     clean_name = _validate_name(name)
@@ -201,8 +226,8 @@ def create_preset(
             """
             INSERT INTO agent_presets (
                 id, org_id, name, description, system_prompt, model,
-                skills, tools, quota_policy_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                skills, tools, quota_policy_id, context_sources
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 preset_id,
@@ -214,6 +239,7 @@ def create_preset(
                 _validate_list(skills, "skills", MAX_SKILLS),
                 _validate_list(tools, "tools", MAX_TOOLS),
                 _validate_quota_policy(conn, org_id, quota_policy_id),
+                _validate_context_sources(conn, org_id, context_sources),
             ),
         )
     except sqlite3.IntegrityError as exc:
@@ -248,6 +274,7 @@ def update_preset(
     model: str | None = None,
     skills: Sequence[str] | None = None,
     tools: Sequence[str] | None = None,
+    context_sources: Sequence[str] | None = None,
     quota_policy_id: str | None = None,
 ) -> bool:
     """Change one preset's fields (None = leave unchanged); False when absent."""
@@ -274,6 +301,9 @@ def update_preset(
     if tools is not None:
         updates.append("tools = ?")
         params.append(_validate_list(tools, "tools", MAX_TOOLS))
+    if context_sources is not None:
+        updates.append("context_sources = ?")
+        params.append(_validate_context_sources(conn, org_id, context_sources))
     if quota_policy_id is not None:
         updates.append("quota_policy_id = ?")
         params.append(_validate_quota_policy(conn, org_id, quota_policy_id))

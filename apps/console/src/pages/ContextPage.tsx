@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  addKbDocument,
   createContextSource,
   createMcpServer,
+  deleteKbDocument,
   listContextSources,
+  listKbDocuments,
   listMcpServers,
   setContextSourceStatus,
   setMcpServerStatus,
   type ContextSourceItem,
+  type KbDocumentItem,
   type McpServerItem,
 } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
@@ -49,12 +53,15 @@ function parseOptions(raw: string): Record<string, unknown> | undefined {
   return parsed as Record<string, unknown>;
 }
 
-/** 上下文服务：企业知识源（RAGFlow / Dify / HTTP 检索）与 MCP 工具目录，按角色控制可见性。 */
+/** 上下文服务：企业知识源（RAGFlow / Dify / HTTP 检索 / 内置知识库）与 MCP 工具目录，按角色控制可见性。 */
 export default function ContextPage() {
   const [sources, setSources] = useState<ContextSourceItem[]>([]);
   const [servers, setServers] = useState<McpServerItem[]>([]);
   const [sourceForm, setSourceForm] = useState(EMPTY_SOURCE);
   const [mcpForm, setMcpForm] = useState(EMPTY_MCP);
+  const [docSource, setDocSource] = useState<ContextSourceItem | null>(null);
+  const [documents, setDocuments] = useState<KbDocumentItem[]>([]);
+  const [docForm, setDocForm] = useState({ title: "", text: "" });
   const [notice, setNotice] = useState("");
   const { error, run, loading } = useAuthError();
 
@@ -76,7 +83,8 @@ export default function ContextPage() {
       <PageHeader title="上下文服务" />
       <ErrorNote message={error} />
       <p className="muted">
-        知识源把外部检索服务（RAGFlow / Dify / 自建 HTTP 检索）登记到组织目录，个人 agent 通过{" "}
+        知识源把外部检索服务（RAGFlow / Dify / 自建 HTTP 检索）或平台内置知识库（正文分块入库 + 本地哈希向量检索，
+        无需外部依赖）登记到组织目录，个人 agent 通过{" "}
         <code>GET /api/context/sources</code> 发现可见知识源，并用{" "}
         <code>POST /api/context/sources/{"{id}"}/retrieve</code>{" "}
         经控制面代理检索——上游密钥由服务端注入，调用计入审计。MCP 工具目录列出允许 agent
@@ -92,12 +100,13 @@ export default function ContextPage() {
             event.preventDefault();
             void run(async () => {
               const roles = splitRoles(sourceForm.visible_roles);
+              const builtin = sourceForm.kind === "builtin";
               await createContextSource({
                 name: sourceForm.name,
                 kind: sourceForm.kind,
-                endpoint_url: sourceForm.endpoint_url,
-                secret: sourceForm.secret || undefined,
-                options: parseOptions(sourceForm.options),
+                endpoint_url: builtin ? undefined : sourceForm.endpoint_url,
+                secret: builtin ? undefined : sourceForm.secret || undefined,
+                options: builtin ? undefined : parseOptions(sourceForm.options),
                 visible_roles: roles.length ? roles : undefined,
               });
               setSourceForm(EMPTY_SOURCE);
@@ -124,8 +133,11 @@ export default function ContextPage() {
               <option value="http">http（通用 JSON 检索）</option>
               <option value="ragflow">ragflow</option>
               <option value="dify">dify</option>
+              <option value="builtin">builtin（内置知识库，本地向量检索）</option>
             </select>
           </Field>
+          {sourceForm.kind !== "builtin" && (
+            <>
           <Field label="上游检索地址">
             <input
               className="input"
@@ -152,6 +164,8 @@ export default function ContextPage() {
               onChange={(e) => setSourceForm({ ...sourceForm, options: e.target.value })}
             />
           </Field>
+            </>
+          )}
           <Field label="可见角色（可选）">
             <input
               className="input"
@@ -186,7 +200,11 @@ export default function ContextPage() {
           <tr key={source.id}>
             <td>{source.name}</td>
             <td>{source.kind}</td>
-            <td className="muted">{source.endpoint_url}</td>
+            <td className="muted">
+              {source.kind === "builtin"
+                ? `内置 · ${source.document_count ?? 0} 篇文档`
+                : source.endpoint_url}
+            </td>
             <td className="muted">{source.has_secret ? `****${source.key_hint}` : "—"}</td>
             <td className="muted">
               {Object.keys(source.options).length ? JSON.stringify(source.options) : "—"}
@@ -200,6 +218,20 @@ export default function ContextPage() {
               <StatusBadge status={source.status} />
             </td>
             <td>
+              {source.kind === "builtin" && (
+                <button
+                  className="btn secondary small"
+                  onClick={() =>
+                    void run(async () => {
+                      const result = await listKbDocuments(source.id);
+                      setDocSource(source);
+                      setDocuments(result.documents);
+                    })
+                  }
+                >
+                  文档
+                </button>
+              )}{" "}
               <button
                 className="btn secondary small"
                 onClick={() =>
@@ -218,6 +250,87 @@ export default function ContextPage() {
           </tr>
         ))}
       </DataTable>
+
+      {docSource && (
+        <div className="card">
+          <h2>内置知识库文档 · {docSource.name}</h2>
+          <p className="muted">
+            正文按 480 字分块、重叠 60 字，用本地哈希向量（512 维，字符二元组 + 英文单词）入库并做余弦相似度检索；
+            同标题再次入库覆盖旧文档，检索命中返回 <code>{"{text, score, source}"}</code>，审计
+            <code>context.retrieve</code>。
+          </p>
+          <form
+            className="form-row"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void run(async () => {
+                const result = await addKbDocument(docSource.id, {
+                  title: docForm.title,
+                  text: docForm.text,
+                });
+                setDocForm({ title: "", text: "" });
+                setNotice(
+                  result.replaced
+                    ? `文档已覆盖（${result.chunk_count} 个分块）。`
+                    : `文档已入库（${result.chunk_count} 个分块）。`,
+                );
+                const refreshed = await listKbDocuments(docSource.id);
+                setDocuments(refreshed.documents);
+                await reload();
+              });
+            }}
+          >
+            <Field label="文档标题">
+              <input
+                className="input"
+                value={docForm.title}
+                placeholder="如 首件检验规程"
+                onChange={(e) => setDocForm({ ...docForm, title: e.target.value })}
+                required
+              />
+            </Field>
+            <Field label="正文">
+              <textarea
+                className="input"
+                rows={3}
+                value={docForm.text}
+                placeholder="粘贴文档正文（最多 200000 字）"
+                onChange={(e) => setDocForm({ ...docForm, text: e.target.value })}
+                required
+              />
+            </Field>
+            <button className="btn" type="submit" style={{ alignSelf: "end" }}>
+              入库
+            </button>
+          </form>
+          <DataTable loading={loading} empty="该知识库暂无文档" headers={["标题", "字数", "分块", "更新时间", "操作"]}>
+            {documents.map((document) => (
+              <tr key={document.id}>
+                <td>{document.title}</td>
+                <td>{document.char_count}</td>
+                <td>{document.chunk_count}</td>
+                <td className="muted">{document.updated_at}</td>
+                <td>
+                  <button
+                    className="btn secondary small"
+                    onClick={() =>
+                      void run(async () => {
+                        await deleteKbDocument(docSource.id, document.id);
+                        setNotice(`已删除文档「${document.title}」。`);
+                        const refreshed = await listKbDocuments(docSource.id);
+                        setDocuments(refreshed.documents);
+                        await reload();
+                      })
+                    }
+                  >
+                    删除
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        </div>
+      )}
 
       <div className="card">
         <h2>登记 MCP 工具</h2>
