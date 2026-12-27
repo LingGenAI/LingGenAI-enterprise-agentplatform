@@ -35,6 +35,7 @@ from .http_common import authenticated_user as _authenticated_user
 from .http_common import bearer_token as _bearer_token
 from .license import LicenseError, LicenseService
 from .metrics import Metrics
+from .me_bootstrap_api import register_me_bootstrap_routes
 from .mfa_api import register_mfa_routes
 from .model_api import register_model_routes
 from .preset_api import register_preset_routes
@@ -263,6 +264,7 @@ def create_app(
     register_context_routes(application, database, settings, transport=context_transport)
     register_mcp_proxy_routes(application, database, settings, transport=mcp_transport)
     register_preset_routes(application, database)
+    register_me_bootstrap_routes(application, database)
     register_skill_routes(application, database)
     register_mfa_routes(application, database, auth)
     register_client_version_routes(application, database)

@@ -298,7 +298,7 @@ curl -sS -X POST https://<主机名>/api/context/mcp/<server_id>/call -H "Author
 
 **对外 OpenAPI 文档**
 
-- `GET /api/public-api/openapi.json`（公开）返回 OpenAPI 3.1 契约，覆盖网关面与平台 MCP 端点共 11 个路径（`servers[0].url=/api`）；控制台「对外 API」页（`agent.use` 可见）渲染端点表与 curl 示例。
+- `GET /api/public-api/openapi.json`（公开）返回 OpenAPI 3.1 契约，覆盖网关面、平台 MCP 端点与客户端同步包共 12 个路径（`servers[0].url=/api`）；控制台「对外 API」页（`agent.use` 可见）渲染端点表与 curl 示例。
 
 **平台 MCP 端点**
 
@@ -376,6 +376,20 @@ curl -sS -X POST https://<主机名>/api/presets/preset_… -H "Authorization: B
 - 资源归属：六类资源（模型、知识源、MCP 服务器、预设模板、技能包、组织凭证）新增 `created_by` 记录创建者；创建者无需 `manage` 授权即可管理并看到自己创建的资源（模块权限仍有效）。存量资源无归属，行为不变。
 - 控制台：模型目录、预设模板、上下文服务（知识源/MCP 服务器）每行新增「授权」按钮，内嵌面板可查看/授予/撤销该资源的资源级授权并设置到期时间；资源授权页新增到期时间输入与「到期」列（过期项标「已过期」）。
 - 升级：migration v27 自动追加 `resource_grants.expires_at` 与六张资源表的 `created_by` 列，无新权限。
+
+## 客户端同步包（V1.2 增量）
+
+- `GET /api/me/bootstrap`（会话 / PAT / 服务令牌，需 `agent.use`）供桌面端、TUI、CLI 单次拉齐：
+  - `subject`：`id` / `name` / `org_id` / `idp`（会话为登录方式、PAT 为 `pat`、服务令牌为 `service`）/ `role_ids`；
+  - 生效预设：`preset`、`resolved_context_sources`、`resolved_mcp_servers`、`resolved_from`（与 `GET /api/me/preset` 同源解析；无预设时 `preset:null` 且 arrays 为 `[]`）；
+  - `skills`：生效技能包（同 `GET /api/me/skills`，含 `version`/`sha256`/`size_bytes`/`source`）；
+  - `models`：可调用的启用对话模型（`kind=chat`，角色可见 OR 资源授权；不含 embedding 与 `upstream_url`）；
+  - `client_version`：`min_supported_version` + 当前 serving 的 `stable` / `canary` 发布元数据（草稿与退役不出现；灰度分桶仍由 `POST /api/devices/heartbeat` 评估）。
+- 服务令牌与管理接口隔离不变（吊销后立即 401）；本接口不写审计。无新 migration、无新权限。
+
+```bash
+curl -sS https://<主机名>/api/me/bootstrap -H "Authorization: Bearer <PAT 或会话令牌或服务令牌>"
+```
 
 ## TLS
 

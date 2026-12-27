@@ -31,6 +31,7 @@ EXPECTED_DOCUMENTED_PATHS = {
     "/context/mcp/{server_id}/call",
     "/me/preset",
     "/me/skills",
+    "/me/bootstrap",
     "/devices/heartbeat",
     "/mcp",
 }

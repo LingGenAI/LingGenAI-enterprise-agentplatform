@@ -98,6 +98,77 @@ def _serialize_preset(preset: AgentPreset, assignments: list[dict] | None = None
     return payload
 
 
+def effective_preset_payload(conn, org_id: str, user_id: str) -> dict:
+    """The user's effective preset resolved as ``GET /me/preset`` (V1.1 B2)."""
+
+    effective = resolve_effective_preset(conn, org_id, user_id)
+    if effective is None:
+        return {"preset": None, "resolved_from": None}
+    preset = effective.preset
+    role_ids = user_role_ids(conn, user_id)
+    resolved_sources: list[dict] = []
+    for source_id in preset.context_sources:
+        source = get_source(conn, org_id, source_id)
+        if source is None or source.status != "active":
+            continue
+        if not can_access(
+            conn,
+            org_id=org_id,
+            resource_type="context_source",
+            resource_id=source.id,
+            user_id=user_id,
+            role_ids=role_ids,
+            visible_roles=source.visible_roles,
+        ):
+            continue
+        resolved_sources.append({"id": source.id, "name": source.name, "kind": source.kind})
+    resolved_mcp: list[dict] = []
+    for server_id in preset.mcp_servers:
+        server = get_mcp_server(conn, org_id, server_id)
+        if server is None or server.status != "active":
+            continue
+        if not can_access(
+            conn,
+            org_id=org_id,
+            resource_type="mcp_server",
+            resource_id=server.id,
+            user_id=user_id,
+            role_ids=role_ids,
+            visible_roles=server.visible_roles,
+        ):
+            continue
+        resolved_mcp.append(
+            {
+                "id": server.id,
+                "name": server.name,
+                "transport": server.transport,
+                "endpoint": server.endpoint,
+                "proxy_mode": server.proxy_mode,
+            }
+        )
+    return {
+        "preset": {
+            "id": preset.id,
+            "name": preset.name,
+            "description": preset.description,
+            "system_prompt": preset.system_prompt,
+            "model": preset.model,
+            "skills": list(preset.skills),
+            "tools": list(preset.tools),
+            "context_sources": list(preset.context_sources),
+            "mcp_servers": list(preset.mcp_servers),
+            "quota_policy_id": preset.quota_policy_id,
+        },
+        "resolved_context_sources": resolved_sources,
+        "resolved_mcp_servers": resolved_mcp,
+        "resolved_from": {
+            "target_type": effective.target_type,
+            "target_id": effective.target_id,
+            "target_label": effective.target_label,
+        },
+    }
+
+
 def register_preset_routes(application: FastAPI, database: Database) -> None:
     def _require_admin(conn, user_id: str) -> None:
         if not has_permission(conn, user_id, "presets.manage"):
@@ -319,72 +390,7 @@ def register_preset_routes(application: FastAPI, database: Database) -> None:
     def my_preset(authorization: str | None = Header(default=None)) -> dict:
         with database.connect() as conn, conn:
             row = _gateway_actor(conn, authorization)
-            effective = resolve_effective_preset(conn, row[5], row[1])
-            if effective is None:
-                return {"preset": None, "resolved_from": None}
-            preset = effective.preset
-            role_ids = user_role_ids(conn, row[1])
-            resolved_sources: list[dict] = []
-            for source_id in preset.context_sources:
-                source = get_source(conn, row[5], source_id)
-                if source is None or source.status != "active":
-                    continue
-                if not can_access(
-                    conn,
-                    org_id=row[5],
-                    resource_type="context_source",
-                    resource_id=source.id,
-                    user_id=row[1],
-                    role_ids=role_ids,
-                    visible_roles=source.visible_roles,
-                ):
-                    continue
-                resolved_sources.append({"id": source.id, "name": source.name, "kind": source.kind})
-            resolved_mcp: list[dict] = []
-            for server_id in preset.mcp_servers:
-                server = get_mcp_server(conn, row[5], server_id)
-                if server is None or server.status != "active":
-                    continue
-                if not can_access(
-                    conn,
-                    org_id=row[5],
-                    resource_type="mcp_server",
-                    resource_id=server.id,
-                    user_id=row[1],
-                    role_ids=role_ids,
-                    visible_roles=server.visible_roles,
-                ):
-                    continue
-                resolved_mcp.append(
-                    {
-                        "id": server.id,
-                        "name": server.name,
-                        "transport": server.transport,
-                        "endpoint": server.endpoint,
-                        "proxy_mode": server.proxy_mode,
-                    }
-                )
-            return {
-                "preset": {
-                    "id": preset.id,
-                    "name": preset.name,
-                    "description": preset.description,
-                    "system_prompt": preset.system_prompt,
-                    "model": preset.model,
-                    "skills": list(preset.skills),
-                    "tools": list(preset.tools),
-                    "context_sources": list(preset.context_sources),
-                    "mcp_servers": list(preset.mcp_servers),
-                    "quota_policy_id": preset.quota_policy_id,
-                },
-                "resolved_context_sources": resolved_sources,
-                "resolved_mcp_servers": resolved_mcp,
-                "resolved_from": {
-                    "target_type": effective.target_type,
-                    "target_id": effective.target_id,
-                    "target_label": effective.target_label,
-                },
-            }
+            return effective_preset_payload(conn, row[5], row[1])
 
 
-__all__ = ["register_preset_routes"]
+__all__ = ["effective_preset_payload", "register_preset_routes"]

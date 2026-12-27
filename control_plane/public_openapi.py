@@ -288,6 +288,22 @@ def build_public_openapi(version: str = VERSION) -> dict:
                     "responses": {"200": {"description": "技能包列表", "content": {"application/json": {"schema": {"type": "object"}}}}},
                 }
             },
+            "/me/bootstrap": {
+                "get": {
+                    "tags": ["预设与技能"],
+                    "summary": "客户端同步包（单次拉齐）",
+                    "description": (
+                        "会话、PAT 或服务令牌（需 agent.use）一次拉齐：subject（身份与角色）、生效预设与 "
+                        "resolved_context_sources/resolved_mcp_servers、生效技能包、可见对话模型目录、客户端版本策略"
+                        "（min_supported_version 及当前 stable/canary 发布）。"
+                    ),
+                    "responses": {
+                        "200": {"description": "同步包", "content": {"application/json": {"schema": {"type": "object"}}}},
+                        "401": _error_response("令牌缺失或失效"),
+                        "403": _error_response("缺少 agent.use 权限"),
+                    },
+                }
+            },
             "/devices/heartbeat": {
                 "post": {
                     "tags": ["设备"],
