@@ -1,18 +1,974 @@
 [
   {
+    "name": "microsoft-office",
+    "description": "创建、读取与编辑 Word / PowerPoint / Excel 文件。",
+    "overview": "覆盖 docx、pptx、xlsx 的生成与原地修改：写报告、做汇报幻灯片、处理表格与 CSV。",
+    "category": "productivity",
+    "categoryLabel": "办公效率",
+    "source": "built-in",
+    "author": "LingGenAI",
+    "version": "2.0.0",
+    "license": "MIT",
+    "tags": [
+      "office",
+      "word",
+      "docx",
+      "powerpoint",
+      "pptx",
+      "excel",
+      "xlsx",
+      "办公文档"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "pdf",
+    "description": "PDF 读取、生成、合并、填表、OCR 与文本编辑。",
+    "overview": "抽取文本与表格、拆分合并、填写表单、扫描件 OCR，并生成规范 PDF 报告。",
+    "category": "productivity",
+    "categoryLabel": "办公效率",
+    "source": "built-in",
+    "author": "LingGenAI",
+    "version": "1.1.0",
+    "license": "MIT",
+    "tags": [
+      "pdf",
+      "ocr",
+      "表格",
+      "表单",
+      "文档"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "document-to-action-items",
+    "description": "从合同、制度等文档中提取带出处的义务、期限与待办。",
+    "overview": "把长文档读成可执行清单：每条义务、截止时间、任务都标注原文位置，便于复核跟踪。",
+    "category": "productivity",
+    "categoryLabel": "办公效率",
+    "source": "built-in",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "文档",
+      "待办",
+      "期限",
+      "合同",
+      "action-items"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "meeting-action-items",
+    "description": "把会议纪要整理成带出处的决议、负责人与待办。",
+    "overview": "从会议记录中提炼决策、责任人和跟进事项，输出可直接分发的纪要清单。",
+    "category": "productivity",
+    "categoryLabel": "办公效率",
+    "source": "built-in",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "会议",
+      "纪要",
+      "待办",
+      "责任人",
+      "meeting"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "weekly-review-planning",
+    "description": "周复盘与下周计划：承诺事项、卡住的工作、优先排序。",
+    "overview": "每周一次的结构化回顾：盘点未完成承诺与阻塞，排出下周重点与日程。",
+    "category": "productivity",
+    "categoryLabel": "办公效率",
+    "source": "built-in",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "周报",
+      "周计划",
+      "复盘",
+      "任务",
+      "planning"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "email-inbox-triage",
+    "description": "收件箱分诊：优先级排序、摘要、安全起草回复。",
+    "overview": "对邮件线程分级、摘要待回复事项，并在发送前审慎起草，避免误发与遗漏。",
+    "category": "email",
+    "categoryLabel": "邮件处理",
+    "source": "built-in",
+    "author": "LingGenAI",
+    "version": "0.2.0",
+    "license": "MIT",
+    "tags": [
+      "邮件",
+      "收件箱",
+      "摘要",
+      "回复",
+      "email"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "grounded-citations",
+    "description": "让回答与报告基于可核验的引用来源。",
+    "overview": "为每个结论标注出处链接与原文依据，区分事实、推断与待确认项。",
+    "category": "research",
+    "categoryLabel": "研究 / 情报",
+    "source": "built-in",
+    "author": "LingGenAI",
+    "version": "1.2.0",
+    "license": "MIT",
+    "tags": [
+      "引用",
+      "溯源",
+      "报告",
+      "可信度",
+      "research"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "competitor-news-monitor",
+    "description": "跟踪指定公司的重要动态，输出带引用的竞品简报。",
+    "overview": "围绕竞争对手与行业关键词，汇总新闻、公告与产品动态，生成带来源的定期简报。",
+    "category": "research",
+    "categoryLabel": "研究 / 情报",
+    "source": "built-in",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "竞品",
+      "情报",
+      "新闻",
+      "监控",
+      "competitor"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
     "name": "llm-wiki",
     "description": "LLM Wiki 知识库：构建可查询的互联 Markdown 长期知识库。",
     "overview": "基于 Karpathy LLM Wiki 模式，把资料沉淀为互联的 Markdown 页面，支持持续摄入、交叉引用与知识检索。",
     "category": "research",
-    "categoryLabel": "研究 / 知识库",
-    "source": "optional",
-    "author": "Hermes Agent",
+    "categoryLabel": "研究 / 情报",
+    "source": "built-in",
+    "author": "LingGenAI",
     "version": "2.2.0",
     "license": "MIT",
-    "tags": ["llm wiki", "llm-wiki", "知识库", "knowledge-base", "wiki", "research", "markdown"],
-    "platforms": ["linux", "macos", "windows"],
-    "installIdentifier": "official/research/llm-wiki",
-    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
-    "featured": 1
+    "tags": [
+      "llm wiki",
+      "llm-wiki",
+      "知识库",
+      "knowledge-base",
+      "wiki",
+      "markdown"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "enterprise-knowledge-intake",
+    "description": "把企业原始资料提炼成可追溯的结构化知识条目。",
+    "overview": "把 PDF、PPTX、DOCX、会议纪要或网页资料提炼为知识条目，标注来源与可信度，便于进入 LLM Wiki 或长期记忆。",
+    "category": "knowledge",
+    "categoryLabel": "企业知识",
+    "source": "built-in",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "知识入库",
+      "知识库",
+      "wiki",
+      "intake",
+      "graphiti"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "eap-mqw-analysis",
+    "description": "分析 MQW 外延工艺参数与波长/良率波动的关联。",
+    "overview": "对比正常与异常批次的温度、厚度、组分、掺杂、生长速率等参数，给出候选原因排序与验证建议。",
+    "category": "semiconductor",
+    "categoryLabel": "半导体制造",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "半导体",
+      "eap",
+      "mqw",
+      "外延",
+      "良率"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/semiconductor/eap-mqw-analysis",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "spc-anomaly-triage",
+    "description": "对 SPC 异常做初筛、候选原因排序和升级建议。",
+    "overview": "按影响分级（P0/P1/P2），列出候选原因、证据字段与隔离/复测/升级路径。",
+    "category": "quality",
+    "categoryLabel": "质量管理",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "spc",
+      "质量",
+      "异常",
+      "制造",
+      "triage"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/quality/spc-anomaly-triage",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "rss-feeds",
+    "description": "读取 RSS / Atom / JSON 订阅源，发现页面背后的订阅地址。",
+    "overview": "抓取并解析订阅源内容，适合定期收集行业资讯与客户动态。",
+    "category": "research",
+    "categoryLabel": "研究 / 情报",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "rss",
+      "atom",
+      "订阅",
+      "资讯"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/research/rss-feeds",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "blogwatcher",
+    "description": "用 blogwatcher-cli 监控博客与 RSS/Atom 更新。",
+    "overview": "对关注的博客和资讯源做变更监控与新文摘要。",
+    "category": "research",
+    "categoryLabel": "研究 / 情报",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "2.0.0",
+    "license": "MIT",
+    "tags": [
+      "博客",
+      "rss",
+      "监控",
+      "blogwatcher"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/research/blogwatcher",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "docker-management",
+    "description": "管理 Docker 容器、镜像、卷与 Compose。",
+    "overview": "查看与启停容器、清理镜像与卷、编排 Compose 服务。",
+    "category": "devops",
+    "categoryLabel": "运维 / 监控",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "docker",
+      "容器",
+      "compose",
+      "运维"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/devops/docker-management",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "watchers",
+    "description": "轮询 RSS、JSON API 与 GitHub，按水位去重。",
+    "overview": "用游标/水位记录已见条目，只推送新增变更，适合定时监控任务。",
+    "category": "devops",
+    "categoryLabel": "运维 / 监控",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "监控",
+      "轮询",
+      "去重",
+      "watcher"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/devops/watchers",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "jupyter-notebook",
+    "description": "通过实时 Jupyter 内核迭代运行 Python。",
+    "overview": "在持久内核里分步执行数据分析代码，保留变量与输出，适合数据处理与建模探索。",
+    "category": "data-science",
+    "categoryLabel": "数据科学",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "jupyter",
+      "python",
+      "数据分析",
+      "notebook"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/data-science/jupyter-notebook",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "ast-grep",
+    "description": "基于语法树的代码结构化搜索与重写。",
+    "overview": "按 AST 模式精确查找/替换代码结构，跨语言比正则更可靠。",
+    "category": "software-development",
+    "categoryLabel": "软件研发",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "ast-grep",
+      "代码搜索",
+      "重构"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/software-development/ast-grep",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "test-driven-development",
+    "description": "TDD：先写测试再写代码，坚持 RED-GREEN-REFACTOR。",
+    "overview": "以测试驱动实现：先得到失败用例，再最小实现，最后重构。",
+    "category": "software-development",
+    "categoryLabel": "软件研发",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.1.0",
+    "license": "MIT",
+    "tags": [
+      "tdd",
+      "单元测试",
+      "研发流程"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/software-development/test-driven-development",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "systematic-debugging",
+    "description": "四阶段定位根因：先理解问题再动手修复。",
+    "overview": "先复现并理解缺陷，再定位根因、验证修复，避免猜测式补丁。",
+    "category": "software-development",
+    "categoryLabel": "软件研发",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.1.0",
+    "license": "MIT",
+    "tags": [
+      "调试",
+      "根因分析",
+      "debug"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/software-development/systematic-debugging",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "python-debugpy",
+    "description": "调试 Python：pdb 交互与 debugpy 远程（DAP）。",
+    "overview": "设置断点、单步执行、查看调用栈与变量，支持远程附加调试。",
+    "category": "software-development",
+    "categoryLabel": "软件研发",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "python",
+      "调试",
+      "debugpy",
+      "pdb"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/software-development/python-debugpy",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "codebase-inspection",
+    "description": "用 pygount 统计代码库规模、语言构成与比例。",
+    "overview": "快速盘点仓库：文件数、行数、语言占比，判断项目体量与技术栈。",
+    "category": "software-development",
+    "categoryLabel": "软件研发",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "代码统计",
+      "pygount",
+      "代码库"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/software-development/codebase-inspection",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "requesting-code-review",
+    "description": "提交前审查：安全检查、质量闸门与自动修复。",
+    "overview": "在提交前做一次结构化自审：查安全风险、代码质量与测试覆盖，并给出修复建议。",
+    "category": "software-development",
+    "categoryLabel": "软件研发",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "2.1.0",
+    "license": "MIT",
+    "tags": [
+      "代码审查",
+      "安全检查",
+      "质量"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/software-development/requesting-code-review",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "code-wiki",
+    "description": "为任意代码库生成 Wiki 文档与 Mermaid 图。",
+    "overview": "自动梳理目录结构、模块职责并绘制流程图/时序图，形成可维护的项目文档。",
+    "category": "software-development",
+    "categoryLabel": "软件研发",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "文档",
+      "wiki",
+      "mermaid",
+      "代码库"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/software-development/code-wiki",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "subagent-driven-development",
+    "description": "用子代理执行计划，两阶段评审把关。",
+    "overview": "把实施计划拆给多个子代理并行执行，每步经过规格与质量两轮评审。",
+    "category": "software-development",
+    "categoryLabel": "软件研发",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.1.0",
+    "license": "MIT",
+    "tags": [
+      "子代理",
+      "计划执行",
+      "研发流程"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/software-development/subagent-driven-development",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "fastmcp",
+    "description": "构建、测试与部署 Python MCP 服务器。",
+    "overview": "用 FastMCP 快速实现 MCP 工具服务，并完成本地测试与部署。",
+    "category": "mcp",
+    "categoryLabel": "MCP / 连接器",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "mcp",
+      "fastmcp",
+      "工具服务"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/mcp/fastmcp",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "mcporter",
+    "description": "在终端列出、鉴权并调用 MCP 服务器与工具。",
+    "overview": "管理 MCP 服务器清单、完成授权，并从命令行直接调用工具。",
+    "category": "mcp",
+    "categoryLabel": "MCP / 连接器",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "mcp",
+      "mcporter",
+      "命令行"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/mcp/mcporter",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "obsidian",
+    "description": "读取、搜索、新建与编辑 Obsidian 笔记库。",
+    "overview": "直接操作本地 Obsidian Vault：查找笔记、更新内容、创建新条目。",
+    "category": "note-taking",
+    "categoryLabel": "笔记 / 知识库",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "obsidian",
+      "笔记",
+      "知识库",
+      "markdown"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/note-taking/obsidian",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "excel-author",
+    "description": "用 openpyxl 无界面生成可审计的财务工作簿。",
+    "overview": "以代码方式生成格式规范的 Excel 报表与模型，公式可追溯、可重复生成。",
+    "category": "finance",
+    "categoryLabel": "财务 / 办公文档",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "excel",
+      "openpyxl",
+      "报表",
+      "财务"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/finance/excel-author",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "pptx-author",
+    "description": "用 python-pptx 无界面生成 PowerPoint 演示文稿。",
+    "overview": "以代码方式批量生成汇报 PPT：统一版式、自动填充数据与图表。",
+    "category": "finance",
+    "categoryLabel": "财务 / 办公文档",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "ppt",
+      "pptx",
+      "python-pptx",
+      "汇报"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/finance/pptx-author",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "concept-diagrams",
+    "description": "生成扁平极简的教学型 SVG 示意图（HTML）。",
+    "overview": "把概念关系画成简洁的矢量示意图，适合教学与说明材料。",
+    "category": "creative",
+    "categoryLabel": "创意 / 设计",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "示意图",
+      "svg",
+      "概念图"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/creative/concept-diagrams",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "excalidraw",
+    "description": "生成手绘风格 Excalidraw 图（架构图、流程图、时序图）。",
+    "overview": "输出可编辑的 Excalidraw JSON，用于快速画架构/流程/时序图。",
+    "category": "creative",
+    "categoryLabel": "创意 / 设计",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.1",
+    "license": "MIT",
+    "tags": [
+      "excalidraw",
+      "架构图",
+      "流程图",
+      "时序图"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/creative/excalidraw",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "meme-generation",
+    "description": "用模板与 Pillow 文字叠加生成表情包/梗图 PNG。",
+    "overview": "选模板加文案，批量生成传播用配图。",
+    "category": "creative",
+    "categoryLabel": "创意 / 设计",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "2.0.0",
+    "license": "MIT",
+    "tags": [
+      "表情包",
+      "梗图",
+      "pillow"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/creative/meme-generation",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "baoyu-comic",
+    "description": "知识漫画：教育、传记、教程类多格漫画。",
+    "overview": "把知识内容改编成多格漫画脚本与画面，适合科普与培训材料。",
+    "category": "creative",
+    "categoryLabel": "创意 / 设计",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.56.1",
+    "license": "MIT",
+    "tags": [
+      "漫画",
+      "知识漫画",
+      "科普"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/creative/baoyu-comic",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "baoyu-article-illustrator",
+    "description": "文章配图：统一类型 × 风格 × 配色。",
+    "overview": "为长文生成风格一致的一组插图（封面、章节配图），保证视觉统一。",
+    "category": "creative",
+    "categoryLabel": "创意 / 设计",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.57.0",
+    "license": "MIT",
+    "tags": [
+      "插图",
+      "文章配图",
+      "设计"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/creative/baoyu-article-illustrator",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "sketch",
+    "description": "快速生成 2–3 个 HTML 设计稿用于对比选型。",
+    "overview": "做交互稿前的低保真设计对比：一次给出多个方案，快速定方向。",
+    "category": "creative",
+    "categoryLabel": "创意 / 设计",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.1",
+    "license": "MIT",
+    "tags": [
+      "原型",
+      "html",
+      "设计稿"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/creative/sketch",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "publish-site",
+    "description": "把站点部署到 GitHub / Cloudflare / Netlify Pages（带版本）。",
+    "overview": "一键发布静态站点，保留版本记录，便于回滚。",
+    "category": "web-development",
+    "categoryLabel": "网站部署",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "部署",
+      "静态站点",
+      "pages"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/web-development/publish-site",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "decision-questionnaire",
+    "description": "把无法直接回答的决策问题变成一份问卷。",
+    "overview": "梳理决策所需信息，生成结构化问卷文档，便于向干系人收集答案。",
+    "category": "productivity",
+    "categoryLabel": "办公效率",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "问卷",
+      "决策",
+      "协作"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/productivity/decision-questionnaire",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "memento-flashcards",
+    "description": "间隔重复记忆卡：创建、复习、测验与导出。",
+    "overview": "生成记忆卡片并按遗忘曲线安排复习，支持小测与导出。",
+    "category": "productivity",
+    "categoryLabel": "办公效率",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "记忆卡",
+      "学习",
+      "复习"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/productivity/memento-flashcards",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "live-dashboard",
+    "description": "用实时数据源构建自动更新的看板。",
+    "overview": "把表格、API 等数据源做成会自己刷新的 HTML 看板。",
+    "category": "productivity",
+    "categoryLabel": "办公效率",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.2.0",
+    "license": "MIT",
+    "tags": [
+      "看板",
+      "仪表盘",
+      "实时数据"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/productivity/live-dashboard",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "siyuan",
+    "description": "通过 API 查询与编辑思源笔记知识库。",
+    "overview": "对思源笔记执行检索与内容更新，适合本地知识库自动化。",
+    "category": "productivity",
+    "categoryLabel": "办公效率",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "1.0.0",
+    "license": "MIT",
+    "tags": [
+      "思源笔记",
+      "siyuan",
+      "知识库"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/productivity/siyuan",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
   }
 ]

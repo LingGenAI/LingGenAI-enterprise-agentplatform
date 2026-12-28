@@ -124,13 +124,30 @@ describe('public catalog data', () => {
     const entries = await fetchCatalog('skills')
 
     expect(fetch).not.toHaveBeenCalled()
-    expect(entries).toEqual([
-      expect.objectContaining({
-        name: 'llm-wiki',
-        installIdentifier: 'official/research/llm-wiki',
-        categoryLabel: '研究 / 知识库',
-        featured: 1
-      })
+    expect(entries).toHaveLength(41)
+    expect(entries.filter(entry => entry.source === 'built-in').map(entry => entry.name)).toEqual([
+      'microsoft-office',
+      'pdf',
+      'document-to-action-items',
+      'meeting-action-items',
+      'weekly-review-planning',
+      'email-inbox-triage',
+      'grounded-citations',
+      'competitor-news-monitor',
+      'llm-wiki',
+      'enterprise-knowledge-intake'
+    ])
+    expect(entries.find(entry => entry.name === 'llm-wiki')).toMatchObject({
+      source: 'built-in',
+      categoryLabel: '研究 / 情报',
+      installIdentifier: null,
+      featured: 1
+    })
+    expect(entries.filter(entry => entry.featured).map(entry => [entry.name, entry.featured])).toEqual([
+      ['llm-wiki', 1],
+      ['enterprise-knowledge-intake', 2],
+      ['eap-mqw-analysis', 3],
+      ['spc-anomaly-triage', 4]
     ])
   })
 

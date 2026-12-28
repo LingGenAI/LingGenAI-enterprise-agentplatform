@@ -117,6 +117,21 @@ not be pushed to NousResearch/hermes-agent.
   auxiliary/browser windows and hosts without the preload bridge keep their
   existing behaviour.
 
+- Bundled skill library trimmed for Chinese SMEs: `skills/` keeps the 10 preset skills
+  (microsoft-office, pdf, document-to-action-items, meeting-action-items,
+  weekly-review-planning, email-inbox-triage, grounded-citations, competitor-news-monitor,
+  llm-wiki, enterprise-knowledge-intake) and `optional-skills/` the 31-skill curated set;
+  the rest of the upstream library was removed. `tools/skills_sync.py` gains
+  `RETIRED_BUNDLED_SKILLS` and `_retire_dropped_bundled_skills()` so an existing profile
+  drops pristine copies of the trimmed bundled skills on its next sync (an edited copy is
+  kept and reported). `apps/shared/src/catalog-curation.json` (`featured.skills`,
+  `artwork.skills`) and `market/catalog/curated/skills.json` (+ generated
+  `market/catalog/skills.json`) carry the LingGen Chinese copy for the 41 skills; the
+  featured rotation is llm-wiki → enterprise-knowledge-intake → eap-mqw-analysis →
+  spc-anomaly-triage.
+- `apps/desktop/src/app/capabilities/index.tsx`: the Market page drops the Scenarios tab
+  (`scenarios-tab.tsx`/`.css` and the client scenario API removed); Plugins · Skills only.
+
 The patches above are the only upstream source changes introduced by the brand layer.
 
 ## Removed Upstream Automation

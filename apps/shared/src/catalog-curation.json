@@ -1,10 +1,6 @@
 {
   "artwork": {
-    "skills": {
-      "autonomous-ai-agents/computer-use": "official-art-feature.jpg",
-      "autonomous-ai-agents/codex": "official-art.jpg",
-      "autonomous-ai-agents/hermes-agent": "official-art-card-one.jpg"
-    },
+    "skills": {},
     "plugins": {
       "desktop:kanban": "official-art.jpg",
       "desktop:hermes-bots": "official-art-card-two.jpg",
@@ -13,10 +9,10 @@
   },
   "featured": {
     "skills": [
-      "autonomous-ai-agents/hermes-agent",
-      "autonomous-ai-agents/computer-use",
-      "autonomous-ai-agents/codex",
-      "autonomous-ai-agents/claude-code"
+      "research/llm-wiki",
+      "knowledge/enterprise-knowledge-intake",
+      "semiconductor/eap-mqw-analysis",
+      "quality/spc-anomaly-triage"
     ],
     "plugins": [
       "claude-subscription-directsdk",
