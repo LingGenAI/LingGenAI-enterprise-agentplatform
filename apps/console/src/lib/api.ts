@@ -441,6 +441,59 @@ export const deleteKbDocument = (sourceId: string, documentId: string) =>
     `/context-sources/${encodeURIComponent(sourceId)}/documents/${encodeURIComponent(documentId)}/delete`,
   );
 
+/** 文档预览（V1.2 C6）：按 offset/limit 分页返回正文窗口。 */
+export interface KbDocumentPreview extends KbDocumentItem {
+  offset: number;
+  limit: number;
+  total_chars: number;
+  text: string;
+  has_more: boolean;
+  next_offset: number | null;
+}
+export const previewKbDocument = (sourceId: string, documentId: string, offset = 0, limit = 2000) =>
+  api<KbDocumentPreview>(
+    "GET",
+    `/context-sources/${encodeURIComponent(sourceId)}/documents/${encodeURIComponent(documentId)}/preview?${new URLSearchParams({ offset: String(offset), limit: String(limit) })}`,
+  );
+export const reindexKbDocument = (sourceId: string, documentId: string) =>
+  api<{
+    source_id: string;
+    document_id: string;
+    chunks: number;
+    semantic_chunks: number;
+    semantic_dim: number;
+    semantic_model: string;
+  }>(
+    "POST",
+    `/context-sources/${encodeURIComponent(sourceId)}/documents/${encodeURIComponent(documentId)}/reindex`,
+  );
+export interface KbBatchImportItem {
+  ok: boolean;
+  filename: string;
+  document_id?: string;
+  title?: string;
+  format?: string;
+  char_count?: number;
+  chunk_count?: number;
+  replaced?: boolean;
+  semantic_chunks?: number;
+  semantic_dim?: number;
+  semantic_model?: string | null;
+  semantic_error?: string | null;
+  error?: string;
+}
+export const importKbDocumentBatch = (
+  sourceId: string,
+  files: { filename: string; content_base64: string; title?: string }[],
+) =>
+  api<{
+    source_id: string;
+    total: number;
+    succeeded: number;
+    failed: number;
+    results: KbBatchImportItem[];
+  }>("POST", `/context-sources/${encodeURIComponent(sourceId)}/documents/import-batch`, { files });
+
 export const listMcpServers = () => api<{ servers: McpServerItem[] }>("GET", "/mcp-servers");
 export const createMcpServer = (input: {
   name: string;

@@ -6,13 +6,17 @@ import {
   deleteKbDocument,
   listContextSources,
   importKbDocument,
+  importKbDocumentBatch,
   listKbDocuments,
   listMcpServers,
+  previewKbDocument,
   reindexContextSource,
+  reindexKbDocument,
   setContextSourceStatus,
   setMcpServerStatus,
   type ContextSourceItem,
   type KbDocumentItem,
+  type KbDocumentPreview,
   type McpServerItem,
 } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
@@ -77,6 +81,7 @@ export default function ContextPage() {
   const [docSource, setDocSource] = useState<ContextSourceItem | null>(null);
   const [documents, setDocuments] = useState<KbDocumentItem[]>([]);
   const [docForm, setDocForm] = useState({ title: "", text: "" });
+  const [preview, setPreview] = useState<KbDocumentPreview | null>(null);
   const [grantTarget, setGrantTarget] = useState<{ type: string; id: string } | null>(null);
   const [notice, setNotice] = useState("");
   const { error, run, loading } = useAuthError();
@@ -93,6 +98,12 @@ export default function ContextPage() {
   useEffect(() => {
     void Promise.resolve().then(reload);
   }, [reload]);
+
+  const loadPreview = (sourceId: string, documentId: string, offset: number) =>
+    run(async () => {
+      const result = await previewKbDocument(sourceId, documentId, offset);
+      setPreview(result);
+    });
 
   return (
     <div>
@@ -241,6 +252,7 @@ export default function ContextPage() {
                     void run(async () => {
                       const result = await listKbDocuments(source.id);
                       setDocSource(source);
+                      setPreview(null);
                       setDocuments(result.documents);
                     })
                   }
@@ -300,30 +312,52 @@ export default function ContextPage() {
             重建语义索引
           </button>
           <label className="btn secondary small" style={{ marginLeft: 8 }}>
-            导入 DOCX / MD / TXT
+            导入 DOCX / MD / TXT（可多选）
             <input
               type="file"
               accept=".docx,.md,.markdown,.txt"
+              multiple
               style={{ display: "none" }}
               onChange={(event) => {
-                const file = event.target.files?.[0];
+                const files = Array.from(event.target.files ?? []);
                 event.target.value = "";
-                if (!file) return;
+                if (!files.length) return;
                 void run(async () => {
-                  const content_base64 = await readFileAsBase64(file);
-                  const result = await importKbDocument(docSource.id, {
-                    filename: file.name,
-                    content_base64,
-                  });
-                  const semantic =
-                    result.semantic_chunks > 0
-                      ? `，语义向量 ${result.semantic_chunks} 条`
-                      : result.semantic_error
-                        ? `，语义向量缺失：${result.semantic_error}`
-                        : "";
-                  setNotice(
-                    `${result.filename}（${result.format}）已${result.replaced ? "覆盖" : "导入"}为「${result.title}」：${result.char_count} 字 / ${result.chunk_count} 个分块${semantic}。`,
-                  );
+                  if (files.length === 1) {
+                    const file = files[0];
+                    const content_base64 = await readFileAsBase64(file);
+                    const result = await importKbDocument(docSource.id, {
+                      filename: file.name,
+                      content_base64,
+                    });
+                    const semantic =
+                      result.semantic_chunks > 0
+                        ? `，语义向量 ${result.semantic_chunks} 条`
+                        : result.semantic_error
+                          ? `，语义向量缺失：${result.semantic_error}`
+                          : "";
+                    setNotice(
+                      `${result.filename}（${result.format}）已${result.replaced ? "覆盖" : "导入"}为「${result.title}」：${result.char_count} 字 / ${result.chunk_count} 个分块${semantic}。`,
+                    );
+                  } else {
+                    const payload = await Promise.all(
+                      files.map(async (file) => ({
+                        filename: file.name,
+                        content_base64: await readFileAsBase64(file),
+                      })),
+                    );
+                    const result = await importKbDocumentBatch(docSource.id, payload);
+                    const failures = result.results.filter((item) => !item.ok);
+                    setNotice(
+                      `批量导入：成功 ${result.succeeded} / ${result.total}` +
+                        (failures.length
+                          ? `；失败 ${failures
+                              .map((item) => `${item.filename}（${item.error ?? "未知错误"}）`)
+                              .join("、")}`
+                          : "") +
+                        "。",
+                    );
+                  }
                   const refreshed = await listKbDocuments(docSource.id);
                   setDocuments(refreshed.documents);
                   await reload();
@@ -399,6 +433,27 @@ export default function ContextPage() {
                 <td>
                   <button
                     className="btn secondary small"
+                    onClick={() => void loadPreview(docSource.id, document.id, 0)}
+                  >
+                    预览
+                  </button>{" "}
+                  <button
+                    className="btn secondary small"
+                    onClick={() =>
+                      void run(async () => {
+                        const result = await reindexKbDocument(docSource.id, document.id);
+                        setNotice(
+                          `「${document.title}」语义向量已重建：${result.semantic_chunks}/${result.chunks} 个分块，模型 ${result.semantic_model}，${result.semantic_dim} 维。`,
+                        );
+                        const refreshed = await listKbDocuments(docSource.id);
+                        setDocuments(refreshed.documents);
+                      })
+                    }
+                  >
+                    重建语义
+                  </button>{" "}
+                  <button
+                    className="btn secondary small"
                     onClick={() =>
                       void run(async () => {
                         await deleteKbDocument(docSource.id, document.id);
@@ -415,6 +470,54 @@ export default function ContextPage() {
               </tr>
             ))}
           </DataTable>
+          {preview && (
+            <div className="card">
+              <h3>文档预览 · {preview.title}</h3>
+              <p className="muted">
+                第 {preview.offset + 1}–{preview.offset + preview.text.length} 字符 / 共{" "}
+                {preview.total_chars} 字符（{preview.chunk_count} 个分块，语义 {preview.semantic_chunks}）
+              </p>
+              <pre
+                style={{
+                  whiteSpace: "pre-wrap",
+                  wordBreak: "break-word",
+                  maxHeight: 360,
+                  overflow: "auto",
+                }}
+              >
+                {preview.text}
+              </pre>
+              <button
+                className="btn secondary small"
+                disabled={preview.offset <= 0}
+                onClick={() =>
+                  void loadPreview(
+                    docSource.id,
+                    preview.id,
+                    Math.max(0, preview.offset - preview.limit),
+                  )
+                }
+              >
+                上一页
+              </button>{" "}
+              <button
+                className="btn secondary small"
+                disabled={!preview.has_more}
+                onClick={() =>
+                  void loadPreview(
+                    docSource.id,
+                    preview.id,
+                    preview.next_offset ?? preview.offset + preview.limit,
+                  )
+                }
+              >
+                下一页
+              </button>{" "}
+              <button className="btn secondary small" onClick={() => setPreview(null)}>
+                关闭
+              </button>
+            </div>
+          )}
         </div>
       )}
 

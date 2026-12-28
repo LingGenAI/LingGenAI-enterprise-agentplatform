@@ -80,6 +80,9 @@ vi.mock("@/lib/api", () => ({
   deleteKbDocument: vi.fn(),
   reindexContextSource: vi.fn(),
   importKbDocument: vi.fn(),
+  previewKbDocument: vi.fn(),
+  reindexKbDocument: vi.fn(),
+  importKbDocumentBatch: vi.fn(),
   listMcpServers: vi.fn(async () => ({ servers: [] })),
   createMcpServer: vi.fn(),
   updateMcpServer: vi.fn(),
@@ -1218,5 +1221,177 @@ describe("console App authorization", () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     expect(api.deleteKbDocument).toHaveBeenCalledWith("src_kb", "doc_1");
+  });
+
+  it("previews documents page by page, batch-imports files and reindexes one document", async () => {
+    const api = await import("@/lib/api");
+    vi.mocked(fetchMe).mockResolvedValue({
+      user_id: "u13",
+      username: "admin",
+      org_id: "org-acme",
+      idp: "local",
+      roles: ["org_admin"],
+      must_change_password: false,
+    });
+    vi.mocked(api.listContextSources).mockResolvedValueOnce({
+      sources: [
+        {
+          id: "src_kb",
+          name: "工艺知识库",
+          kind: "builtin",
+          endpoint_url: "",
+          document_count: 1,
+          has_secret: false,
+          key_hint: "",
+          options: {},
+          visible_roles: [],
+          status: "active",
+          use_count: 0,
+          last_used_at: null,
+          created_at: "2026-12-27T00:00:00+00:00",
+        },
+      ],
+    });
+    vi.mocked(api.listKbDocuments).mockResolvedValue({
+      source_id: "src_kb",
+      source_name: "工艺知识库",
+      documents: [
+        {
+          id: "doc_1",
+          source_id: "src_kb",
+          title: "首件检验规程",
+          char_count: 100,
+          chunk_count: 1,
+          created_by: "u1",
+          created_at: "2026-12-27T00:00:00+00:00",
+          updated_at: "2026-12-27T00:00:00+00:00",
+          semantic_chunks: 0,
+        },
+      ],
+    });
+    const previewFixture = (offset: number, text: string, hasMore: boolean) => ({
+      id: "doc_1",
+      source_id: "src_kb",
+      title: "首件检验规程",
+      char_count: 100,
+      chunk_count: 1,
+      created_by: "u1",
+      created_at: "2026-12-27T00:00:00+00:00",
+      updated_at: "2026-12-27T00:00:00+00:00",
+      semantic_chunks: 0,
+      offset,
+      limit: 50,
+      total_chars: 100,
+      text,
+      has_more: hasMore,
+      next_offset: hasMore ? offset + 50 : null,
+    });
+    vi.mocked(api.previewKbDocument)
+      .mockResolvedValueOnce(previewFixture(0, "第一页正文", true))
+      .mockResolvedValueOnce(previewFixture(50, "第二页正文", false));
+    vi.mocked(api.reindexKbDocument).mockResolvedValueOnce({
+      source_id: "src_kb",
+      document_id: "doc_1",
+      chunks: 1,
+      semantic_chunks: 1,
+      semantic_dim: 3,
+      semantic_model: "emb-small",
+    });
+    vi.mocked(api.importKbDocumentBatch).mockResolvedValueOnce({
+      source_id: "src_kb",
+      total: 2,
+      succeeded: 1,
+      failed: 1,
+      results: [
+        {
+          ok: true,
+          filename: "a.txt",
+          document_id: "doc_2",
+          title: "a",
+          format: "txt",
+          char_count: 5,
+          chunk_count: 1,
+          replaced: false,
+          semantic_chunks: 0,
+          semantic_dim: 0,
+          semantic_model: null,
+          semantic_error: null,
+        },
+        {
+          ok: false,
+          filename: "b.pdf",
+          error: "unsupported document format .pdf (supported: .docx, .md, .markdown, .txt)",
+        },
+      ],
+    });
+
+    await renderAt("/context");
+    const docButton = Array.from(container.querySelectorAll("button")).find(
+      (b) => (b.textContent ?? "").trim() === "文档",
+    );
+    await act(async () => {
+      docButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+
+    const previewButton = Array.from(container.querySelectorAll("button")).find(
+      (b) => (b.textContent ?? "").trim() === "预览",
+    );
+    await act(async () => {
+      previewButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.previewKbDocument).toHaveBeenCalledWith("src_kb", "doc_1", 0);
+    expect(container.textContent).toContain("文档预览 · 首件检验规程");
+    expect(container.textContent).toContain("第一页正文");
+
+    const nextButton = Array.from(container.querySelectorAll("button")).find(
+      (b) => (b.textContent ?? "").trim() === "下一页",
+    );
+    await act(async () => {
+      nextButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.previewKbDocument).toHaveBeenLastCalledWith("src_kb", "doc_1", 50);
+    expect(container.textContent).toContain("第二页正文");
+
+    const reindexButton = Array.from(container.querySelectorAll("button")).find(
+      (b) => (b.textContent ?? "").trim() === "重建语义",
+    );
+    await act(async () => {
+      reindexButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(api.reindexKbDocument).toHaveBeenCalledWith("src_kb", "doc_1");
+    expect(container.textContent).toContain(
+      "「首件检验规程」语义向量已重建：1/1 个分块，模型 emb-small，3 维",
+    );
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const first = new File(["hello"], "a.txt", { type: "text/plain" });
+    const second = new File(["%PDF"], "b.pdf", { type: "application/pdf" });
+    Object.defineProperty(fileInput, "files", { value: [first, second], configurable: true });
+    await act(async () => {
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(api.importKbDocumentBatch).toHaveBeenCalledWith("src_kb", [
+      { filename: "a.txt", content_base64: "aGVsbG8=" },
+      { filename: "b.pdf", content_base64: "JVBERg==" },
+    ]);
+    expect(container.textContent).toContain("批量导入：成功 1 / 2");
+    expect(container.textContent).toContain(
+      "b.pdf（unsupported document format .pdf (supported: .docx, .md, .markdown, .txt)）",
+    );
   });
 });

@@ -1,6 +1,6 @@
 # LingGenAI Enterprise Server 交付手册
 
-> 适用版本：server v0.20.0（控制面 `control_plane` 0.20.0，含 V1.1 企业模型网关、模型目录（chat / embedding 两类）、个人接入（访问令牌 PAT + 个人模型账号 + 服务账号/服务令牌）、上下文服务（知识源目录 + 检索代理、内置向量知识库 + 语义 embedding 混合检索 + **DOCX/Markdown/TXT 文件导入**、MCP 工具目录与只读 MCP 传输代理）、Agent 预设模板（可挂载知识源与 **MCP 服务**）、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理、对外 OpenAPI 文档与平台 MCP 端点，以及资源级授权（resource_grants）；0.16.0（V1.2 C1）新增模型目录 `kind=embedding`（migration v25）与内置知识库语义混合检索；0.17.0（V1.2 C2）新增 `POST /api/context-sources/{id}/documents/import` 文件导入（DOCX 用纯标准库解析段落/表格、Markdown、TXT UTF-8/GB18030，≤5 MB，base64 JSON）与预设挂载 MCP 服务 `mcp_servers`（migration v26，`/api/me/preset` 与平台 MCP `get_my_preset` 返回按启用/可见性/B8 授权过滤的 `resolved_mcp_servers`）；0.18.0（V1.2 C3）新增资源级授权**到期时间** `expires_at`（migration v27；到期自动失效、列表标注 `expired`，可用 `POST /api/resource-grants` 的 `expires_at` 设置/清除）与**资源归属** `created_by`（六类资源记录创建者，创建者默认可管理其创建的资源），控制台资源页内嵌「授权」面板并支持到期时间）；0.19.0（V1.2 C4）新增客户端同步包 `GET /api/me/bootstrap`（会话/PAT/服务令牌单次拉齐身份、生效预设与解析出的知识源/MCP 服务、技能包、可见对话模型目录与客户端版本策略，无新 migration）；0.20.0（V1.2 C5）新增服务令牌**作用域细分**（签发时三选一：`agent.use` 网关全量（默认）/ `agent.read` 网关只读（模型列表、bootstrap、预设、技能、检索；不可对话推理与 MCP 工具调用）/ `console.read` 管理面审计）与 `GET /api/audit/export` **NDJSON 审计导出**（按哈希链顺序逐行、含 `prev_hash`/`hash` 字段，支持 `console.read` 令牌与 `audit.view` 角色，无新 migration）。
+> 适用版本：server v0.21.0（控制面 `control_plane` 0.21.0，含 V1.1 企业模型网关、模型目录（chat / embedding 两类）、个人接入（访问令牌 PAT + 个人模型账号 + 服务账号/服务令牌）、上下文服务（知识源目录 + 检索代理、内置向量知识库 + 语义 embedding 混合检索 + **DOCX/Markdown/TXT 文件导入**、MCP 工具目录与只读 MCP 传输代理）、Agent 预设模板（可挂载知识源与 **MCP 服务**）、技能包管理、企业目录（LDAP/AD）登录与两步验证（TOTP）、客户端版本治理、对外 OpenAPI 文档与平台 MCP 端点，以及资源级授权（resource_grants）；0.16.0（V1.2 C1）新增模型目录 `kind=embedding`（migration v25）与内置知识库语义混合检索；0.17.0（V1.2 C2）新增 `POST /api/context-sources/{id}/documents/import` 文件导入（DOCX 用纯标准库解析段落/表格、Markdown、TXT UTF-8/GB18030，≤5 MB，base64 JSON）与预设挂载 MCP 服务 `mcp_servers`（migration v26，`/api/me/preset` 与平台 MCP `get_my_preset` 返回按启用/可见性/B8 授权过滤的 `resolved_mcp_servers`）；0.18.0（V1.2 C3）新增资源级授权**到期时间** `expires_at`（migration v27；到期自动失效、列表标注 `expired`，可用 `POST /api/resource-grants` 的 `expires_at` 设置/清除）与**资源归属** `created_by`（六类资源记录创建者，创建者默认可管理其创建的资源），控制台资源页内嵌「授权」面板并支持到期时间）；0.19.0（V1.2 C4）新增客户端同步包 `GET /api/me/bootstrap`（会话/PAT/服务令牌单次拉齐身份、生效预设与解析出的知识源/MCP 服务、技能包、可见对话模型目录与客户端版本策略，无新 migration）；0.20.0（V1.2 C5）新增服务令牌**作用域细分**（签发时三选一：`agent.use` 网关全量（默认）/ `agent.read` 网关只读（模型列表、bootstrap、预设、技能、检索；不可对话推理与 MCP 工具调用）/ `console.read` 管理面审计）与 `GET /api/audit/export` **NDJSON 审计导出**（按哈希链顺序逐行、含 `prev_hash`/`hash` 字段，支持 `console.read` 令牌与 `audit.view` 角色，无新 migration）；0.21.0（V1.2 C6）新增**文档预览/分页** `GET /api/context-sources/{id}/documents/{document_id}/preview`（默认 2,000 字符窗口、上限 5,000，正文持久化 migration v28 `kb_documents.content`，存量文档按分块回拼）、文档列表分页（`offset`/`limit`/`total`）、**批量导入** `POST /api/context-sources/{id}/documents/import-batch`（1–20 个文件、≤10 MB，逐项容错）与**按文档重建语义向量** `POST /api/context-sources/{id}/documents/{document_id}/reindex`。
 > 本手册面向交付工程师与客户运维，覆盖从拿到发行包到验收签字的完整流程。
 > 所有步骤均已在 macOS + Docker（Colima）环境实测通过；Linux 服务器同理。
 
@@ -78,9 +78,9 @@ docker pull docker.m.daocloud.io/library/caddy:2-alpine \
 ### 4.2 解压与校验
 
 ```bash
-tar -xzf LingGenAI-Enterprise-Server-0.20.0.tar.gz
-cd LingGenAI-Enterprise-Server-0.18.0/deploy/server
-shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.20.0.tar.gz.sha256   # 必须输出 OK
+tar -xzf LingGenAI-Enterprise-Server-0.21.0.tar.gz
+cd LingGenAI-Enterprise-Server-0.21.0/deploy/server
+shasum -a 256 -c ../LingGenAI-Enterprise-Server-0.21.0.tar.gz.sha256   # 必须输出 OK
 ```
 
 ### 4.3 生成环境变量（现场一次性动作）
@@ -598,6 +598,32 @@ curl -sS https://<地址>/api/service-accounts/<id>/tokens -H "Authorization: Be
 curl -sS https://<地址>/api/audit/export -H "Authorization: Bearer eap_svc_…" -o audit-events.ndjson
 ```
 
+### 7.19 文档管理增强：预览分页、批量导入与按文档重建（V1.2 C6）
+
+**文档预览/分页**：`GET /api/context-sources/{id}/documents/{document_id}/preview`（需该源 manage 权限；非 builtin 源 400、文档不存在 404）：
+
+- 查询参数 `offset`（默认 0，≥0）与 `limit`（默认 2000，1–5000，越界 422）；
+- 响应在文档条目（`id`/`title`/`char_count`/`chunk_count`/`semantic_chunks`/…）之上追加 `offset`、`limit`、`total_chars`、`text`、`has_more`、`next_offset`（无更多时为 `null`；`offset` 超过末尾返回空 `text` 且 `offset=total_chars`）；
+- 文档正文自 migration v28 起持久化在 `kb_documents.content`（入库时写入归一化正文）；**存量文档**（v28 之前入库、`content` 为空）预览时按分块顺序回拼（去重叠）兜底，`total_chars` 以回拼结果为准。
+
+**文档列表分页**：`GET /api/context-sources/{id}/documents` 新增可选 `offset`（默认 0）与 `limit`（1–500，缺省返回全部），响应追加 `total`/`offset`/`limit`（`documents` 仍为数组）。
+
+**批量导入**：`POST /api/context-sources/{id}/documents/import-batch`，请求体 `{"files":[{"filename","content_base64","title"?}, …]}`：
+
+- 单批 1–20 个文件、解码后合计 ≤10 MB（越界 400/413）；逐文件同 `POST …/documents/import` 的校验与入库逻辑（`.docx`/`.md`/`.markdown`/`.txt`，单文件 ≤5 MB）；
+- **逐项容错**：单个文件失败不中断其余文件；响应 `{source_id,total,succeeded,failed,results:[…]}`，成功项 `ok:true` 并带 `document_id/title/filename/format/char_count/chunk_count/replaced/semantic_chunks/semantic_dim/semantic_model/semantic_error`，失败项 `ok:false,filename,error`；
+- 同批内/跨批同标题按覆盖处理（`replaced:true`）；
+- 权限同单文件导入（模块权限或 B8 该源 manage 授权）；审计 `context_source.document.import_batch`（detail 含总数/成功/失败/文件名，不含正文）。
+
+**按文档重建语义向量**：`POST /api/context-sources/{id}/documents/{document_id}/reindex`：
+
+- 仅对该文档的分块重算并写入语义向量（其余文档不动），先算后写、上游失败 502 不改旧向量；无启用的 `kind=embedding` 模型 400；文档不在该源 404；
+- 响应 `{source_id,document_id,chunks,semantic_chunks,semantic_dim,semantic_model}`；审计 `context_source.document.reindex`。
+
+控制台：上下文服务「文档」面板新增「预览」（内嵌分页预览，上一页/下一页/关闭）与行内「重建语义」按钮；导入按钮支持多选（多选时走批量导入并汇总成功/失败）。
+
+升级：migration v28 追加 `kb_documents.content` 列（默认空串），无新权限；存量文档预览自动按分块回拼，其他行为不变。
+
 ---
 
 ## 8. 交付验收清单（逐项打勾，双方签字）
@@ -606,7 +632,7 @@ curl -sS https://<地址>/api/audit/export -H "Authorization: Bearer eap_svc_…
 |---|---|---|---|
 | 1 | 发行包完整性 | `shasum -a 256 -c` 输出 OK | ☐ |
 | 2 | 容器栈状态 | `docker compose ps` 两容器 Up，control-plane `(healthy)` | ☐ |
-| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.20.0`、不含数据库路径 | ☐ |
+| 3 | 健康检查 | `curl -s https://<地址>/api/health` 返回 `status:ok`、`version:0.21.0`、不含数据库路径 | ☐ |
 | 4 | HTTPS 生效 | 域名部署证书链有效；自签部署客户端无告警 | ☐ |
 | 5 | 强制改密门 | 首次登录出现改密页；改密前业务 API 返回 403 | ☐ |
 | 6 | 一次性密码作废 | 交接后旧密码登录返回 401 | ☐ |
@@ -632,6 +658,7 @@ curl -sS https://<地址>/api/audit/export -H "Authorization: Bearer eap_svc_…
 | 26 | 资源级授权增强（V1.2 C3） | 用 `POST /api/resource-grants` 给某受限模型/知识源以 `level=access` 授予普通用户并带 `expires_at`（如 `2099-01-01T08:00:00+08:00`）→ 响应 `grant.expires_at` 归一化为 `2099-01-01T00:00:00Z`、`expired:false`，该用户在 `/v1/models` 可见并可检索；传过去时间/无时区时间/非法串均 400；把库中 `expires_at` 改为过去时间后该用户立刻不可见该模型，且 `GET /api/resource-grants` 列表仍返回该条并标 `expired:true`；凭证授权全部过期后非授权用户可取回组织凭证（退出白名单）。用仅含 `context.manage` 自定义角色的用户创建知识源 → 库中 `created_by` 为该用户；移除其 `context.manage` 后不能再新建（403）但仍可修改自己创建的知识源（200），其他普通用户 403；管理员创建的模型/预设/技能包/MCP 服务器/凭证 `created_by` 均为创建者。控制台模型目录/预设模板/上下文服务行内点「授权」打开内嵌授权面板完成授予与撤销并显示到期/已过期；`POST /api/resource-grants` 的审计 `detail.expires_at` 为归一化值 | ☐ |
 | 27 | 客户端同步包（V1.2 C4） | 用 PAT（或会话/服务令牌；无 `agent.use` 的审计角色 403、无令牌 401）调 `GET /api/me/bootstrap` 一次得到 `subject`（`id`/`name`/`org_id`/`idp`/`role_ids`）、`preset` 与 `resolved_context_sources`/`resolved_mcp_servers`/`resolved_from`（与 `GET /api/me/preset` 完全一致）、`skills`（与 `GET /api/me/skills` 一致）、`models`（仅启用 `kind=chat` 且角色可见或有资源授权；不含 embedding、不含 `upstream_url`）、`client_version`（`min_supported_version` + 当前 `stable`/`canary` 发布，草稿不出现）；无生效预设的用户/服务令牌得到 `preset:null`、`resolved_*:[]`、`skills:[]`；修改预设、停用模型、切换灰度/正式发布、清空最低版本后立即反映；跨组织账号看不到本组织资源；服务令牌吊销后 401 | ☐ |
 | 28 | 服务令牌作用域与审计导出（V1.2 C5） | 建服务账号挂 `auditor` 角色，`POST /api/service-accounts/{id}/tokens` 带 `scopes:["console.read"]` 签发令牌（未知/空 scopes 400，默认 `["agent.use"]`）→ 该令牌调 `GET /api/audit/search`、`GET /api/audit/integrity` 200，`GET /api/audit/export` 返回 `application/x-ndjson`：逐行 JSON 含 `id/ts/actor_id/org_id/action/target/detail/prev_hash/hash`、行序与哈希链一致（每行 `prev_hash` 等于上一行 `hash`、首行为全零 genesis）、每行 `hash` 可离线重算复核，`X-Audit-Export-Count` 等于行数，`action` 过滤与 `max_rows`（1-10000，越界 400）生效，导出本身计入审计 `audit.export`；仅 `agent.use` 的令牌对三个审计接口 401、`console.read` 但无 `audit.view` 角色 403、非平台管理员指定他组织 403；另签 `scopes:["agent.read"]` 令牌 → `GET /v1/models`、`GET /api/me/bootstrap`、`/api/me/preset`、`/api/me/skills`、`POST /api/context/sources/{id}/retrieve` 均 200，`POST /v1/chat/completions` 401、管理面（如 `/api/service-accounts`）401；控制台服务账号页签发可选作用域、审计页可导出 NDJSON | ☐ |
+| 29 | 文档管理增强（V1.2 C6） | 入库长文档（超过 2000 字）后调 `GET /api/context-sources/{id}/documents/{doc_id}/preview` 默认窗口为 2000 字符（`limit:2000`），`has_more:true` 时 `next_offset` 指向下一页；带 `offset=next_offset&limit=…` 取到下一页，末页 `has_more:false`、`next_offset:null`，`offset` 超末尾返回空 `text` 且 `offset=total_chars`；`limit` 超过 5000 或 `offset` 为负 422、未知文档 404、非 builtin 源 400、无管理权限 403；把库中该文档 `content` 置空（模拟存量文档）后预览仍返回按分块回拼的正文；`GET …/documents?offset=1&limit=1` 返回 `total`/`offset`/`limit` 且 `documents` 为 1 条，`limit=0` 422。`POST …/documents/import-batch` 提交混合批次（有效 txt + 不支持的 .pdf + 坏 base64）→ 200 且 `succeeded=2`/`failed=2`，失败项 `ok:false` 带 `error`、成功项带 `document_id`/`format`，检索可命中新导入文档；再导同标题 → `replaced:true`；空 `files` 400、21 个文件 400、合计超 10 MB 413、无管理权限 403、B8 该源 manage 授权放行；审计 `context_source.document.import_batch`。登记 `kind=embedding` 模型后对知识源内**一篇**文档 `POST …/documents/{doc_id}/reindex` → 200 且 `semantic_chunks==chunks`、`semantic_dim`/`semantic_model` 正确；`GET …/documents` 中该文档 `semantic_chunks>0` 而其它文档仍为 0 → 检索该文档命中带 `semantic_score`、未重建文档 `semantic_score:null`；上游失败 502 且旧向量仍可检索；无启用 embedding 模型 400；未知文档 404；无权限/跨组织 403/404；审计 `context_source.document.reindex`。控制台文档面板可「预览」翻页（上一页/下一页/关闭）、行内「重建语义」、多选文件批量导入并显示成功/失败汇总 | ☐ |
 
 ---
 
@@ -682,6 +709,7 @@ docker compose up -d --build     # schema migration 启动时自动按版本应�
 从 v0.18.x 升级到 v0.19.0：无新 migration（schema 仍为 v27）、无新权限；新增只读接口 `GET /api/me/bootstrap`（客户端同步包），既有接口行为不变。
 从 v0.19.x 升级到 v0.20.0：无新 migration（schema 仍为 v27）、无新权限；`POST /api/service-accounts/{id}/tokens` 新增可选 `scopes`（默认 `["agent.use"]`，存量令牌行为不变），新增 `GET /api/audit/export`（NDJSON，需 `audit.view`），`GET /api/audit/search`、`GET /api/audit/integrity` 额外接受 `console.read` 作用域的服务令牌（会话行为不变）。
 
+从 v0.20.x 升级到 v0.21.0：自动应用 migration v28（`kb_documents` 追加 `content` 列，默认空串），无新权限；存量文档正文为空的在预览时按分块顺序回拼兜底，`GET /api/context-sources/{id}/documents` 响应新增 `total`/`offset`/`limit` 字段（`documents` 数组不变），新增 `GET …/documents/{document_id}/preview`、`POST …/documents/import-batch`、`POST …/documents/{document_id}/reindex` 三个接口，既有接口行为不变。
 ### 9.3 迁移主机
 
 停栈 → 备份 → 新机解压发行包 → `.env` 原样拷贝（密钥必须同值，否则旧凭据不可解）→ 恢复数据库 → 起栈。
@@ -725,8 +753,8 @@ Prometheus 抓取示例：`scrape_configs` 指向 `https://<地址>/api/metrics`
 
 ## 12. 版本与支持
 
-- 本手册对应 **server v0.20.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.20.0.tar.gz` 及同名 `.sha256`）。
-- 版本线说明：server 版本（0.19.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）、服务账号 / 对外 OpenAPI / 平台 MCP 端点（§7.11）、资源级授权（§7.12）、内置向量知识库与预设挂载知识源（§7.13）、知识库语义检索（§7.14）、多格式文档导入与预设挂载 MCP 服务（§7.15）、资源级授权增强（§7.16）、客户端同步包（§7.17）。
+- 本手册对应 **server v0.21.0**（发行包大小与 sha256 见 Release 资产 `LingGenAI-Enterprise-Server-0.21.0.tar.gz` 及同名 `.sha256`）。
+- 版本线说明：server 版本（0.19.x）与桌面客户端版本（0.3.x）独立演进，互不绑定。V1.1 起控制面内置企业模型网关（见 §7）、上下文服务（§7.5）、Agent 预设模板（§7.6）、技能包管理（§7.7）、企业目录登录与两步验证（§7.8）、客户端版本治理（§7.9）、MCP 只读传输代理（§7.10）、服务账号 / 对外 OpenAPI / 平台 MCP 端点（§7.11）、资源级授权（§7.12）、内置向量知识库与预设挂载知识源（§7.13）、知识库语义检索（§7.14）、多格式文档导入与预设挂载 MCP 服务（§7.15）、资源级授权增强（§7.16）、客户端同步包（§7.17）、服务令牌作用域与审计导出（§7.18）、文档管理增强（§7.19）。
 - V1 边界（不承诺）：单机单副本、SQLite、本地账号密码；V2 路线含 PostgreSQL、多副本、SSO/MFA、租户计费。
 
 交付完成后建议归档：验收清单签字件、根证书副本、备份策略确认，随项目档案保存。

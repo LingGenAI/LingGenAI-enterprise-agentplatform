@@ -59,6 +59,10 @@ CHUNK_SIZE = 480
 CHUNK_OVERLAP = 60
 MAX_DOCUMENT_CHARS = 200_000
 MAX_TITLE_CHARS = 200
+MAX_BATCH_FILES = 20
+MAX_BATCH_BYTES = 10 * 1024 * 1024
+MAX_PREVIEW_CHARS = 5_000
+DEFAULT_PREVIEW_CHARS = 2_000
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
 _CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
@@ -269,20 +273,20 @@ def add_document(
             """
             UPDATE kb_documents
             SET char_count = ?, chunk_count = ?, created_by = COALESCE(?, created_by),
-                updated_at = CURRENT_TIMESTAMP
+                updated_at = CURRENT_TIMESTAMP, content = ?
             WHERE org_id = ? AND id = ?
             """,
-            (len(body), len(chunks), created_by, org_id, document_id),
+            (len(body), len(chunks), created_by, body, org_id, document_id),
         )
     else:
         document_id = f"doc_{uuid.uuid4().hex}"
         conn.execute(
             """
             INSERT INTO kb_documents
-                (id, org_id, source_id, title, char_count, chunk_count, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                (id, org_id, source_id, title, char_count, chunk_count, created_by, content)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (document_id, org_id, source_id, clean_title, len(body), len(chunks), created_by),
+            (document_id, org_id, source_id, clean_title, len(body), len(chunks), created_by, body),
         )
     semantic_dim = len(semantic_vectors[0]) if semantic_vectors else 0
     conn.executemany(
@@ -452,29 +456,21 @@ def retrieve_builtin(
     return hits, raw
 
 
-def reindex_source(
+def _apply_semantic_vectors(
     conn: sqlite3.Connection,
     *,
     org_id: str,
-    source_id: str,
+    rows: list[tuple],
     embed_many,
     semantic_model: str,
 ) -> dict:
-    """Recompute semantic vectors for every chunk of one source (all-or-nothing).
+    """Embed ``rows`` (``SELECT id, text``) and write the vectors back (all-or-nothing).
 
     Vectors are computed before any write, so an :class:`EmbeddingUnavailable`
     leaves the stored vectors untouched. Returns
     ``{chunks, semantic_chunks, semantic_dim, semantic_model}``.
     """
 
-    rows = conn.execute(
-        """
-        SELECT id, text FROM kb_chunks
-        WHERE org_id = ? AND source_id = ?
-        ORDER BY document_id, chunk_index
-        """,
-        (org_id, source_id),
-    ).fetchall()
     if not rows:
         return {
             "chunks": 0,
@@ -505,6 +501,137 @@ def reindex_source(
         "semantic_chunks": len(rows),
         "semantic_dim": dim,
         "semantic_model": semantic_model,
+    }
+
+
+def reindex_source(
+    conn: sqlite3.Connection,
+    *,
+    org_id: str,
+    source_id: str,
+    embed_many,
+    semantic_model: str,
+) -> dict:
+    """Recompute semantic vectors for every chunk of one source (all-or-nothing)."""
+
+    rows = conn.execute(
+        """
+        SELECT id, text FROM kb_chunks
+        WHERE org_id = ? AND source_id = ?
+        ORDER BY document_id, chunk_index
+        """,
+        (org_id, source_id),
+    ).fetchall()
+    return _apply_semantic_vectors(
+        conn, org_id=org_id, rows=rows, embed_many=embed_many, semantic_model=semantic_model
+    )
+
+
+def reindex_document(
+    conn: sqlite3.Connection,
+    *,
+    org_id: str,
+    source_id: str,
+    document_id: str,
+    embed_many,
+    semantic_model: str,
+) -> dict | None:
+    """Recompute semantic vectors for one document's chunks (all-or-nothing).
+
+    Returns ``None`` when the document is not in ``source_id``; otherwise
+    ``{chunks, semantic_chunks, semantic_dim, semantic_model}``.
+    """
+
+    exists = conn.execute(
+        "SELECT 1 FROM kb_documents WHERE org_id = ? AND source_id = ? AND id = ?",
+        (org_id, source_id, document_id),
+    ).fetchone()
+    if exists is None:
+        return None
+    rows = conn.execute(
+        """
+        SELECT id, text FROM kb_chunks
+        WHERE org_id = ? AND source_id = ? AND document_id = ?
+        ORDER BY chunk_index
+        """,
+        (org_id, source_id, document_id),
+    ).fetchall()
+    return _apply_semantic_vectors(
+        conn, org_id=org_id, rows=rows, embed_many=embed_many, semantic_model=semantic_model
+    )
+
+
+def _content_from_chunks(
+    conn: sqlite3.Connection, org_id: str, source_id: str, document_id: str
+) -> str:
+    """Reassemble a legacy document's text from its chunks (documents ingested before
+    the ``content`` column existed) — chunk overlap stripped where it can be matched."""
+
+    chunks = [
+        row[0]
+        for row in conn.execute(
+            """
+            SELECT text FROM kb_chunks
+            WHERE org_id = ? AND source_id = ? AND document_id = ?
+            ORDER BY chunk_index
+            """,
+            (org_id, source_id, document_id),
+        ).fetchall()
+    ]
+    assembled = ""
+    for chunk in chunks:
+        if not chunk:
+            continue
+        if not assembled:
+            assembled = chunk
+            continue
+        limit = min(CHUNK_OVERLAP, len(assembled), len(chunk))
+        overlap = 0
+        for size in range(limit, 0, -1):
+            if assembled.endswith(chunk[:size]):
+                overlap = size
+                break
+        assembled += chunk[overlap:] if overlap else "\n" + chunk
+    return assembled
+
+
+def preview_document(
+    conn: sqlite3.Connection,
+    *,
+    org_id: str,
+    source_id: str,
+    document_id: str,
+    offset: int = 0,
+    limit: int = DEFAULT_PREVIEW_CHARS,
+) -> dict | None:
+    """Document metadata plus the ``[offset, offset + limit)`` window of its text.
+
+    ``content`` is stored from migration v28 on; documents ingested earlier fall
+    back to their chunk texts. ``None`` when the document is not in ``source_id``.
+    """
+
+    row = conn.execute(
+        f"""
+        SELECT {_DOCUMENT_COLUMNS}, d.content FROM kb_documents d
+        WHERE d.org_id = ? AND d.source_id = ? AND d.id = ?
+        """,
+        (org_id, source_id, document_id),
+    ).fetchone()
+    if row is None:
+        return None
+    document = _document_from_row(row)
+    content = row[9] or _content_from_chunks(conn, org_id, source_id, document_id)
+    total = len(content)
+    start = min(max(offset, 0), total)
+    end = min(start + limit, total)
+    return {
+        **serialize_document(document),
+        "offset": start,
+        "limit": limit,
+        "total_chars": total,
+        "text": content[start:end],
+        "has_more": end < total,
+        "next_offset": end if end < total else None,
     }
 
 
@@ -620,12 +747,16 @@ def serialize_document(document: KbDocument) -> dict:
 __all__ = [
     "CHUNK_OVERLAP",
     "CHUNK_SIZE",
+    "DEFAULT_PREVIEW_CHARS",
     "EMBEDDING_DIM",
     "IMPORT_FORMATS",
     "LEXICAL_WEIGHT",
+    "MAX_BATCH_BYTES",
+    "MAX_BATCH_FILES",
     "MAX_DOCUMENT_CHARS",
     "MAX_DOCX_XML_BYTES",
     "MAX_IMPORT_BYTES",
+    "MAX_PREVIEW_CHARS",
     "MAX_TITLE_CHARS",
     "SEMANTIC_WEIGHT",
     "IngestResult",
@@ -639,6 +770,8 @@ __all__ = [
     "list_documents",
     "pack_embedding",
     "pack_vector",
+    "preview_document",
+    "reindex_document",
     "reindex_source",
     "retrieve_builtin",
     "search",

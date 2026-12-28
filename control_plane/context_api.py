@@ -33,7 +33,7 @@ import binascii
 import json
 import os
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel
 
 from .audit import record_event
@@ -71,13 +71,19 @@ from .embeddings import (
 )
 from .http_common import authenticated_user, bearer_token
 from .knowledge_base import (
+    DEFAULT_PREVIEW_CHARS,
+    MAX_BATCH_BYTES,
+    MAX_BATCH_FILES,
     MAX_IMPORT_BYTES,
+    MAX_PREVIEW_CHARS,
     MAX_TITLE_CHARS,
     add_document,
     delete_document,
     document_counts,
     extract_text,
     list_documents,
+    preview_document,
+    reindex_document,
     reindex_source,
     retrieve_builtin,
     serialize_document,
@@ -126,6 +132,16 @@ class DocumentImport(BaseModel):
     filename: str
     content_base64: str
     title: str = ""
+
+
+class BatchImportFile(BaseModel):
+    filename: str
+    content_base64: str
+    title: str = ""
+
+
+class DocumentBatchImport(BaseModel):
+    files: list[BatchImportFile]
 
 
 class McpServerCreate(BaseModel):
@@ -374,6 +390,8 @@ def register_context_routes(
     @application.get("/context-sources/{source_id}/documents")
     def context_source_documents(
         source_id: str,
+        offset: int = Query(default=0, ge=0),
+        limit: int | None = Query(default=None, ge=1, le=500),
         authorization: str | None = Header(default=None),
     ) -> dict:
         with database.connect() as conn:
@@ -381,9 +399,15 @@ def register_context_routes(
             _require_manage(conn, actor[1], actor[5], "context_source", source_id)
             source = _require_builtin_source(conn, actor[5], source_id)
             documents = list_documents(conn, actor[5], source_id)
+            total = len(documents)
+            if limit is not None:
+                documents = documents[offset : offset + limit]
             return {
                 "source_id": source.id,
                 "source_name": source.name,
+                "total": total,
+                "offset": offset,
+                "limit": limit,
                 "documents": [serialize_document(document) for document in documents],
             }
 
@@ -467,6 +491,79 @@ def register_context_routes(
             )
             return {"source_id": source_id, "document_id": document_id, "deleted": True}
 
+    def _import_document_payload(
+        conn,
+        *,
+        actor: tuple,
+        source_id: str,
+        embedding_model,
+        filename: str,
+        content_base64: str,
+        title: str = "",
+    ) -> dict:
+        """Decode one uploaded file and add it to a builtin source (raises HTTPException)."""
+
+        clean_name = os.path.basename(filename.strip())
+        if not clean_name or len(clean_name) > 255:
+            raise HTTPException(status_code=400, detail="filename must be 1-255 characters")
+        encoded = content_base64.strip()
+        if encoded.startswith("data:") and "," in encoded:
+            encoded = encoded.split(",", 1)[1]
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(
+                status_code=400, detail="content_base64 is not valid base64"
+            ) from exc
+        if len(raw) > MAX_IMPORT_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"file exceeds the {MAX_IMPORT_BYTES} byte import limit",
+            )
+        try:
+            source_format, text = extract_text(clean_name, raw)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        resolved_title = title.strip()
+        if not resolved_title:
+            resolved_title = os.path.splitext(clean_name)[0].strip() or clean_name
+        resolved_title = resolved_title[:MAX_TITLE_CHARS]
+        embed_many = (
+            (
+                lambda texts: embed_texts(
+                    conn, settings, org_id=actor[5], model=embedding_model, texts=texts
+                )
+            )
+            if embedding_model is not None
+            else None
+        )
+        try:
+            result = add_document(
+                conn,
+                org_id=actor[5],
+                source_id=source_id,
+                title=resolved_title,
+                text=text,
+                created_by=actor[1],
+                embed_many=embed_many,
+                semantic_model=embedding_model.name if embedding_model is not None else None,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "document_id": result.document_id,
+            "title": resolved_title,
+            "filename": clean_name,
+            "format": source_format,
+            "char_count": len(text),
+            "chunk_count": result.chunk_count,
+            "replaced": result.replaced,
+            "semantic_chunks": result.semantic_chunks,
+            "semantic_dim": result.semantic_dim,
+            "semantic_model": result.semantic_model,
+            "semantic_error": result.semantic_error,
+        }
+
     @application.post("/context-sources/{source_id}/documents/import")
     def context_source_document_import(
         source_id: str,
@@ -477,54 +574,16 @@ def register_context_routes(
             actor = authenticated_user(conn, authorization)
             _require_manage(conn, actor[1], actor[5], "context_source", source_id)
             source = _require_builtin_source(conn, actor[5], source_id)
-            filename = os.path.basename(body.filename.strip())
-            if not filename or len(filename) > 255:
-                raise HTTPException(status_code=400, detail="filename must be 1-255 characters")
-            encoded = body.content_base64.strip()
-            if encoded.startswith("data:") and "," in encoded:
-                encoded = encoded.split(",", 1)[1]
-            try:
-                raw = base64.b64decode(encoded, validate=True)
-            except (binascii.Error, ValueError) as exc:
-                raise HTTPException(
-                    status_code=400, detail="content_base64 is not valid base64"
-                ) from exc
-            if len(raw) > MAX_IMPORT_BYTES:
-                raise HTTPException(
-                    status_code=413,
-                    detail=f"file exceeds the {MAX_IMPORT_BYTES} byte import limit",
-                )
-            try:
-                source_format, text = extract_text(filename, raw)
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
-            title = body.title.strip()
-            if not title:
-                title = os.path.splitext(filename)[0].strip() or filename
-            title = title[:MAX_TITLE_CHARS]
             embedding_model = active_embedding_model(conn, actor[5])
-            embed_many = (
-                (
-                    lambda texts: embed_texts(
-                        conn, settings, org_id=actor[5], model=embedding_model, texts=texts
-                    )
-                )
-                if embedding_model is not None
-                else None
+            result = _import_document_payload(
+                conn,
+                actor=actor,
+                source_id=source.id,
+                embedding_model=embedding_model,
+                filename=body.filename,
+                content_base64=body.content_base64,
+                title=body.title,
             )
-            try:
-                result = add_document(
-                    conn,
-                    org_id=actor[5],
-                    source_id=source.id,
-                    title=title,
-                    text=text,
-                    created_by=actor[1],
-                    embed_many=embed_many,
-                    semantic_model=embedding_model.name if embedding_model is not None else None,
-                )
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
             record_event(
                 conn,
                 action="context_source.document.import",
@@ -532,31 +591,156 @@ def register_context_routes(
                 org_id=actor[5],
                 target=source.id,
                 detail={
-                    "document_id": result.document_id,
-                    "title": title,
-                    "filename": filename,
-                    "format": source_format,
-                    "char_count": len(text),
-                    "chunk_count": result.chunk_count,
-                    "replaced": result.replaced,
-                    "semantic_chunks": result.semantic_chunks,
-                    "semantic_model": result.semantic_model,
-                    "semantic_error": result.semantic_error is not None,
+                    "document_id": result["document_id"],
+                    "title": result["title"],
+                    "filename": result["filename"],
+                    "format": result["format"],
+                    "char_count": result["char_count"],
+                    "chunk_count": result["chunk_count"],
+                    "replaced": result["replaced"],
+                    "semantic_chunks": result["semantic_chunks"],
+                    "semantic_model": result["semantic_model"],
+                    "semantic_error": result["semantic_error"] is not None,
+                },
+            )
+            return result
+
+    @application.post("/context-sources/{source_id}/documents/import-batch")
+    def context_source_document_import_batch(
+        source_id: str,
+        body: DocumentBatchImport,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_manage(conn, actor[1], actor[5], "context_source", source_id)
+            source = _require_builtin_source(conn, actor[5], source_id)
+            if not body.files:
+                raise HTTPException(status_code=400, detail="files must contain at least one entry")
+            if len(body.files) > MAX_BATCH_FILES:
+                raise HTTPException(
+                    status_code=400, detail=f"at most {MAX_BATCH_FILES} files per batch"
+                )
+            estimated = sum(len(item.content_base64.strip()) for item in body.files) * 3 // 4
+            if estimated > MAX_BATCH_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"batch exceeds the {MAX_BATCH_BYTES} byte import limit",
+                )
+            embedding_model = active_embedding_model(conn, actor[5])
+            results: list[dict] = []
+            for item in body.files:
+                try:
+                    outcome = _import_document_payload(
+                        conn,
+                        actor=actor,
+                        source_id=source.id,
+                        embedding_model=embedding_model,
+                        filename=item.filename,
+                        content_base64=item.content_base64,
+                        title=item.title,
+                    )
+                    results.append({"ok": True, **outcome})
+                except HTTPException as exc:
+                    results.append(
+                        {
+                            "ok": False,
+                            "filename": os.path.basename(item.filename.strip()),
+                            "error": str(exc.detail),
+                        }
+                    )
+            succeeded = sum(1 for item in results if item["ok"])
+            record_event(
+                conn,
+                action="context_source.document.import_batch",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=source.id,
+                detail={
+                    "total": len(results),
+                    "succeeded": succeeded,
+                    "failed": len(results) - succeeded,
+                    "filenames": [item["filename"] for item in results],
                 },
             )
             return {
-                "document_id": result.document_id,
-                "title": title,
-                "filename": filename,
-                "format": source_format,
-                "char_count": len(text),
-                "chunk_count": result.chunk_count,
-                "replaced": result.replaced,
-                "semantic_chunks": result.semantic_chunks,
-                "semantic_dim": result.semantic_dim,
-                "semantic_model": result.semantic_model,
-                "semantic_error": result.semantic_error,
+                "source_id": source.id,
+                "total": len(results),
+                "succeeded": succeeded,
+                "failed": len(results) - succeeded,
+                "results": results,
             }
+
+    @application.get("/context-sources/{source_id}/documents/{document_id}/preview")
+    def context_source_document_preview(
+        source_id: str,
+        document_id: str,
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=DEFAULT_PREVIEW_CHARS, ge=1, le=MAX_PREVIEW_CHARS),
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn:
+            actor = authenticated_user(conn, authorization)
+            _require_manage(conn, actor[1], actor[5], "context_source", source_id)
+            source = _require_builtin_source(conn, actor[5], source_id)
+            preview = preview_document(
+                conn,
+                org_id=actor[5],
+                source_id=source.id,
+                document_id=document_id,
+                offset=offset,
+                limit=limit,
+            )
+            if preview is None:
+                raise HTTPException(status_code=404, detail="document not found")
+            return {"source_id": source.id, **preview}
+
+    @application.post("/context-sources/{source_id}/documents/{document_id}/reindex")
+    def context_source_document_reindex(
+        source_id: str,
+        document_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require_manage(conn, actor[1], actor[5], "context_source", source_id)
+            source = _require_builtin_source(conn, actor[5], source_id)
+            embedding_model = active_embedding_model(conn, actor[5])
+            if embedding_model is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="no active embedding model is configured (register a model with kind=embedding)",
+                )
+            try:
+                result = reindex_document(
+                    conn,
+                    org_id=actor[5],
+                    source_id=source.id,
+                    document_id=document_id,
+                    embed_many=lambda texts: embed_texts(
+                        conn, settings, org_id=actor[5], model=embedding_model, texts=texts
+                    ),
+                    semantic_model=embedding_model.name,
+                )
+            except EmbeddingUnavailable as exc:
+                raise HTTPException(status_code=502, detail=str(exc)) from exc
+            if result is None:
+                raise HTTPException(status_code=404, detail="document not found")
+            record_event(
+                conn,
+                action="context_source.document.reindex",
+                actor_id=actor[1],
+                org_id=actor[5],
+                target=source.id,
+                detail={
+                    "document_id": document_id,
+                    "chunks": result["chunks"],
+                    "semantic_chunks": result["semantic_chunks"],
+                    "semantic_dim": result["semantic_dim"],
+                    "semantic_model": result["semantic_model"],
+                },
+            )
+            return {"source_id": source.id, "document_id": document_id, **result}
 
     @application.post("/context-sources/{source_id}/reindex")
     def context_source_reindex(

@@ -826,6 +826,13 @@ MIGRATIONS = (
             "ALTER TABLE credentials ADD COLUMN created_by TEXT",
         ),
     ),
+    Migration(
+        version=28,
+        name="kb_document_content",
+        statements=(
+            "ALTER TABLE kb_documents ADD COLUMN content TEXT NOT NULL DEFAULT ''",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

@@ -404,6 +404,24 @@ curl -sS https://<主机名>/api/me/bootstrap -H "Authorization: Bearer <PAT 或
 curl -sS https://<主机名>/api/audit/export -H "Authorization: Bearer eap_svc_<console.read 令牌>" -o audit-events.ndjson
 ```
 
+## 文档管理增强：预览分页、批量导入与按文档重建（V1.2 增量）
+
+- 文档预览：`GET /api/context-sources/{id}/documents/{document_id}/preview?offset=0&limit=2000`（需该源 manage 权限）→ 文档元信息 + `offset`/`limit`/`total_chars`/`text`/`has_more`/`next_offset`。`limit` 默认 2000、上限 5000；`offset` 超末尾返回空 `text`。正文入库时持久化到 `kb_documents.content`（migration v28），存量文档自动按分块回拼兜底。
+- 文档列表分页：`GET /api/context-sources/{id}/documents?offset=0&limit=50` → 追加 `total`/`offset`/`limit`（`limit` 1–500，缺省返回全部）。
+- 批量导入：`POST /api/context-sources/{id}/documents/import-batch`，`{"files":[{"filename","content_base64","title"?}]}`，1–20 个文件、合计 ≤10 MB；逐项容错，响应 `{total,succeeded,failed,results}`（成功项 `ok:true` + 文档信息，失败项 `ok:false,filename,error`）；审计 `context_source.document.import_batch`。
+- 按文档重建语义向量：`POST /api/context-sources/{id}/documents/{document_id}/reindex` → 仅重算该文档分块（先算后写，上游失败 502、旧向量保留；无启用 embedding 模型 400）；审计 `context_source.document.reindex`。
+- 控制台：文档面板新增「预览」（分页窗口）、行内「重建语义」、导入支持多选（自动走批量导入并汇总结果）。无新权限。
+
+```bash
+# 预览第 1 页（默认 2000 字符）
+curl -sS "https://<主机名>/api/context-sources/<源id>/documents/<文档id>/preview?offset=0&limit=2000" \
+  -H "Authorization: Bearer $TOKEN"
+# 批量导入：files 为 base64 编码的文件数组
+curl -sS https://<主机名>/api/context-sources/<源id>/documents/import-batch \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"files":[{"filename":"a.md","content_base64":"IyDlpIfooYw="}]}'
+```
+
 ## TLS
 
 - **域名部署**：`.env` 里 `SITE_ADDRESS=console.example.com`，Caddy 自动签发/续期（80 端口需可达）。
