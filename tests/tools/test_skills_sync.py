@@ -577,11 +577,11 @@ class TestResetBundledSkill:
     """Covers reset_bundled_skill() — the escape hatch for the 'user-modified' trap."""
 
     def _setup_bundled(self, tmp_path):
-        """Create a minimal bundled skills tree with a single 'google-workspace' skill."""
+        """Create a minimal bundled skills tree with a single 'sample-toolkit' skill."""
         bundled = tmp_path / "bundled_skills"
-        (bundled / "productivity" / "google-workspace").mkdir(parents=True)
-        (bundled / "productivity" / "google-workspace" / "SKILL.md").write_text(
-            "---\nname: google-workspace\n---\n# GW v2 (upstream)\n"
+        (bundled / "productivity" / "sample-toolkit").mkdir(parents=True)
+        (bundled / "productivity" / "sample-toolkit" / "SKILL.md").write_text(
+            "---\nname: sample-toolkit\n---\n# GW v2 (upstream)\n"
         )
         return bundled
 
@@ -602,29 +602,29 @@ class TestResetBundledSkill:
 
         # Simulate the stuck state: user edited the skill on an older bundled version,
         # so manifest has an old origin hash that no longer matches anything on disk.
-        dest = skills_dir / "productivity" / "google-workspace"
+        dest = skills_dir / "productivity" / "sample-toolkit"
         dest.mkdir(parents=True)
-        (dest / "SKILL.md").write_text("---\nname: google-workspace\n---\n# GW v2 (upstream)\n")
+        (dest / "SKILL.md").write_text("---\nname: sample-toolkit\n---\n# GW v2 (upstream)\n")
         # Stale origin_hash — from some prior bundled version. User "restored" by pasting
         # the current bundled contents, so user_hash == current bundled_hash, but manifest
         # still points at the stale hash → treated as user_modified forever.
-        manifest_file.write_text("google-workspace:STALEHASH000000000000000000000000\n")
+        manifest_file.write_text("sample-toolkit:STALEHASH000000000000000000000000\n")
 
         with self._patches(bundled, skills_dir, manifest_file):
             # Sanity check: without reset, sync would flag it user_modified
             pre = sync_skills(quiet=True)
-            assert "google-workspace" in pre["user_modified"]
+            assert "sample-toolkit" in pre["user_modified"]
 
             # Reset (no --restore) should clear the manifest entry and re-baseline
-            result = reset_bundled_skill("google-workspace", restore=False)
+            result = reset_bundled_skill("sample-toolkit", restore=False)
 
             assert result["ok"] is True
             assert result["action"] == "manifest_cleared"
 
             # After reset, the manifest should hold the *current* bundled hash
             manifest_after = _read_manifest()
-            expected = dir_hash(bundled / "productivity" / "google-workspace")
-            assert manifest_after["google-workspace"] == expected
+            expected = dir_hash(bundled / "productivity" / "sample-toolkit")
+            assert manifest_after["sample-toolkit"] == expected
         # User's copy was preserved (we didn't delete)
         assert dest.exists()
         assert "GW v2" in (dest / "SKILL.md").read_text()
@@ -667,13 +667,13 @@ class TestResetBundledSkill:
         skills_dir = tmp_path / "user_skills"
         manifest_file = skills_dir / ".bundled_manifest"
 
-        dest = skills_dir / "productivity" / "google-workspace"
+        dest = skills_dir / "productivity" / "sample-toolkit"
         sub = dest / "references"
         sub.mkdir(parents=True)
         (dest / "SKILL.md").write_text("# user version\n")
         (sub / "ref.md").write_text("# nested ref\n")
         manifest_file.write_text(
-            "google-workspace:STALEHASH000000000000000000000000\n"
+            "sample-toolkit:STALEHASH000000000000000000000000\n"
         )
 
         # Read-only files AND directories — the real Nix-store case.
@@ -688,7 +688,7 @@ class TestResetBundledSkill:
 
         try:
             with self._patches(bundled, skills_dir, manifest_file):
-                result = reset_bundled_skill("google-workspace", restore=True)
+                result = reset_bundled_skill("sample-toolkit", restore=True)
 
             assert result["ok"] is True
             assert result["action"] == "restored"
@@ -697,7 +697,7 @@ class TestResetBundledSkill:
             # The read-only nested user dir/file was fully removed, not left behind.
             assert not (sub / "ref.md").exists()
             # sync ran and re-copied the skill (not stuck in limbo).
-            assert "google-workspace" in result["synced"]["copied"]
+            assert "sample-toolkit" in result["synced"]["copied"]
         finally:
             # Restore perms so tmp_path teardown can remove anything left.
             for p in (sub, dest):
@@ -712,11 +712,11 @@ class TestResetBundledSkill:
         skills_dir = tmp_path / "user_skills"
         manifest_file = skills_dir / ".bundled_manifest"
 
-        dest = skills_dir / "productivity" / "google-workspace"
+        dest = skills_dir / "productivity" / "sample-toolkit"
         dest.mkdir(parents=True)
         (dest / "SKILL.md").write_text("# user version\n")
         manifest_file.write_text(
-            "google-workspace:STALEHASH000000000000000000000000\n"
+            "sample-toolkit:STALEHASH000000000000000000000000\n"
         )
 
         # Simulate an unremovable tree (e.g. a busy mountpoint or a path even
@@ -727,13 +727,13 @@ class TestResetBundledSkill:
         with self._patches(bundled, skills_dir, manifest_file), patch(
             "tools.skills_sync._rmtree_writable", side_effect=_boom
         ):
-            result = reset_bundled_skill("google-workspace", restore=True)
+            result = reset_bundled_skill("sample-toolkit", restore=True)
 
         # Restore failed, and the manifest must be left untouched.
         assert result["ok"] is False
         assert result["action"] == "not_reset"
         manifest_after = manifest_file.read_text()
-        assert "google-workspace" in manifest_after
+        assert "sample-toolkit" in manifest_after
         # User copy is still on disk (we changed nothing).
         assert (dest / "SKILL.md").exists()
 

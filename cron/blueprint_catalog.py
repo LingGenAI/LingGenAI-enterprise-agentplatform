@@ -310,14 +310,14 @@ CATALOG: list[AutomationBlueprint] = [
         category="general",
         schedule_template="0 */{interval_h} * * *",
         prompt_template=(
-            "Load the product-price-monitor skill and run the tick for this "
-            "watch: {item}. Alert condition: {condition}. Compare the "
-            "normalized all-in price/availability against stored state, "
-            "suppress duplicate alerts, and never overwrite last-known-good "
-            "state with a failed fetch. If no condition is met, respond with "
-            "[SILENT]. On the first run, execute the skill's setup phase "
-            "first: pin the exact item, verify one live fetch, and write the "
-            "watch contract state file."
+            "Run this price/availability watch: {item}. Alert condition: "
+            "{condition}. Fetch the current all-in price/availability "
+            "(normalize fees and currency), compare against the stored watch "
+            "state, suppress duplicate alerts, and never overwrite the "
+            "last-known-good state with a failed fetch. If no condition is "
+            "met, respond with [SILENT]. On the first run, pin the exact "
+            "item, verify one live fetch, and write the watch state file "
+            "next to the job output."
         ),
         slots=[
             BlueprintSlot(
@@ -337,7 +337,6 @@ CATALOG: list[AutomationBlueprint] = [
             ),
             _DELIVER,
         ],
-        skills=("product-price-monitor",),
         tags=("prices", "shopping", "travel", "monitor"),
     ),
     AutomationBlueprint(

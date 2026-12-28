@@ -108,7 +108,7 @@ def test_description_hardline(p):
     # The index's clip width: a shipped description over it would reach the prompt clipped.
     assert len(desc) <= SKILL_PROMPT_DESC_LIMIT, (
         f"{_rel(p)}: description {len(desc)} chars (hardline {SKILL_PROMPT_DESC_LIMIT})")
-    assert desc.rstrip().endswith("."), f"{_rel(p)}: description must end with a period"
+    assert desc.rstrip().endswith((".", "。")), f"{_rel(p)}: description must end with a period"
     m = MARKETING.search(desc)
     assert not m, f"{_rel(p)}: marketing word in description: {m.group(0)!r}"
 

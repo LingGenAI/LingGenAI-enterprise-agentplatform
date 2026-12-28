@@ -134,15 +134,18 @@ def _readme_text(scenario_dir: Path, manifest: dict[str, Any]) -> str:
 
 
 def _find_optional_skill(name: str) -> Optional[Path]:
-    root = _repo_root() / "optional-skills"
-    if not root.is_dir():
-        return None
-    for path in root.glob(f"*/{name}"):
-        if path.is_dir() and (path / "SKILL.md").is_file():
-            return path
-    for path in root.rglob(name):
-        if path.is_dir() and (path / "SKILL.md").is_file():
-            return path
+    # A pack's market skill may live in optional-skills (market-installable) or in
+    # bundled skills/ (e.g. llm-wiki ships preinstalled); accept either.
+    for folder in ("optional-skills", "skills"):
+        root = _repo_root() / folder
+        if not root.is_dir():
+            continue
+        for path in root.glob(f"*/{name}"):
+            if path.is_dir() and (path / "SKILL.md").is_file():
+                return path
+        for path in root.rglob(name):
+            if path.is_dir() and (path / "SKILL.md").is_file():
+                return path
     return None
 
 

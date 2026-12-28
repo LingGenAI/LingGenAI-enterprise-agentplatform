@@ -129,6 +129,33 @@ not be pushed to NousResearch/hermes-agent.
   `market/catalog/skills.json`) carry the LingGen Chinese copy for the 41 skills; the
   featured rotation is llm-wiki → enterprise-knowledge-intake → eap-mqw-analysis →
   spc-anomaly-triage.
+- China-ecosystem skills gap filled: 8 optional skills added (`china-office/feishu`,
+  `china-office/wecom`, `china-office/dingtalk`, `china-office/tencent-docs`,
+  `china-office/wps-docs`, `china-services/amap-maps`,
+  `research/qichacha-company-check`, `finance/e-invoice-triage`) with stdlib helper
+  scripts for Feishu/WeCom/DingTalk/AMap/QCC and a Decimal invoice ledger; catalogue
+  rows added to `market/catalog/curated/skills.json` (49 skills total) and the Market
+  category labels `国产办公协同` / `国内服务 / 数据`.
+- `apps/desktop/src/app/capabilities/catalog/catalog-discovery.css`: the developer panel
+  artwork (`.catalog-developer-art`) is scaled to fit inside the card (26% width,
+  aspect-ratio 1, centred right) instead of the upstream 42%×225% rotated bleed that
+  clipped the LingGen symbol; narrow-container rule no longer pushes it off-edge.
+- Stale upstream test suite cleaned after the skill trim: removed tests that only
+  exercised deleted skills, replaced the deleted google-workspace SKILL.md fixture in
+  `tests/terminal_backends/test_credential_files.py`, renamed the synthetic
+  `google-workspace` fixture in `tests/tools/test_skills_sync.py` (a retired name),
+  `tests/skills/test_authoring_standards.py` accepts a Chinese full stop, and
+  `tests/fixtures/prompt_surface/` regenerated; `scripts/ci/prompt_surface.py` imports
+  hermes_time before faking `sys.platform` so rendering works on macOS.
+  `hermes_cli/scenario_packs.py::_find_optional_skill` also searches bundled `skills/`
+  (llm-wiki moved there); the price-watch blueprint no longer names the retired
+  product-price-monitor skill.
+- The trim had also dropped `scripts/`, `references/`, `templates/` and `examples/` from
+  13 kept optional skills (memento-flashcards, rss-feeds, excel-author, excalidraw,
+  watchers, fastmcp, ast-grep, code-wiki, subagent-driven-development, baoyu-*,
+  concept-diagrams, meme-generation); 121 files restored from the pre-trim tree, and
+  dangling `related_skills` entries across 18 skills pruned. `apps/docs` skill pages and
+  references regenerated against the 49 shipped skills.
 - `apps/desktop/src/app/capabilities/index.tsx`: the Market page drops the Scenarios tab
   (`scenarios-tab.tsx`/`.css` and the client scenario API removed); Plugins · Skills only.
 

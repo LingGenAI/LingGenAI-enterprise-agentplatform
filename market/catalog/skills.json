@@ -970,5 +970,210 @@
     ],
     "installIdentifier": "official/productivity/siyuan",
     "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "feishu",
+    "description": "飞书开放平台：发消息、读云文档、查多维表格记录。",
+    "overview": "接入飞书企业自建应用：用 tenant_access_token 调消息、云文档、多维表格 API，或用群机器人 webhook 发通知。",
+    "category": "china-office",
+    "categoryLabel": "国产办公协同",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "飞书",
+      "feishu",
+      "lark",
+      "协作",
+      "消息",
+      "文档",
+      "多维表格"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/china-office/feishu",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "wecom",
+    "description": "企业微信：应用消息、通讯录查询与群机器人通知。",
+    "overview": "企业微信自建应用：access_token 发应用消息、查部门与成员，群机器人 webhook 做轻量通知，含可信 IP 与错误码排查。",
+    "category": "china-office",
+    "categoryLabel": "国产办公协同",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "企业微信",
+      "wecom",
+      "应用消息",
+      "群机器人",
+      "通讯录"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/china-office/wecom",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "dingtalk",
+    "description": "钉钉：工作通知、群机器人与新版开放接口接入。",
+    "overview": "钉钉企业内部应用：取 accessToken、发工作通知、群机器人加签 webhook，区分新旧版开放接口。",
+    "category": "china-office",
+    "categoryLabel": "国产办公协同",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "钉钉",
+      "dingtalk",
+      "工作通知",
+      "群机器人",
+      "开放平台"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/china-office/dingtalk",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "tencent-docs",
+    "description": "腾讯文档：链接识别、开放平台 OAuth 接入与导出处理。",
+    "overview": "识别 docs.qq.com 文档/表格/智能表格链接；开放平台 OAuth 授权码模式接入，或导出到本地交给 Office 技能处理。",
+    "category": "china-office",
+    "categoryLabel": "国产办公协同",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "腾讯文档",
+      "tencent-docs",
+      "在线文档",
+      "表格",
+      "协作"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/china-office/tencent-docs",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "wps-docs",
+    "description": "WPS / 金山文档：格式兼容处理与云文档接入要点。",
+    "overview": "WPS 的 OOXML 格式与 Microsoft Office 通用，旧格式 .wps/.et/.dps 需另存；金山文档云文档经开放平台授权或导出后处理。",
+    "category": "china-office",
+    "categoryLabel": "国产办公协同",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "WPS",
+      "金山文档",
+      "kdocs",
+      "办公文档",
+      "国产化"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/china-office/wps-docs",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "amap-maps",
+    "description": "高德地图 Web 服务：地理编码、POI 搜索、路径规划、天气。",
+    "overview": "高德 Web 服务 API：地址与坐标互转、POI 搜索、驾车/步行/骑行/公交路径规划、距离与天气查询（GCJ-02 坐标）。",
+    "category": "china-services",
+    "categoryLabel": "国内服务 / 数据",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "高德",
+      "amap",
+      "地图",
+      "地理编码",
+      "POI",
+      "路径规划",
+      "天气"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/china-services/amap-maps",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "qichacha-company-check",
+    "description": "企查查开放平台：企业工商信息查询与背调整理。",
+    "overview": "用企查查开放平台接口查工商基础信息、股东与风险项，输出带来源与查询时间的背调/供应商核查表。",
+    "category": "research",
+    "categoryLabel": "研究 / 情报",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "企查查",
+      "qcc",
+      "企业背调",
+      "工商信息",
+      "供应商核查"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/research/qichacha-company-check",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "e-invoice-triage",
+    "description": "电子发票整理：字段提取、查重台账与报销清单汇总。",
+    "overview": "从 PDF/OFD 电子发票提取字段，按发票号码查重记台账（Decimal 金额），按销售方与月份汇总报销清单。",
+    "category": "finance",
+    "categoryLabel": "财务 / 办公文档",
+    "source": "optional",
+    "author": "LingGenAI",
+    "version": "0.1.0",
+    "license": "MIT",
+    "tags": [
+      "电子发票",
+      "数电票",
+      "报销",
+      "查重",
+      "台账",
+      "财务"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/finance/e-invoice-triage",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
   }
 ]

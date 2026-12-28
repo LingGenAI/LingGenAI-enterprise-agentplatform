@@ -13,7 +13,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 @pytest.mark.parametrize("key,skill", [
     ("important-mail", "email-inbox-triage"),
-    ("weekly-review", "weekly-review-planning"), ("price-watch", "product-price-monitor"),
+    ("weekly-review", "weekly-review-planning"),
 ])
 def test_task_blueprint_loads_procedure(key, skill):
     blueprint = get_blueprint(key)
@@ -50,7 +50,7 @@ def test_price_watch_fills_and_persists_with_chosen_cadence(hours, tmp_path, mon
     created = jobs.create_job(**spec)
     saved = jobs.get_job(created["id"])
     assert saved is not None
-    assert "product-price-monitor" in saved["skills"]
+    assert not saved["skills"]
     assert saved["deliver"] == "local"
     for text in ("https://example.test/widget", "below 42 credits", "[SILENT]"):
         assert text in saved["prompt"], text

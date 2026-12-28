@@ -8,7 +8,7 @@ platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [LOC, Code Analysis, pygount, Codebase, Metrics, Repository]
-    related_skills: [github]
+    related_skills: []
 prerequisites:
   commands: [pygount]
 ---

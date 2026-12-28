@@ -124,7 +124,7 @@ describe('public catalog data', () => {
     const entries = await fetchCatalog('skills')
 
     expect(fetch).not.toHaveBeenCalled()
-    expect(entries).toHaveLength(41)
+    expect(entries).toHaveLength(49)
     expect(entries.filter(entry => entry.source === 'built-in').map(entry => entry.name)).toEqual([
       'microsoft-office',
       'pdf',
