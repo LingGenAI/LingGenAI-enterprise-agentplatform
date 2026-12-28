@@ -54,6 +54,13 @@ _MAX_LIVE_BYTES = 16 * 1024 * 1024
 _LIVE_CATALOG_HOSTS = frozenset({"hermes-agent.nousresearch.com", "nousresearch.github.io"})
 _MAX_LIVE_REDIRECTS = 5
 
+# LingGen fork: the product ships its own catalog (plugin-catalog/ in this repo, mirrored into
+# the Desktop Market as market/catalog/*.json) and never reads the upstream live feed —
+# enterprise installs may have no internet, and that feed carries the ~2,900-entry community
+# tier this product does not curate. Every lookup resolves against the in-tree snapshot, so
+# the Market row a user clicks and the pin the installer checks out name the same commit.
+LIVE_CATALOG_ENABLED = False
+
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 _VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,31}$")
 # Catalog images may only come from GitHub: the Desktop catalog browser never fans out to
@@ -414,6 +421,8 @@ def resolved_removed_entries() -> list[RemovedEntry]:
 def cached_removed_entries() -> list[RemovedEntry]:
     """In-tree list UNION the last fetched live copy, with NO network round-trip — for the load-time and
     ``enable`` checks that run in every process and must never block on a dead catalog host."""
+    if not LIVE_CATALOG_ENABLED:
+        return load_removed_list()
     cached = _stale_live_cache(_live_cache_path()) or {}
     return load_removed_list() + _removed_from_list(cached.get("removed"))
 
@@ -540,6 +549,8 @@ def fetch_live_catalog(*, force: bool = False) -> Optional[dict[str, Any]]:
     back to the in-tree catalog. A failed network attempt is remembered for
     :data:`LIVE_CATALOG_FAILURE_TTL_SECONDS` so a dead host costs one timeout per TTL window, not one
     per call (``force`` bypasses both caches)."""
+    if not LIVE_CATALOG_ENABLED:
+        return None
     global _live_fetch_failed_until
     cache = _live_cache_path()
     try:
@@ -687,6 +698,8 @@ def load_catalog_cached(max_age: float = LIVE_CATALOG_TTL_SECONDS) -> Optional[l
     """Merged catalog entries from the on-disk live cache when younger than *max_age* (default
     :data:`LIVE_CATALOG_TTL_SECONDS`), with ZERO network I/O. Returns ``None`` when the cache is missing,
     older, or unreadable."""
+    if not LIVE_CATALOG_ENABLED:
+        return None
     cache = _live_cache_path()
     try:
         if time.time() - cache.stat().st_mtime >= max_age:
