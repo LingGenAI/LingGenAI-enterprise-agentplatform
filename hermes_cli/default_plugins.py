@@ -61,7 +61,10 @@ def _is_remote_config_backend(home: Optional[Path] = None) -> bool:
 
 def _live_catalog_unreachable() -> bool:
     """True when the live catalog fetch failed (empty/None OR fell back to an expired stale cache)."""
-    from hermes_cli.plugin_catalog import fetch_live_catalog, live_fetch_recently_failed
+    from hermes_cli.plugin_catalog import LIVE_CATALOG_ENABLED, fetch_live_catalog, live_fetch_recently_failed
+    # LingGen fork: the in-tree catalog IS the catalog (LIVE_CATALOG_ENABLED = False) — nothing to owe.
+    if not LIVE_CATALOG_ENABLED:
+        return False
     return not (fetch_live_catalog() or {}).get("entries") or live_fetch_recently_failed()
 
 
