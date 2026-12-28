@@ -26,7 +26,7 @@ afterEach(() => {
 it.each([
   [en.simplifiedAgents.chats, '/', '/artifacts'],
   [en.profiles.title, '/profiles', '/'],
-  ['插件', '/capabilities', '/'],
+  ['市场', '/capabilities', '/'],
   [en.simplifiedAgents.library, '/artifacts', '/'],
   [en.cron.title, '/cron', '/']
 ])('navigates from the core %s destination to %s without plugin pages', (label, route, from) => {
@@ -73,7 +73,7 @@ it('keeps plugin pages reachable and respects visibility, preferences, and unloa
         </RootTooltipProvider>
       </MemoryRouter>
     )
-    const capabilities = screen.getByRole('button', { name: '插件' })
+    const capabilities = screen.getByRole('button', { name: '市场' })
     expect(capabilities.hasAttribute('aria-current')).toBe(false)
     expect(screen.queryByRole('button', { name: 'Advanced page' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Hidden page' })).toBeNull()
@@ -178,7 +178,7 @@ it('applies nav preferences to the rail’s core destinations as classic does to
       en.simplifiedAgents.library,
       // Connections and 插件 both host setup surfaces; 插件 is never hidden.
       'Connections',
-      '插件',
+      '市场',
       en.commandCenter.settings
     ])
     act(dispose)
@@ -186,7 +186,7 @@ it('applies nav preferences to the rail’s core destinations as classic does to
       en.simplifiedAgents.chats,
       en.profiles.title,
       'Connections',
-      '插件',
+      '市场',
       en.simplifiedAgents.library,
       en.cron.title,
       en.commandCenter.settings

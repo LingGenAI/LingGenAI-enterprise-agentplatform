@@ -102,26 +102,36 @@ describe('public catalog data', () => {
     })
   })
 
-  it.each(['skills', 'plugins'] as const)('fetches only the published %s snapshot and parses it', async kind => {
-    const rows = [
-      {
-        name: 'weather',
-        identifier: 'official/weather',
-        source: 'official',
-        tier: 'official',
-        repo: 'https://github.com/example/weather',
-        sourceUrl: 'https://github.com/example/weather/blob/main/SKILL.md'
-      }
-    ]
-
-    const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => rows })
+  it('serves the bundled plugins catalog: curated first, official + verified tiers only', async () => {
+    const fetch = vi.fn()
     vi.stubGlobal('fetch', fetch)
 
-    expect(await fetchCatalog(kind)).toEqual(parseCatalog(kind, rows))
-    expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      `https://nousresearch.github.io/hermes-agent/docs/api/${kind}.json`,
-      expect.objectContaining({ credentials: 'omit', signal: expect.any(AbortSignal) })
-    )
+    const entries = await fetchCatalog('plugins')
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(entries[0]).toMatchObject({ name: 'graphiti', source: 'community', featured: 2 })
+    expect(entries.filter(entry => entry.source === 'community').map(entry => entry.name)).toEqual(['graphiti'])
+    expect(entries.filter(entry => entry.source === 'official').length).toBeGreaterThan(0)
+    expect(entries.filter(entry => entry.source === 'verified').length).toBeGreaterThan(0)
+    expect(new Set(entries.map(entry => entry.source))).toEqual(new Set(['official', 'verified', 'community']))
+    expect(entries.every(entry => entry.sha && entry.repo)).toBe(true)
+  })
+
+  it('serves the bundled skills catalog with the curated Chinese copy', async () => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+
+    const entries = await fetchCatalog('skills')
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(entries).toEqual([
+      expect.objectContaining({
+        name: 'llm-wiki',
+        installIdentifier: 'official/research/llm-wiki',
+        categoryLabel: '研究 / 知识库',
+        featured: 1
+      })
+    ])
   })
 
   it('only renders plugin images hosted on GitHub so the browser never fans out to third-party hosts', () => {

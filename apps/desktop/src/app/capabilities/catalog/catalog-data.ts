@@ -4,6 +4,9 @@ import { queryOptions, useQuery } from '@tanstack/react-query'
 import { CATALOG_ORIGIN } from '@/lib/plugin-catalog'
 import { queryClient } from '@/lib/query-client'
 
+import bundledPlugins from '../../../../../../market/catalog/plugins.json'
+import bundledSkills from '../../../../../../market/catalog/skills.json'
+
 import { curatedFeaturedRank, curationOwnsArtwork, officialCatalogArtwork } from './catalog-curation'
 
 export type CatalogKind = 'skills' | 'plugins'
@@ -55,11 +58,6 @@ export interface CatalogEntry {
   searchMetadata: string
 }
 
-// The public domain redirects here without CORS headers on the redirect.
-// Use the docs' actual static host, not GitHub's API or repository endpoints.
-const CATALOG_BASE = 'https://nousresearch.github.io/hermes-agent/docs/api'
-/** A download with no new bytes for this long is aborted (inactivity, not total time). */
-const CATALOG_STALL_MS = 60_000
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter(v => typeof v === 'string') : [])
 
@@ -239,159 +237,15 @@ export function parseCatalog(kind: CatalogKind, data: unknown): CatalogEntry[] {
   return [...entries.values()]
 }
 
-// LingGen-curated capabilities that must always be present in the Market, even
-// when the public catalog feed is unavailable or omits their current row. The
-// technical name stays the upstream install identity (llm-wiki / graphiti);
-// the Chinese copy and search tags make them discoverable in 插件.
-const LINGGEN_CATALOG_ROWS: Record<CatalogKind, any[]> = {
-  skills: [
-    {
-      name: 'llm-wiki',
-      description: 'LLM Wiki 知识库：构建可查询的互联 Markdown 长期知识库。',
-      overview:
-        '基于 Karpathy LLM Wiki 模式，把资料沉淀为互联的 Markdown 页面，支持持续摄入、交叉引用与知识检索。',
-      category: 'research',
-      categoryLabel: '研究 / 知识库',
-      source: 'optional',
-      author: 'LingGenAI',
-      version: '2.2.0',
-      license: 'MIT',
-      tags: ['llm wiki', 'llm-wiki', '知识库', 'knowledge-base', 'wiki', 'research', 'markdown'],
-      platforms: ['linux', 'macos', 'windows'],
-      installIdentifier: 'official/research/llm-wiki',
-      docsUrl: 'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform',
-      featured: 1
-    }
-  ],
-  plugins: [
-    {
-      name: 'graphiti',
-      description: '长期记忆 Graphiti：基于自托管 Graphiti 知识图谱的长期记忆与实体关系召回。',
-      overview:
-        '通过 Graphiti MCP 服务在每轮对话前召回相关事实，在会话结束时写入长期记忆，并提供 graphiti_search / graphiti_remember 工具。',
-      category: 'memory',
-      categoryLabel: '长期记忆',
-      tier: 'community',
-      maintainer: 'LingGenAI',
-      version: '0.1.2',
-      requiresHermes: '>=0.23.4',
-      platforms: ['linux', 'macos'],
-      tags: ['graphiti', '长期记忆', 'long-term memory', 'memory', 'knowledge graph', 'memory provider'],
-      repo: 'https://github.com/christancho/hermes-graphiti-memory',
-      docsUrl: 'https://github.com/christancho/hermes-graphiti-memory',
-      capabilities: { requiresEnv: [] },
-      featured: 2
-    }
-  ]
-}
-
-function linggenCatalogEntries(kind: CatalogKind): CatalogEntry[] {
-  return parseCatalog(kind, LINGGEN_CATALOG_ROWS[kind])
-}
-
-/** Merge LingGen's curated entries into a public feed row-by-row: keep the
- * upstream install identity and links, localize the copy, and pin both to the
- * top of the Market. */
-function mergeLinggenCatalog(kind: CatalogKind, entries: CatalogEntry[]): CatalogEntry[] {
-  const curated = linggenCatalogEntries(kind)
-  const byName = new Map(curated.map(entry => [entry.name, entry]))
-  const seen = new Set<string>()
-
-  const merged = entries.map(entry => {
-    const local = byName.get(entry.name)
-    if (!local) {
-      return entry
-    }
-    seen.add(entry.name)
-    return {
-      ...entry,
-      description: local.description,
-      overview: local.overview,
-      categoryLabel: local.categoryLabel,
-      tags: Array.from(new Set([...entry.tags, ...local.tags])),
-      featured: local.featured,
-      search: `${entry.search} ${local.search}`.trim(),
-      searchMetadata: `${entry.searchMetadata} ${local.searchMetadata}`.trim()
-    }
-  })
-
-  for (const entry of curated) {
-    if (!seen.has(entry.name)) {
-      merged.unshift(entry)
-    }
-  }
-
-  return merged
-}
+// The LingGen Market catalog ships inside the app: market/catalog/{plugins,skills}.json
+// is generated in this repository (market/catalog/build_catalog.py) and bundled
+// at build time, so the Market needs no network feed and lists the curated set
+// only. Curated Chinese rows merge in through the same file — an upstream row
+// with the same name is replaced there.
+const BUNDLED_CATALOG: Record<CatalogKind, unknown> = { plugins: bundledPlugins, skills: bundledSkills }
 
 export async function fetchCatalog(kind: CatalogKind): Promise<CatalogEntry[]> {
-  // Bound inactivity, not total transfer time: a large skills snapshot can
-  // take minutes on a healthy slow connection. Headers and each body chunk
-  // get the same deadline; an actually stalled download still terminates.
-  const controller = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
-
-  const armDeadline = () => {
-    clearTimeout(timer)
-    timer = setTimeout(() => controller.abort(), CATALOG_STALL_MS)
-  }
-
-  armDeadline()
-
-  try {
-    // Same published snapshots as the docs galleries; no per-entry fan-out.
-    const response = await fetch(`${CATALOG_BASE}/${kind}.json`, {
-      credentials: 'omit',
-      signal: controller.signal
-    })
-
-    if (!response.ok) {
-      throw new Error(`Catalog HTTP ${response.status}`)
-    }
-
-    if (!response.body) {
-      return mergeLinggenCatalog(kind, parseCatalog(kind, await response.json()))
-    }
-
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    const chunks: string[] = []
-    armDeadline()
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read()
-
-        if (done) {
-          break
-        }
-
-        if (value.byteLength > 0) {
-          armDeadline()
-        }
-
-        chunks.push(decoder.decode(value, { stream: true }))
-      }
-    } finally {
-      reader.releaseLock()
-    }
-
-    clearTimeout(timer)
-    chunks.push(decoder.decode())
-
-    return mergeLinggenCatalog(kind, parseCatalog(kind, JSON.parse(chunks.join(''))))
-  } catch (error) {
-    // Chromium can turn our abort into "The user aborted a request." The
-    // controller, not that browser-dependent exception name, owns the cause.
-    if (controller.signal.aborted) {
-      throw new Error(`Catalog download timed out after ${CATALOG_STALL_MS / 1000} seconds without progress. Please try again.`)
-    }
-
-    // Keep LingGen's curated capabilities usable when the public feed is down.
-    return linggenCatalogEntries(kind)
-  } finally {
-    clearTimeout(timer)
-  }
+  return parseCatalog(kind, BUNDLED_CATALOG[kind])
 }
 
 const catalogQuery = (kind: CatalogKind) =>

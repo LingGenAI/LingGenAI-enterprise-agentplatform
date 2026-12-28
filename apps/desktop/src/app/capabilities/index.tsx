@@ -626,11 +626,11 @@ function capabilitiesShellMeta({
   }
 
   return {
-    // 插件's category page draws the HADESK-387 breadcrumb/H1 itself, like Connections'
+    // Market's category page draws the HADESK-387 breadcrumb/H1 itself, like Connections'
     // category page; the shell hides its header and tabs while it is open.
     hideHeader: catalogDrilldown,
     pageDescription: presentation.pageTitle && !catalogDrilldown ? description : undefined,
-    pageTitle: presentation.pageTitle && !catalogDrilldown ? '插件' : undefined,
+    pageTitle: presentation.pageTitle && !catalogDrilldown ? '市场' : undefined,
     tabs
   }
 }

@@ -498,7 +498,7 @@ const sessionKeywords = (session: SessionEntry, ...tags: string[]): string[] =>
   [...tags, 'chat', 'session', session.preview, session.git_branch].filter((word): word is string => !!word)
 
 /** The redesign's rail name for the destination classic calls "Capabilities". */
-const REDESIGN_CAPABILITIES_LABEL = '插件'
+const REDESIGN_CAPABILITIES_LABEL = '市场'
 
 interface ConnectionsSearchTermsOptions {
   /** The Capabilities heading the row sits under. */

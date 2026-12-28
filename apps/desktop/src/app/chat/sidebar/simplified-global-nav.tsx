@@ -861,7 +861,7 @@ export function SimplifiedGlobalNav({ onNavigate, footer }: SimplifiedGlobalNavP
     },
     {
       id: 'capabilities',
-      label: '插件',
+      label: '市场',
       icon: 'plug',
       area: 'capabilities',
       route: CAPABILITIES_ROUTE,

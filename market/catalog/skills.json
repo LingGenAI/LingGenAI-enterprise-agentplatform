@@ -1,0 +1,30 @@
+[
+  {
+    "name": "llm-wiki",
+    "description": "LLM Wiki 知识库：构建可查询的互联 Markdown 长期知识库。",
+    "overview": "基于 Karpathy LLM Wiki 模式，把资料沉淀为互联的 Markdown 页面，支持持续摄入、交叉引用与知识检索。",
+    "category": "research",
+    "categoryLabel": "研究 / 知识库",
+    "source": "optional",
+    "author": "Hermes Agent",
+    "version": "2.2.0",
+    "license": "MIT",
+    "tags": [
+      "llm wiki",
+      "llm-wiki",
+      "知识库",
+      "knowledge-base",
+      "wiki",
+      "research",
+      "markdown"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/research/llm-wiki",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "featured": 1
+  }
+]

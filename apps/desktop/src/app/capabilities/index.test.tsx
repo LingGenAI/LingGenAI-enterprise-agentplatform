@@ -207,12 +207,12 @@ describe('CapabilitiesView tabs', { timeout: 60_000 }, () => {
     }
   }
 
-  it('gives the redesign three destinations: 插件 opens Plugins · Skills · Scenarios', async () => {
+  it('gives the redesign three destinations: 市场 opens Plugins · Skills · Scenarios', async () => {
     expect(await tabsAt('/capabilities')).toEqual({
       order: ['Plugins', 'Skills', 'Scenarios'],
       selected: 'Plugins'
     })
-    expect(screen.getByRole('heading', { name: '插件' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '市场' })).toBeTruthy()
   })
 
   it('gives Apps · Messaging to Connections, in that order (HADESK-236)', async () => {
@@ -688,18 +688,15 @@ describe('CapabilitiesView toolset management', { timeout: 60_000 }, () => {
         profile: 'inbox-bot'
       })
     )
-    expect(document.querySelector('iframe')).toBeNull()
+    expect(globalThis.document.querySelector('iframe')).toBeNull()
   })
 
-  it('fetches the public catalog once across remounts and keeps one search input', async () => {
+  it('keeps the bundled catalog across remounts and keeps one search input', async () => {
     queryClient.clear()
-
-    const fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => [{ name: 'example', source: 'official', identifier: 'official/example' }]
-    })
-
-    vi.stubGlobal('fetch', fetch)
+    queryClient.setQueryData(
+      ['public-catalog', 'skills'],
+      parseCatalog('skills', [{ name: 'example', source: 'official', identifier: 'official/example' }])
+    )
 
     const view = () =>
       render(
@@ -710,19 +707,13 @@ describe('CapabilitiesView toolset management', { timeout: 60_000 }, () => {
         </QueryClientProvider>
       )
 
-    try {
-      const first = view()
-      await screen.findByRole('button', { name: 'example' })
-      expect(fetch).toHaveBeenCalledTimes(1)
-      first.unmount()
-      view()
-      await screen.findByRole('button', { name: 'example' })
-      expect(fetch).toHaveBeenCalledTimes(1)
-      expect(screen.getAllByRole('textbox', { name: 'Search skills' })).toHaveLength(1)
-      expect(document.querySelector('iframe')).toBeNull()
-    } finally {
-      vi.unstubAllGlobals()
-    }
+    const first = view()
+    await screen.findByRole('button', { name: 'example' })
+    first.unmount()
+    view()
+    await screen.findByRole('button', { name: 'example' })
+    expect(screen.getAllByRole('textbox', { name: 'Search skills' })).toHaveLength(1)
+    expect(globalThis.document.querySelector('iframe')).toBeNull()
   })
 
   it('shows a vision explainer that deep-links to Settings → Models', async () => {
@@ -1401,7 +1392,8 @@ describe('插件 two-row header (HADESK-336)', { timeout: 60_000 }, () => {
     expect(within(toolsRow).getByRole('button', { name: /^Installed / })).toBeTruthy()
     expect(within(panel).getByText('Source')).toBeTruthy()
     expect(within(panel).getByText('Category')).toBeTruthy()
-    expect(within(panel).getByText('Tags')).toBeTruthy()
+    // The bundled Market lists a curated set, so the tag rail is gone for good.
+    expect(within(panel).queryByText('Tags')).toBeNull()
   })
 
   it('links to Agent settings from the page description, not from either row', async () => {
