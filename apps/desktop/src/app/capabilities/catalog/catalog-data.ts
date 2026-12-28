@@ -1,7 +1,6 @@
 import { skillCatalogInstallIdentifier } from '@hermes/shared'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 
-import { CATALOG_ORIGIN } from '@/lib/plugin-catalog'
 import { queryClient } from '@/lib/query-client'
 
 import bundledPlugins from '../../../../../../market/catalog/plugins.json'
@@ -123,8 +122,7 @@ function catalogLinks(kind: CatalogKind, row: any, rawName: string, source: stri
           })
         : null,
     sourceUrl: webUrl(row.repo || row.sourceUrl),
-    docsUrl:
-      webUrl(row.docsUrl) || (text(row.docsPath) ? `${CATALOG_ORIGIN}/docs/user-guide/skills/${text(row.docsPath)}` : null),
+    docsUrl: webUrl(row.docsUrl),
     imageUrl: curationOwnsArtwork(kind, row) ? officialCatalogArtwork(kind, row) : catalogImageUrl(row.image),
     screenshots:
       kind === 'plugins'
