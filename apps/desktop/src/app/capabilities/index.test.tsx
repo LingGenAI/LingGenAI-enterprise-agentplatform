@@ -207,9 +207,9 @@ describe('CapabilitiesView tabs', { timeout: 60_000 }, () => {
     }
   }
 
-  it('gives the redesign three destinations: 市场 opens Plugins · Skills · Scenarios', async () => {
+  it('gives the redesign two destinations: 市场 opens Plugins · Skills', async () => {
     expect(await tabsAt('/capabilities')).toEqual({
-      order: ['Plugins', 'Skills', 'Scenarios'],
+      order: ['Plugins', 'Skills'],
       selected: 'Plugins'
     })
     expect(screen.getByRole('heading', { name: '市场' })).toBeTruthy()
@@ -236,7 +236,7 @@ describe('CapabilitiesView tabs', { timeout: 60_000 }, () => {
 
   it('has no Tools tab in the redesign, and an old link to it lands on the first tab', async () => {
     expect(await tabsAt('/capabilities?tab=toolsets')).toEqual({
-      order: ['Plugins', 'Skills', 'Scenarios'],
+      order: ['Plugins', 'Skills'],
       selected: 'Plugins'
     })
   })
@@ -453,7 +453,7 @@ describe('CapabilitiesView tabs', { timeout: 60_000 }, () => {
     // Classic's row is plain buttons, named for a tour by tab id.
     const tabs = [...document.querySelectorAll<HTMLElement>('[data-tour^="tab-"]')]
 
-    expect(tabs.map(tab => tab.dataset.tour)).toEqual(['tab-plugins', 'tab-skills', 'tab-scenarios', 'tab-connectors', 'tab-toolsets'])
+    expect(tabs.map(tab => tab.dataset.tour)).toEqual(['tab-plugins', 'tab-skills', 'tab-connectors', 'tab-toolsets'])
     expect(tabs.filter(tab => tab.dataset.active === 'true').map(tab => tab.dataset.tour)).toEqual(['tab-plugins'])
   })
 })
@@ -1228,7 +1228,7 @@ describe('插件 two-row header (HADESK-336)', { timeout: 60_000 }, () => {
     const tabRow = slot('page-sticky-row')!
     const toolsRow = slot('page-sticky-row-secondary')!
 
-    expect(tabLabels(tabRow)).toEqual(['Plugins', 'Skills', 'Scenarios'])
+    expect(tabLabels(tabRow)).toEqual(['Plugins', 'Skills'])
     // The redesigned catalog has no list view: row 1 is tabs plus the tab's own actions.
     expect(within(tabRow).queryByRole('button', { name: 'List view' })).toBeNull()
     expect(within(tabRow).queryByRole('button', { name: 'Card view' })).toBeNull()
@@ -1322,7 +1322,7 @@ describe('插件 two-row header (HADESK-336)', { timeout: 60_000 }, () => {
     expect(slot('page-sticky-bar')).toBe(tabRow.parentElement)
     expect(slot('page-sticky-row')).toBe(tabRow)
     expect(slot('page-sticky-row-secondary')).toBe(toolsRow)
-    expect(tabLabels(tabRow)).toEqual(['Plugins', 'Skills', 'Scenarios'])
+    expect(tabLabels(tabRow)).toEqual(['Plugins', 'Skills'])
     expect(within(tabRow).queryByRole('button', { name: 'List view' })).toBeNull()
     expect($catalogCardView.get()).toBe(true)
     // Skills swaps in its own tools: Search, Filters, Sort — and no Plugins-only actions.
