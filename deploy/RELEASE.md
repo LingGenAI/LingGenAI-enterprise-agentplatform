@@ -21,6 +21,25 @@
    `python3 -m scripts.release_tools` 之外的任意 SHA256 工具核对；也可用
    `scripts/verify-release-download` 流程在 CI 复验。公开动作本身是发布门禁的一部分。
 
+## macOS runner 不可用时的本机补件
+
+GitHub 托管 macOS arm64 池容量紧张：`macos-14` 在本仓库直接不可用（check-run 标注
+`The configuration 'macos-14-arm64-us-default' is not supported`），`macos-15` 排队
+15 分钟后也可能以 `The job was not acquired by Runner of type hosted` 取消。
+此时 Windows 与镜像已随工作流发布，Release 缺 macOS 附件，由本机（Apple Silicon）补：
+
+```bash
+RELEASE_CLAIM_TAG=rc.1-vX.Y.Z \
+RELEASE_CLAIM_OBJECT="$(git rev-parse refs/tags/rc.1-vX.Y.Z)" \
+CSC_IDENTITY_AUTO_DISCOVERY=false \
+python3 -m scripts.bundles.desktop --variant bundled --tag vX.Y.Z -- --mac dmg zip --publish never
+```
+
+产物在 `apps/desktop/release/`（`LingGen-Agent-<ver>-mac-arm64.{dmg,zip}` 与 `.blockmap`）。
+`latest-mac.yml` / `stable-mac.yml` 按工作流 publish 作业同一算法生成（zip 与 dmg 的
+sha512-base64 与 size），和 `SHA256SUMS` 一起 `gh release upload vX.Y.Z <file> --repo
+"LingGenAI/LingGenAI-enterprise-agentplatform" --clobber`。
+
 ## 完整性校验（用户侧）
 
 macOS / Linux：
