@@ -529,8 +529,44 @@ export class EnterpriseAuthService {
   }
 }
 
-export function registerEnterpriseAuthIpc(ipc: Pick<IpcMain, 'handle'>, service: EnterpriseAuthService): void {
+export interface EnterpriseAuthIpcHooks {
+  /** Runs after a successful login; failures never fail the login. */
+  afterLogin?: () => Promise<unknown>
+  /** Runs after logout; failures never fail the logout. */
+  afterLogout?: () => Promise<unknown>
+}
+
+export function registerEnterpriseAuthIpc(
+  ipc: Pick<IpcMain, 'handle'>,
+  service: EnterpriseAuthService,
+  hooks: EnterpriseAuthIpcHooks = {}
+): void {
   ipc.handle('hermes:enterprise-auth:status', () => service.status())
-  ipc.handle('hermes:enterprise-auth:login', (_event, payload: EnterpriseAuthLoginPayload) => service.login(payload))
-  ipc.handle('hermes:enterprise-auth:logout', () => service.logout())
+  ipc.handle('hermes:enterprise-auth:login', async (_event, payload: EnterpriseAuthLoginPayload) => {
+    const result = await service.login(payload)
+
+    if (result.ok && hooks.afterLogin) {
+      try {
+        await hooks.afterLogin()
+      } catch {
+        // The signed-in session is already saved; a follow-up (model wiring)
+        // that fails must not turn a good login into an error.
+      }
+    }
+
+    return result
+  })
+  ipc.handle('hermes:enterprise-auth:logout', async () => {
+    const result = await service.logout()
+
+    if (hooks.afterLogout) {
+      try {
+        await hooks.afterLogout()
+      } catch {
+        // Logout already succeeded locally.
+      }
+    }
+
+    return result
+  })
 }

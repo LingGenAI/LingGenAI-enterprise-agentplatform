@@ -448,6 +448,7 @@ import {
   localRouteFallbackProfiles,
   undialedSshRouteSeeds
 } from './plugin-profile-routes'
+import { runEnterpriseCommand } from './enterprise-model-sync'
 import { resolvePortalBaseUrl } from './portal-session'
 import { readPreUpdateBackupEnabled } from './pre-update-backup-config'
 import { registerPreparedSubmissions } from './prepared-submissions'
@@ -1262,7 +1263,34 @@ const enterpriseAuth = new EnterpriseAuthService({
   // proxying to the control plane, so the default URL works without a trusted CA.
   defaultControlPlaneUrl: process.env.LINGGEN_CONTROL_PLANE_URL || 'http://127.0.0.1:18080/api'
 })
-registerEnterpriseAuthIpc(ipcMain, enterpriseAuth)
+registerEnterpriseAuthIpc(ipcMain, enterpriseAuth, {
+  // Signing in is not enough on its own: an employee should find the org's
+  // models in the picker without configuring a provider. `enterprise sync`
+  // writes the provider row (bearer via key_cmd, never the token) from the
+  // control plane's /me/bootstrap, and `enterprise remove` drops it on logout.
+  afterLogin: async () => {
+    const runtime = await ensureRuntime(
+      await resolveHermesBackend(['enterprise', 'sync', '--json']),
+      () => undefined
+    )
+    const outcome = await runEnterpriseCommand(runtime, HERMES_HOME)
+
+    if (outcome) {
+      rememberLog(`[enterprise] model sync: ${outcome.status} ${outcome.message}\n`)
+    }
+  },
+  afterLogout: async () => {
+    const runtime = await ensureRuntime(
+      await resolveHermesBackend(['enterprise', 'remove', '--json']),
+      () => undefined
+    )
+    const outcome = await runEnterpriseCommand(runtime, HERMES_HOME)
+
+    if (outcome) {
+      rememberLog(`[enterprise] model removal: ${outcome.status}\n`)
+    }
+  }
+})
 
 // White-label installs that previously wrote Chromium UI state into this
 // userData (or whose HERMES_HOME ui-preferences.json was seeded from a host

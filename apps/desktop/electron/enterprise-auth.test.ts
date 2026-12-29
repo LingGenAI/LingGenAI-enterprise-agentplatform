@@ -370,4 +370,38 @@ describe('EnterpriseAuthService', () => {
       'hermes:enterprise-auth:logout'
     ])
   })
+
+  it('runs the post-login hook only on success and keeps a failing hook from failing login', async () => {
+    const { service } = makeService(call => {
+      if (call.url === `${DEFAULT_URL}/auth/local/login`) {
+        return json(200, { expires_at: FUTURE, token: 'tok-hook', token_type: 'Bearer', user_id: 'user_1' })
+      }
+      if (call.url === `${DEFAULT_URL}/auth/me`) {
+        return json(200, meBody)
+      }
+      throw new Error(`unexpected ${call.url}`)
+    })
+    const handlers = new Map<string, (...args: never[]) => Promise<unknown>>()
+    const ipc = {
+      handle: (channel: string, handler: (...args: never[]) => Promise<unknown>) => {
+        handlers.set(channel, handler)
+      }
+    }
+    let hookCalls = 0
+    registerEnterpriseAuthIpc(ipc as never, service, {
+      afterLogin: async () => {
+        hookCalls += 1
+        throw new Error('model sync unavailable')
+      }
+    })
+    const login = handlers.get('hermes:enterprise-auth:login') as never as (
+      event: unknown,
+      payload: Record<string, string>
+    ) => Promise<{ ok: boolean }>
+
+    expect(await login({}, { org: '默认组织', password: 'pw', username: 'admin' })).toMatchObject({ ok: true })
+    expect(hookCalls).toBe(1)
+    expect(await login({}, { org: '默认组织', password: '', username: 'admin' })).toMatchObject({ ok: false })
+    expect(hookCalls).toBe(1)
+  })
 })

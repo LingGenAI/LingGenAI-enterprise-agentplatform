@@ -127,6 +127,24 @@ curl -sS -N https://<主机名>/api/v1/chat/completions \
 - **可见角色（可选）**：条目设置 `visible_roles`（角色 id 或角色名，如 `user`、`org_admin`、自建角色名）后，只有持有这些角色的用户能在 `/v1/models` 看到并调用该模型；留空 = 全组织可见。降级目标模型对调用者不可见时按配置错误拒绝（500）。
 - **目录单价（可选）**：条目可设 `input_price_per_1k` / `output_price_per_1k`（每 1K tokens，须成对设置，同为 0 或正数；置空清除）。用量报表优先用本组织目录单价计费，未设时回退到平台 `model_rates`；两者都无则列入 `unrated_models`。
 
+## 登录即用：企业模型自动接入（V1.2 增量）
+
+员工在桌面端登录后**不需要自己配 provider**：登录成功后桌面端会自动调一次 `hermes enterprise sync`，从 `GET /api/me/bootstrap` 取当前员工可见的 chat 模型，写进本机 `config.yaml` 的 `providers.linggen-enterprise`（`base_url` 指向 `<控制面>/api/v1`），模型随即出现在模型选择器里；登出时自动 `hermes enterprise remove` 撤掉这一行。
+
+- **凭证不落盘**：写入的行只有 `key_cmd`（指向本机 `$HERMES_HOME/bin/enterprise-gateway-token`），每次请求时读取本机登录会话 `$HERMES_HOME/enterprise-auth.json` 打印短期令牌——`config.yaml` 里没有 `api_key` / `key_env`。
+- **前置条件**：控制面「模型目录」至少有一个 `kind=chat` 且 `active` 的模型（并在「凭证池」配好对应 Provider 凭证），否则同步返回 `no-models`，本机配置**零写入**。
+- 手动等价命令（诊断/脚本里用）：
+
+```bash
+# 直接用桌面端的 HERMES_HOME 同步
+HERMES_HOME=~/.linggen-agent hermes enterprise sync --json
+
+# 撤掉企业 provider 行
+HERMES_HOME=~/.linggen-agent hermes enterprise remove --json
+```
+
+`--json` 结果：`{"status":"synced","message":"…","provider":{"key":"linggen-enterprise","label":"企业模型","base_url":"…/api/v1","models":[{"name":"…","display_name":"…"}]},"default_model":null,"default_applied":false}`。`status` 取值：`synced` / `no-models` / `no-session`（无登录会话，非致命，退出码 0）；`remove` 为 `removed` / `unchanged`。
+
 ## 个人接入：访问令牌（PAT）与个人模型账号（V1.1 增量）
 
 员工个人 agent 无人值守调用企业模型网关时用 **PAT** 代替登录密码；需要自带模型服务商密钥的员工可在控制台登记 **个人模型账号**。
