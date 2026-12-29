@@ -143,7 +143,7 @@ HERMES_HOME=~/.linggen-agent hermes enterprise sync --json
 HERMES_HOME=~/.linggen-agent hermes enterprise remove --json
 ```
 
-`--json` 结果：`{"status":"synced","message":"…","provider":{"key":"linggen-enterprise","label":"企业模型","base_url":"…/api/v1","models":[{"name":"…","display_name":"…"}]},"default_model":null,"default_applied":false}`。`status` 取值：`synced` / `no-models` / `no-session`（无登录会话，非致命，退出码 0）；`remove` 为 `removed` / `unchanged`。
+`--json` 结果：`{"status":"synced","message":"…","provider":{"key":"linggen-enterprise","label":"企业模型","base_url":"…/api/v1","models":[{"name":"…","display_name":"…"}]},"default_model":null,"default_applied":false}`。`status` 取值：`synced` / `unchanged`（本机配置已是最新）/ `no-models` / `no-session`（无登录会话，非致命，退出码 0）；`remove` 为 `removed` / `unchanged`。
 
 ## 个人接入：访问令牌（PAT）与个人模型账号（V1.1 增量）
 

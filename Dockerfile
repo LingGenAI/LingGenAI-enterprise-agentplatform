@@ -362,6 +362,8 @@ COPY scripts/build/*.mjs scripts/build/
 # change reuses this layer and the build below reuses its install.
 RUN node apps/desktop/scripts/build-webapp.mjs --deps-only
 COPY apps/ apps/
+# The renderer imports the bundled LingGen market catalogue (market/catalog/*.json).
+COPY market/catalog/ market/catalog/
 RUN node apps/desktop/scripts/build-webapp.mjs
 
 FROM python_deps AS runtime
