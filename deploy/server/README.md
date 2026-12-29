@@ -74,24 +74,20 @@ Firefox 自带独立信任库，需在 设置→隐私与安全→证书→导�
 
 ### 同一台机器上的桌面客户端登录（连不上控制面时）
 
-桌面客户端的登录走的是**控制面 API**，不是管理台网页。本 compose 只发布 console 的 80/443，控制面留在内网，所以单机演示时客户端常见的两种失败是：
+桌面客户端登录走的是**控制面 API**（不是管理台网页），登录对话框默认地址是
+`http://127.0.0.1:18080/api`。本 compose 默认只发布 console 的 80/443（自签证书，桌面客户端会拒绝不受信任的证书），控制面留在内网，所以单机演示常读到“无法连接控制面”。
 
-| 客户端填的地址 | 结果 | 原因 |
-| --- | --- | --- |
-| `http://127.0.0.1:18080/api`（默认预填） | 连接被拒绝 | 那是 `deploy/docker-compose.yml` 开发栈的地址；本栈没有发布 18080 |
-| `https://localhost:8443/api` | 证书不受信，被拒绝 | 桌面会校验控制面证书，Caddy 本地 CA 未按上节导入并信任 |
+最省事的做法：用可选 override 加一层**仅回环**的明文边缘（复用的就是 `Caddyfile.plain`，它剥离 `/api` 前缀后转发到 `control-plane:8000`，与 TLS 边缘同一套规则）：
 
-两条可用路径任选：
+```bash
+cd deploy/server
+docker compose -f docker-compose.yml -f docker-compose.local-api.yml up -d
+curl http://127.0.0.1:18080/api/health   # {"status":"ok",...}
+```
 
-1. **走 TLS 边缘（与生产一致）**：先按上节把 `caddy-local-root.crt` 装入本机钥匙串并信任，客户端控制面地址填 `https://localhost:8443/api`（`/api` 由 Caddy 剥离后转发）。
-2. **本机回环直连（演示最省事，不用动证书）**：用可选 override 把控制面只绑到回环地址——
+客户端控制面地址保持默认 `http://127.0.0.1:18080/api` 即可（组织填 `默认组织`，账号密码与管理台相同）。该端口只监听 127.0.0.1，其它机器无法访问。
 
-   ```bash
-   docker compose -f docker-compose.yml -f docker-compose.local-api.yml up -d control-plane
-   curl http://127.0.0.1:18080/health   # {"status":"ok",...}
-   ```
-
-   客户端控制面地址填 **`http://127.0.0.1:18080`（不要带 `/api`）**：控制面自身在根路径提供 `/health`、`/auth/local/login`，`/api` 前缀只存在于 Caddy 边缘。组织填 `默认组织`、账号密码与管理台相同。该端口只监听 127.0.0.1，其它机器无法访问。
+要走与生产一致的 TLS 边缘：先按上一节把 `caddy-local-root.crt` 装入本机钥匙串并信任，客户端控制面地址填 `https://localhost:8443/api`。
 
 ## 企业模型网关（V1.1）
 
