@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "workbuddy-sheetagent",
+  "version": "1.0.0",
+  "description": "表格建模与数据分析：转化漏斗、项目管理表、盈亏平衡表（对标 WorkBuddy 内置插件 workbuddy-sheetagent）。",
+  "author": {
+    "name": "LingGenAI"
+  },
+  "license": "MIT",
+  "keywords": [
+    "workbuddy",
+    "表格",
+    "xlsx",
+    "excel",
+    "数据分析",
+    "漏斗"
+  ]
+}

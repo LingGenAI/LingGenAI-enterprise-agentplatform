@@ -1478,6 +1478,7 @@ export const jaOverrides = {
       installStarted: name => `「${name}」をインストール中…`
     },
     tabSkills: 'スキル',
+    tabExperts: 'エキスパート',
     tabToolsets: 'ツールセット',
     all: 'すべて',
     searchSkills: 'スキルを検索...',

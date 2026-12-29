@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "workbuddy-docx",
+  "version": "1.0.0",
+  "description": "文档撰写与整理：邮件、周报、会议纪要与图文笔记（对标 WorkBuddy 内置插件 workbuddy-docx）。",
+  "author": {
+    "name": "LingGenAI"
+  },
+  "license": "MIT",
+  "keywords": [
+    "workbuddy",
+    "文档",
+    "docx",
+    "邮件",
+    "周报",
+    "会议纪要"
+  ]
+}

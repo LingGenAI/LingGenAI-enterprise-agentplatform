@@ -73,6 +73,8 @@ node_modules
 !/plugins/platforms/photon/sidecar/package-lock.json
 browser-use/
 agent-browser/
+# The ported Market skill ships in-repo under this name; keep the runtime cache ignore off it.
+!optional-skills/web-development/agent-browser/
 # Private keys
 *.ppk
 *.pem

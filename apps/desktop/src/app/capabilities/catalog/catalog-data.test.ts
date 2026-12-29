@@ -110,11 +110,21 @@ describe('public catalog data', () => {
 
     expect(fetch).not.toHaveBeenCalled()
     expect(entries[0]).toMatchObject({ name: 'graphiti', source: 'community', featured: 2 })
-    expect(entries.filter(entry => entry.source === 'community').map(entry => entry.name)).toEqual(['graphiti'])
+    expect(entries.filter(entry => entry.source === 'community').map(entry => entry.name)).toEqual([
+      'graphiti',
+      'workbuddy-docx',
+      'workbuddy-sheetagent',
+      'workbuddy-pptx',
+      'workbuddy-deep-research',
+      'workbuddy-summarize'
+    ])
     expect(entries.filter(entry => entry.source === 'official').length).toBeGreaterThan(0)
     expect(entries.filter(entry => entry.source === 'verified').length).toBeGreaterThan(0)
     expect(new Set(entries.map(entry => entry.source))).toEqual(new Set(['official', 'verified', 'community']))
-    expect(entries.every(entry => entry.sha && entry.repo)).toBe(true)
+    // Curated in-repo plugin rows pin their sha once the plugin directory is committed;
+    // every upstream row carries both.
+    expect(entries.filter(entry => entry.source !== 'community').every(entry => entry.sha && entry.repo)).toBe(true)
+    expect(entries.filter(entry => entry.source === 'community').every(entry => entry.repo)).toBe(true)
   })
 
   it('serves the bundled skills catalog with the curated Chinese copy', async () => {
@@ -124,7 +134,7 @@ describe('public catalog data', () => {
     const entries = await fetchCatalog('skills')
 
     expect(fetch).not.toHaveBeenCalled()
-    expect(entries).toHaveLength(49)
+    expect(entries).toHaveLength(54)
     expect(entries.filter(entry => entry.source === 'built-in').map(entry => entry.name)).toEqual([
       'microsoft-office',
       'pdf',

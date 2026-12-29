@@ -1175,5 +1175,128 @@
     ],
     "installIdentifier": "official/finance/e-invoice-triage",
     "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "self-improving-agent",
+    "description": "把错误、纠正与经验沉淀为可复用记录，用于持续改进。",
+    "overview": "出错、被纠正或发现更好做法时，记录到 .learnings/ 下的经验文件（LEARNINGS / ERRORS / FEATURE_REQUESTS），积累为可复盘、可提升的长期改进素材。",
+    "category": "software-development",
+    "categoryLabel": "软件研发",
+    "source": "optional",
+    "author": "ClawHub @clawhub_pskoett",
+    "version": "3.0.24",
+    "license": "未声明（上游 SkillHub）",
+    "tags": [
+      "自我改进",
+      "self-improvement",
+      "经验沉淀",
+      "复盘",
+      "learnings"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/software-development/self-improving-agent",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "find-skills",
+    "description": "按需求描述发现并安装合适的技能，支持推荐理由。",
+    "overview": "用自然语言描述场景或需求，匹配并推荐最合适的技能，给出推荐理由，支持一键安装。",
+    "category": "productivity",
+    "categoryLabel": "办公效率",
+    "source": "optional",
+    "author": "guipi888 / SkillHub @indiv-guipi",
+    "version": "1.7.0",
+    "license": "未声明（上游 SkillHub）",
+    "tags": [
+      "技能发现",
+      "find-skills",
+      "技能推荐",
+      "skill discovery"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/productivity/find-skills",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "summarize",
+    "description": "把长文本、文档与网页压缩为结构化摘要。",
+    "overview": "对长文本、TXT/MD/PDF 文档与网页内容生成要点摘要，提取关键词，支持自定义摘要长度与中英文。",
+    "category": "productivity",
+    "categoryLabel": "办公效率",
+    "source": "optional",
+    "author": "openclaw-community / SkillHub @clawhub_paudyyin",
+    "version": "1.0.0",
+    "license": "未声明（上游 SkillHub）",
+    "tags": [
+      "摘要",
+      "summarize",
+      "长文本",
+      "要点提取"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/productivity/summarize",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "skill-vetter",
+    "description": "安装外部技能前做安全预审，识别风险与权限越界。",
+    "overview": "安装来自 ClawHub、GitHub 等来源的技能前，检查来源可信度、权限范围与可疑模式，输出预审结论。",
+    "category": "quality",
+    "categoryLabel": "质量管理",
+    "source": "optional",
+    "author": "spclaudehome / SkillHub @clawhub_spclaudehome",
+    "version": "1.0.0",
+    "license": "未声明（上游 SkillHub）",
+    "tags": [
+      "技能安全",
+      "预审",
+      "skill-vetter",
+      "权限",
+      "风险检查"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/quality/skill-vetter",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
+  },
+  {
+    "name": "agent-browser",
+    "description": "用浏览器自动化 CLI 完成网页交互与数据提取。",
+    "overview": "通过 agent-browser CLI 驱动 Chrome/Chromium：导航、填表、点击、截图、数据提取与网页应用测试。",
+    "category": "web-development",
+    "categoryLabel": "网站部署",
+    "source": "optional",
+    "author": "rez0 / SkillHub @clawhub_rez0",
+    "version": "1.0.0",
+    "license": "未声明（上游 SkillHub）",
+    "tags": [
+      "浏览器",
+      "自动化",
+      "agent-browser",
+      "网页交互",
+      "数据提取"
+    ],
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "installIdentifier": "official/web-development/agent-browser",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform"
   }
 ]

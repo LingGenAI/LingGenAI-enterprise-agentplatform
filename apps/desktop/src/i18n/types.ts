@@ -1926,6 +1926,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
     remotePluginHint: string
     showAllToolsets: (count: number) => string
     tabSkills: string
+    tabExperts: string
     tabToolsets: string
     configuringProfile: string
     all: string

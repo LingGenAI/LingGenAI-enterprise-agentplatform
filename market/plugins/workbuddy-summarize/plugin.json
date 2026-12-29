@@ -1,0 +1,17 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "workbuddy-summarize",
+  "version": "1.0.0",
+  "description": "内容摘要：长文本、文档与网页的要点提炼与关键词提取（对标 WorkBuddy 生态 Summarize 能力的补位插件）。",
+  "author": {
+    "name": "LingGenAI"
+  },
+  "license": "MIT",
+  "keywords": [
+    "workbuddy",
+    "摘要",
+    "summarize",
+    "要点",
+    "长文本"
+  ]
+}

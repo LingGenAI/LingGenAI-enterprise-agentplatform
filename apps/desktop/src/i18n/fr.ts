@@ -2527,6 +2527,7 @@ export const frOverrides = {
       'Ouvrez ce profil sur son gateway pour gérer ses plugins. L’installation des plugins utilise le gateway connecté.',
     showAllToolsets: (count: number) => `Afficher les ${count}`,
     tabSkills: 'Skills',
+    tabExperts: 'Experts',
     tabToolsets: 'Outils',
     configuringProfile: 'Configuration de :',
     all: 'Tout',

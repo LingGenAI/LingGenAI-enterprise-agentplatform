@@ -2132,6 +2132,7 @@ export const en: Translations = {
       'Open this profile on its gateway to manage its plugins. Plugin installation uses the connected gateway.',
     showAllToolsets: (count: number) => `Show all ${count}`,
     tabSkills: 'Skills',
+    tabExperts: 'Experts',
     tabToolsets: 'Tools',
     configuringProfile: 'Configuring:',
     all: 'All',

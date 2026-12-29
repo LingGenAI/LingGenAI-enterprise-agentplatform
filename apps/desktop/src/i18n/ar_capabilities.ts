@@ -53,6 +53,7 @@ export const arCapabilities = {
       }
     },
     tabSkills: 'المهارات',
+    tabExperts: 'الخبراء',
     tabToolsets: 'مجموعات الأدوات',
     all: 'الكل',
     searchSkills: 'البحث في المهارات',

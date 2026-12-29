@@ -2522,6 +2522,7 @@ export const deOverrides = {
       'Öffnen Sie dieses Profil auf seinem Gateway, um seine Plugins zu verwalten. Die Plugin-Installation verwendet das verbundene Gateway.',
     showAllToolsets: (count: number) => `Alle ${count} anzeigen`,
     tabSkills: 'Skills',
+    tabExperts: 'Experten',
     tabToolsets: 'Tools',
     configuringProfile: 'Konfiguriert:',
     all: 'Alle',

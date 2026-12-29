@@ -2127,6 +2127,7 @@ export const zhOverrides = {
     remotePluginHint: '在此配置档案所属的网关上打开它以管理插件。插件安装使用已连接的网关。',
     showAllToolsets: (count: number) => `显示全部 ${count} 项`,
     tabSkills: '技能',
+    tabExperts: '专家',
     tabToolsets: '工具集',
     configuringProfile: '正在配置：',
     all: '全部',

@@ -1547,6 +1547,7 @@ export const ruOverrides = {
     showAllToolsets: (count: number) => `Показать все (${count})`,
     plugins: { ...ruPluginPreviewAccess, ...ruPluginsTab, ...ruPluginUpdateAll },
     tabSkills: 'Навыки',
+    tabExperts: 'Эксперты',
     tabToolsets: 'Инструменты',
     configuringProfile: 'Настраивается:',
     all: 'Все',

@@ -49,6 +49,7 @@ export const zhHantCapabilities = {
       installStarted: name => `正在安裝「${name}」…`
     },
     tabSkills: '技能',
+    tabExperts: '專家',
     tabToolsets: '工具集',
     all: '全部',
     searchSkills: '搜尋技能...',

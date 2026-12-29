@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "workbuddy-pptx",
+  "version": "1.0.0",
+  "description": "演示文稿设计与制作：年度总结、趋势分析、品牌分析、方案汇报（对标 WorkBuddy 内置插件 workbuddy-pptx）。",
+  "author": {
+    "name": "LingGenAI"
+  },
+  "license": "MIT",
+  "keywords": [
+    "workbuddy",
+    "ppt",
+    "pptx",
+    "幻灯片",
+    "演示",
+    "汇报"
+  ]
+}

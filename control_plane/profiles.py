@@ -19,6 +19,7 @@ Two deployment shapes share this module:
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 import types
 import uuid
@@ -61,6 +62,34 @@ def _load_hermes_profile_api() -> types.SimpleNamespace | None:
 _HERMES_PROFILE_API = _load_hermes_profile_api()
 
 
+def _ensure_isolated_hermes_home(profile_id: str) -> None:
+    """Refuse to create a profile in the shared default ~/.hermes home.
+
+    LingGen's own entry points all set HERMES_HOME (Electron gateway, deploy/serve_local.py,
+    tests/conftest.py sandbox). A console/test/dev process running without it would otherwise
+    fabricate ``user_<uuid>`` profiles inside a foreign Hermes install (2026-12-27: 182 strays
+    landed in the primary Hermes home and slowed its gateway startup).
+    """
+    raw = os.environ.get("HERMES_HOME", "").strip()
+    if not raw:
+        raise RuntimeError(
+            "LingGen profile provisioning needs an explicit HERMES_HOME; refusing to create "
+            f"{profile_id!r} in the shared default Hermes home (~/.hermes)."
+        )
+    try:
+        home = Path(raw).expanduser().resolve()
+        # HOME-anchored on purpose: a test that redirects Path.home() to its tmp tree still
+        # compares against the real shell home, so a sandboxed HERMES_HOME never trips this.
+        shared = Path(os.path.expanduser("~/.hermes")).resolve()  # health: allow HX001 -- the guard's job is to refuse exactly the shared default home
+    except OSError:
+        return
+    if home == shared:
+        raise RuntimeError(
+            f"HERMES_HOME={raw!r} is the shared Hermes home; LingGen must not provision "
+            f"{profile_id!r} there. Point HERMES_HOME at ~/.linggen-agent instead."
+        )
+
+
 class HermesProfileAdapter:
     """Control-plane boundary around Hermes' isolated profile implementation."""
 
@@ -78,6 +107,7 @@ class HermesProfileAdapter:
         """
 
         assert _HERMES_PROFILE_API is not None
+        _ensure_isolated_hermes_home(profile_id)
         result = _HERMES_PROFILE_API.provision_profile(
             _HERMES_PROFILE_API.profile_create_request(
                 name=profile_id,
