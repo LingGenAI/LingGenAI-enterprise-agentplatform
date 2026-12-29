@@ -42,6 +42,7 @@ Requires `ruamel.yaml` (the docs extractor's dependency, `hermes_yaml`).
 The five `workbuddy-*` rows in `curated/plugins.json` point at `market/plugins/<name>/`
 in this repository. Each package is an Agent Plugins v1 (portable) plugin: `plugin.json`
 plus `skills/<name>/SKILL.md`, no Python. The catalog row's `sha` is a 40-hex commit pin
-to the commit that adds the package directory, filled in together with a matching
+to the commit that adds the package directory; it is pinned together with a matching
 `plugin-catalog/<name>.yaml` entry (the installer resolves a Market row's `catalog_name`
-against `plugin-catalog/`); until that commit exists the fields stay empty.
+against `plugin-catalog/`). Bumping a package means re-pinning both the yaml and the
+curated row's `sha` to the new commit, then re-running the build.
