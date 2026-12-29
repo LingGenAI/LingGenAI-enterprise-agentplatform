@@ -1257,6 +1257,9 @@ const enterpriseAuthSessionFile = path.join(HERMES_HOME, 'enterprise-auth.json')
 process.env.LINGGEN_ENTERPRISE_AUTH_FILE = enterpriseAuthSessionFile
 const enterpriseAuth = new EnterpriseAuthService({
   sessionFile: enterpriseAuthSessionFile,
+  // Default matches the local dev stack in deploy/docker-compose.yml, where 18080 is
+  // the Caddy console (it strips /api before proxying). A control plane exposed
+  // directly (deploy/server/docker-compose.local-api.yml) takes NO /api suffix.
   defaultControlPlaneUrl: process.env.LINGGEN_CONTROL_PLANE_URL || 'http://127.0.0.1:18080/api'
 })
 registerEnterpriseAuthIpc(ipcMain, enterpriseAuth)

@@ -72,6 +72,27 @@ security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keych
 Linux 客户端：`cp caddy-local-root.crt /usr/local/share/ca-certificates/ && update-ca-certificates`。
 Firefox 自带独立信任库，需在 设置→隐私与安全→证书→导入 中单独导入。生产环境应设 `SITE_ADDRESS=<域名>` 走 ACME 自动签发公网证书。
 
+### 同一台机器上的桌面客户端登录（连不上控制面时）
+
+桌面客户端的登录走的是**控制面 API**，不是管理台网页。本 compose 只发布 console 的 80/443，控制面留在内网，所以单机演示时客户端常见的两种失败是：
+
+| 客户端填的地址 | 结果 | 原因 |
+| --- | --- | --- |
+| `http://127.0.0.1:18080/api`（默认预填） | 连接被拒绝 | 那是 `deploy/docker-compose.yml` 开发栈的地址；本栈没有发布 18080 |
+| `https://localhost:8443/api` | 证书不受信，被拒绝 | 桌面会校验控制面证书，Caddy 本地 CA 未按上节导入并信任 |
+
+两条可用路径任选：
+
+1. **走 TLS 边缘（与生产一致）**：先按上节把 `caddy-local-root.crt` 装入本机钥匙串并信任，客户端控制面地址填 `https://localhost:8443/api`（`/api` 由 Caddy 剥离后转发）。
+2. **本机回环直连（演示最省事，不用动证书）**：用可选 override 把控制面只绑到回环地址——
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.local-api.yml up -d control-plane
+   curl http://127.0.0.1:18080/health   # {"status":"ok",...}
+   ```
+
+   客户端控制面地址填 **`http://127.0.0.1:18080`（不要带 `/api`）**：控制面自身在根路径提供 `/health`、`/auth/local/login`，`/api` 前缀只存在于 Caddy 边缘。组织填 `默认组织`、账号密码与管理台相同。该端口只监听 127.0.0.1，其它机器无法访问。
+
 ## 企业模型网关（V1.1）
 
 控制面内置 OpenAI 兼容的企业模型网关（与主应用同进程、同数据库，经 Caddy 同源暴露在 `/api/v1/*`）：
