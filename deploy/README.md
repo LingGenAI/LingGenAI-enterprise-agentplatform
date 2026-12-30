@@ -33,6 +33,10 @@ docker compose ps                        # control-plane 应为 healthy
 - 用户台：`http://<主机>:9119`（Hermes dashboard 会在日志中给出带 token 的启动链接）
 - 管理台默认同源调用 `/api/*`，由 `deploy/Caddyfile` 代理到 `control-plane:8000`；
   若把前端单独托管到其他域名，可在构建时设置 `VITE_CONTROL_PLANE_URL` 指向控制面地址。
+- 启用用户台企业登录门（品牌化登录页 + 用量页，`web/src/components/EnterpriseGate.tsx`）：
+  构建镜像时传 `--build-arg VITE_CONTROL_PLANE_URL=<浏览器可达的控制面地址>`（如
+  `http://127.0.0.1:8000`），并在 `.env` 设置 `EAP_ALLOWED_ORIGINS=http://<用户台地址>`
+  放行跨源调用。不传该 build-arg 时用户台保持上游 dashboard 原生行为。
 
 ## 本地运行（不使用 Docker）
 
