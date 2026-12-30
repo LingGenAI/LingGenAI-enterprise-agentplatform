@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 
@@ -19,6 +19,11 @@ class Session:
     access_token: str
     refresh_token: str
     issuer: str = ""  # Verified issuer; empty for non-federated providers.
+    # Flat string attributes the provider wants the SPA to see on the login response and
+    # /api/auth/me (e.g. an upstream session token to adopt). Keys are the provider's own
+    # namespaced strings (the eap-local provider uses the ``eap_control_plane_*`` prefix);
+    # core never reads them, it only relays them to the already-authenticated caller.
+    attrs: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

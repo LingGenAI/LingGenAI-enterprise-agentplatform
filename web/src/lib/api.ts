@@ -217,6 +217,7 @@ export async function fetchJSON<T = unknown>(
       /* non-JSON 401 — let it fall through */
     }
     if (
+      !options?.allowUnauthorized &&
       (body.error === "unauthenticated" || body.error === "session_expired") &&
       body.login_url
     ) {
@@ -1814,7 +1815,8 @@ export interface CheckpointsResponse {
 /** Per-call overrides for ordinary {@link fetchJSON} calls. */
 interface FetchJSONBaseOptions {
   /** When true, a 401 response is surfaced as a normal thrown error rather
-   *  than triggering the loopback stale-token page reload (e.g. /api/auth/me). */
+   *  than the gated /login navigation or the loopback stale-token page reload
+   *  (e.g. /api/auth/me, the enterprise gate's own session probe). */
   allowUnauthorized?: boolean;
   /** Receives the response's ETag header on every 2xx. */
   onEtag?: (etag: string | null) => void;

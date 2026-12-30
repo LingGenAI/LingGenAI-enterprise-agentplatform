@@ -1,0 +1,7 @@
+name: eap-local
+version: 1.0.0
+description: "Dashboard auth provider — enterprise control-plane accounts (LingGen). Bridges the dashboard's sign-in gate to the control plane's POST /auth/local/login (org + username + password), so employees see a single sign-in form. On success the control-plane session token is attached to the login response and /api/auth/me for the user console to adopt. Activates when dashboard.eap_local.control_plane_url (or HERMES_DASHBOARD_EAP_LOCAL_CONTROL_PLANE_URL) is set; sessions are stateless HMAC-signed tokens, credentials are never stored. Set dashboard.eap_local.secret for restart-surviving sessions."
+author: LingGenAI
+kind: backend
+requires_env:
+  - HERMES_DASHBOARD_EAP_LOCAL_CONTROL_PLANE_URL

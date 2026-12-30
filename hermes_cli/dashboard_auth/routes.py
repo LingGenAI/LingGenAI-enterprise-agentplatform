@@ -19,7 +19,9 @@ allowlists the public ones.
 """
 from __future__ import annotations
 
+import json
 import logging
+import os
 import threading
 import time
 from collections import OrderedDict, deque
@@ -268,12 +270,59 @@ def _start_upstream_login(request: Request, p, *, audit_failure: bool, extra_pkc
     return resp
 
 
+def _render_eap_spa_login(request: Request) -> HTMLResponse | None:
+    """Serve the existing LingGen user-console bundle as the login surface.
+
+    The auth middleware still protects the dashboard routes, but the first document must be the
+    product's redesigned login page rather than Hermes' server-rendered provider chooser. The
+    bundle is bootstrapped as an auth-gated dashboard so ``EnterpriseGate`` can call the local
+    ``/auth/password-login`` bridge and receive both cookies and the control-plane token.
+    """
+    from pathlib import Path
+
+    from hermes_cli.web_server import WEB_DIST, _DASHBOARD_EMBEDDED_CHAT_ENABLED
+
+    dist = Path(getattr(request.app.state, "web_dist", None) or WEB_DIST)
+    try:
+        html = (dist / "index.html").read_text(encoding="utf-8-sig")
+    except OSError:
+        return None
+
+    prefix = _prefix(request).rstrip("/")
+    if prefix:
+        for attr in ('href="/assets/', 'src="/assets/', 'href="/favicon.ico"', 'href="/fonts/',
+                     'href="/ds-assets/', 'src="/ds-assets/'):
+            html = html.replace(attr, attr.replace('"/', f'"{prefix}/', 1))
+    from hermes_cli.web_server_profiles import serving_profile_name
+    from hermes_cli.webapp_page_policy import page_headers
+    initial_profile = json.dumps(str(getattr(request.app.state, "initial_profile", "") or "")).replace(
+        "</", "<\\/")
+    serving_profile = json.dumps(serving_profile_name()).replace("</", "<\\/")
+    control_plane_url = os.environ.get("LINGGEN_CONTROL_PLANE_URL", "").strip().rstrip("/")
+    bootstrap = (
+        f"window.__HERMES_DASHBOARD_EMBEDDED_CHAT__={'true' if _DASHBOARD_EMBEDDED_CHAT_ENABLED else 'false'};"
+        f"window.__HERMES_BASE_PATH__={json.dumps(prefix)};"
+        "window.__HERMES_AUTH_REQUIRED__=true;"
+        f"window.__HERMES_INITIAL_PROFILE__={initial_profile};"
+        f"window.__HERMES_DASHBOARD_PROFILE__={serving_profile};"
+        f"window.__LINGGEN_CONTROL_PLANE_URL__={json.dumps(control_plane_url)};"
+    )
+    html = html.replace("</head>", f"<script>{bootstrap}</script></head>", 1)
+    return HTMLResponse(html, headers=page_headers(request, html, _NO_STORE))
+
+
 # --- Public: login page + provider list ------------------------------------
 
 @router.get("/login", name="login_page")
 async def login_page(request: Request) -> HTMLResponse:
     if private_launch(request.app.state) and not _has_active_native_broker(request):
         return HTMLResponse(render_private_launch_html(surface(request.app.state)), headers=_NO_STORE)
+    # LingGen's eap-local provider uses the already-built product SPA as the only login page. This
+    # removes the upstream server-rendered Hermes login from the first screen while retaining the
+    # dashboard auth middleware and its cookie/session security model.
+    if get_provider("eap-local") is not None:
+        if (spa := _render_eap_spa_login(request)) is not None:
+            return spa
     # ``next=`` is set by the gate's redirect but /login is reachable directly.
     next_path = _validate_post_login_target(request.query_params.get("next", ""))
     return HTMLResponse(
@@ -560,6 +609,7 @@ def _reset_password_rate_limit() -> None:
 class _PasswordLoginBody(BaseModel):
     # Providers use short stable IDs, not display names or URLs.
     provider: str = Field(max_length=128)
+    org: str = ""
     username: str
     password: str
     next: str = ""
@@ -595,7 +645,11 @@ async def auth_password_login(request: Request, body: _PasswordLoginBody):
         raise _http(400, "This native sign-in was started for a different provider; "
                          "use that provider's form or restart sign-in.")
     try:
-        session = p.complete_password_login(username=body.username, password=body.password)
+        org_login = getattr(p, "complete_password_login_for_org", None)
+        if callable(org_login):
+            session = org_login(org=body.org, username=body.username, password=body.password)
+        else:
+            session = p.complete_password_login(username=body.username, password=body.password)
     except InvalidCredentialsError:
         _login_failure(request, body.provider, "invalid_credentials")
         raise _http(401, "Invalid credentials")
@@ -607,7 +661,13 @@ async def auth_password_login(request: Request, body: _PasswordLoginBody):
         raise _http(503, f"Provider unreachable: {e}")
     target, native = _complete_login(
         request, body.provider, session, broker_state=broker_state, next_raw=body.next)
-    resp = JSONResponse({"ok": True, "next": target})
+    # Non-native logins relay the provider's attrs (e.g. the eap-local provider's
+    # control-plane session token) to the SPA that just signed in; the native broker
+    # flow gets its token out-of-band, so it stays minimal.
+    payload = {"ok": True, "next": target}
+    if not native:
+        payload.update(getattr(session, "attrs", None) or {})
+    resp = JSONResponse(payload)
     if native:
         _clear_pkce(resp, request)
     else:
@@ -680,7 +740,8 @@ async def api_auth_me(request: Request):
         }
     return {
         "user_id": sess.user_id, "email": sess.email, "display_name": sess.display_name,
-        "org_id": sess.org_id, "provider": sess.provider, "expires_at": sess.expires_at}
+        "org_id": sess.org_id, "provider": sess.provider, "expires_at": sess.expires_at,
+        **(getattr(sess, "attrs", None) or {})}
 
 
 @router.post("/api/auth/ws-ticket", name="auth_ws_ticket")
