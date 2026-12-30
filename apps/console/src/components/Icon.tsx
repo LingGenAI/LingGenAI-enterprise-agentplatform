@@ -33,6 +33,7 @@ const paths = {
   developer: "M8 7l-5 5 5 5M16 7l5 5-5 5M13 5l-2 14",
   "resource-grants": "M12 3l8 4v6c0 4-3.5 6.5-8 8-4.5-1.5-8-4-8-8V7zM9 12l2 2 4-4",
   upload: "M12 16V3M6 9l6-6 6 6M4 15v6h16v-6",
+  search: "M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15M21 21l-4.8-4.8",
 };
 
 export type Glyph = keyof typeof paths;
