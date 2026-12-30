@@ -1,21 +1,22 @@
 /* LingGenAI enterprise console · local brand artwork, no remote fonts */
 :root {
   color-scheme: dark;
-  --bg: #100e17;
-  --rail: #14111e;
-  --card: #1b1826;
-  --raised: #232031;
-  --field: #13111d;
-  --line: #343041;
-  --soft: #2c283b;
-  --text: #f6f4fc;
-  --sub: #b5b0c6;
-  --faint: #a09aae;
-  --accent: #c4a8ff;
-  --tint: #362653;
+  --bg: #0c0a14;
+  --rail: #100d1a;
+  --card: #17131f;
+  --raised: #1f1a2c;
+  --field: #13101d;
+  --line: #2c2739;
+  --soft: #262034;
+  --text: #f5f3fa;
+  --sub: #b7b1c8;
+  --faint: #97919f;
+  --accent: #c2a7ff;
+  --tint: #342451;
   --danger: #ffa0b2;
   --ok: #74dcb6;
   --gap: 18px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   font:
     14px/1.55 -apple-system,
     BlinkMacSystemFont,
@@ -100,6 +101,42 @@ button:enabled:active,
   width: 148px;
   height: auto;
 }
+/* Animated brand mark: halo breath, core pulse, orbiting nodes. */
+.mark {
+  flex: none;
+  overflow: visible;
+}
+.mark-halo {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: halo-breathe 6s ease-in-out infinite;
+}
+.mark-halo-slow {
+  animation-duration: 9s;
+  animation-delay: -2.5s;
+}
+.mark-shell {
+  animation: shell-glow 5s ease-in-out infinite;
+}
+.mark-core {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: core-pulse 5s ease-in-out infinite;
+}
+.mark-orbit {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: orbit-spin 16s linear infinite;
+}
+.rail-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.rail-brand .wordmark {
+  width: 132px;
+}
 h1 {
   font-size: 26px;
   letter-spacing: -0.025em;
@@ -135,10 +172,22 @@ textarea.input {
   overflow-wrap: anywhere;
 }
 .boot {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
   min-height: 100dvh;
-  place-items: center;
   color: var(--accent);
+}
+.boot::before {
+  content: "";
+  width: 26px;
+  height: 26px;
+  border: 2px solid #6a3fd433;
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
 }
 .icon-btn {
   display: inline-grid;
@@ -153,6 +202,8 @@ textarea.input {
   color: var(--text);
 }
 .btn {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   gap: 8px;
   align-items: center;
@@ -167,8 +218,23 @@ textarea.input {
   font-size: 14px;
   white-space: nowrap;
 }
+.btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 32%, #ffffff2e 46%, transparent 60%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
 .btn:hover:enabled {
   background: #8555de;
+  transform: translateY(-1px);
+}
+.btn:hover:enabled::after {
+  animation: btn-sweep 0.65s var(--ease-out);
+}
+.btn:enabled:active {
+  transform: translateY(0) scale(0.98);
 }
 .btn.secondary {
   color: #e1d9f1;
@@ -288,6 +354,13 @@ legend {
   background: radial-gradient(ellipse at 52% 45%, #5730a2 0%, #29184b 44%, #191226 75%, #161120);
   border-right: 1px solid #3d3057;
 }
+.identity-lead {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 1;
+  max-width: 470px;
+}
 .identity::before {
   content: "";
   position: absolute;
@@ -295,14 +368,54 @@ legend {
   z-index: -1;
   background: radial-gradient(#e5d3ff38 0.8px, transparent 1px) center/22px 22px;
   mask-image: linear-gradient(20deg, transparent, #000 70%, transparent);
+  animation: grid-breathe 7s ease-in-out infinite;
+}
+/* three drifting light orbs behind the emblem — GPU transforms only */
+.identity-orbs {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.identity-orbs .orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(52px);
+  opacity: 0.5;
+  will-change: transform;
+}
+.orb-a {
+  width: 42vmin;
+  height: 42vmin;
+  left: 6%;
+  top: 12%;
+  background: radial-gradient(circle at 35% 35%, #9a68f0aa, transparent 70%);
+  animation: orb-drift-a 18s ease-in-out infinite alternate;
+}
+.orb-b {
+  width: 30vmin;
+  height: 30vmin;
+  right: 10%;
+  top: 46%;
+  background: radial-gradient(circle at 60% 40%, #5a86e0aa, transparent 70%);
+  animation: orb-drift-b 23s ease-in-out infinite alternate;
+}
+.orb-c {
+  width: 24vmin;
+  height: 24vmin;
+  left: 34%;
+  bottom: 8%;
+  background: radial-gradient(circle at 50% 50%, #d18be0aa, transparent 70%);
+  animation: orb-drift-a 27s ease-in-out infinite alternate-reverse;
 }
 .identity .wordmark {
   width: 176px;
+  animation: rise 0.6s var(--ease-out) backwards;
 }
 .emblem {
   position: absolute;
   left: 50%;
-  top: 48%;
+  top: 44%;
   transform: translate(-50%, -50%);
   z-index: -1;
   width: min(94%, 68vh, 790px);
@@ -314,13 +427,16 @@ legend {
   width: 100%;
   height: 100%;
   position: absolute;
+  animation: emblem-rotate 150s linear infinite;
 }
 .emblem img {
   width: 15%;
+  animation: emblem-breathe 5.5s ease-in-out infinite;
 }
 .identity-caption h2 {
   font-size: clamp(24px, 2.25vw, 40px);
   letter-spacing: 0.04em;
+  animation: rise 0.7s 0.08s var(--ease-out) backwards;
 }
 .identity-caption span {
   color: #c8b6e9;
@@ -328,15 +444,95 @@ legend {
   font-size: 12px;
   text-transform: uppercase;
 }
+.identity-points {
+  list-style: none;
+  margin: clamp(20px, 3.2vh, 44px) 0 0;
+  padding: 0;
+  display: grid;
+  gap: 13px;
+  max-width: 430px;
+}
+.identity-points li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: #ffffff0d;
+  border: 1px solid #ffffff14;
+  backdrop-filter: blur(8px);
+  animation: rise 0.6s var(--ease-out) backwards;
+  transition:
+    transform 0.35s var(--ease-out),
+    border-color 0.35s,
+    background-color 0.35s;
+}
+.identity-points li:nth-child(1) { animation-delay: 0.22s; }
+.identity-points li:nth-child(2) { animation-delay: 0.3s; }
+.identity-points li:nth-child(3) { animation-delay: 0.38s; }
+.identity-points li:hover {
+  transform: translateX(5px);
+  border-color: #b18bee66;
+  background: #ffffff1a;
+}
+.identity-points li .icon {
+  width: 22px;
+  height: 22px;
+  color: #d9c2ff;
+}
+.identity-points li strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.identity-points li small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+}
+.identity-foot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: clamp(18px, 3vh, 40px);
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: #cfc3e8;
+}
 .sign-in {
+  position: relative;
   display: grid;
   place-items: center;
+  overflow: hidden;
   padding: 52px clamp(36px, 6vw, 116px);
-  background: #110f19;
+  background:
+    radial-gradient(ellipse 70% 55% at 68% 30%, #221a3a55, transparent 70%),
+    radial-gradient(ellipse 60% 50% at 30% 85%, #19143066, transparent 70%),
+    #110f19;
+}
+.sign-in::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(#c2a7ff1f 0.7px, transparent 1px) center/26px 26px;
+  mask-image: radial-gradient(ellipse at 50% 45%, #000 12%, transparent 68%);
+  pointer-events: none;
 }
 .login-card {
-  width: min(100%, 390px);
-  animation: enter 0.32s ease-out;
+  position: relative;
+  width: min(100%, 412px);
+  padding: 34px 32px 28px;
+  border-radius: 20px;
+  background: #1a1624bd;
+  border: 1px solid #ffffff14;
+  box-shadow:
+    0 24px 70px -28px #000000d9,
+    inset 0 1px 0 #ffffff12;
+  backdrop-filter: blur(18px) saturate(1.15);
+  animation: card-in 0.6s var(--ease-out) backwards;
+}
+.login-card > * {
+  animation: rise 0.5s 0.1s var(--ease-out) backwards;
 }
 .login-card .wordmark {
   display: none;
@@ -356,13 +552,43 @@ legend {
   content: "";
   width: 23px;
   height: 2px;
-  background: #b18bee;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #b18bee, transparent);
+  background-size: 200% 100%;
+  animation: eyebrow-flow 3.2s linear infinite;
 }
 .login-card h1 {
   font-size: 31px;
 }
 .login-card .muted {
-  margin: 9px 0 32px;
+  margin: 9px 0 26px;
+}
+.login-modes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #131019;
+  border: 1px solid #34283f;
+  margin-bottom: 22px;
+}
+.login-modes .btn.small {
+  flex: 1;
+  min-height: 34px;
+  border-radius: 999px;
+  border-color: transparent;
+  background: none;
+  color: var(--sub);
+}
+.login-modes .btn.small:hover:enabled {
+  transform: none;
+  background: #ffffff0d;
+  color: var(--text);
+}
+.login-modes .btn.small:not(.secondary) {
+  background: linear-gradient(100deg, #7a45d4, #5f33b4);
+  color: #fff;
+  box-shadow: 0 4px 16px -6px #7544ce99;
 }
 .login-card .field {
   margin-bottom: 20px;
@@ -378,19 +604,34 @@ legend {
   position: absolute;
   left: 15px;
   pointer-events: none;
+  transition: color 0.25s, transform 0.25s var(--ease-out);
 }
 .input-wrap .input {
   padding: 12px 46px 12px 44px;
-  background: #1a1725;
+  background: #17131f;
   min-height: 48px;
   color: var(--text);
+  transition: border-color 0.25s, background-color 0.25s, box-shadow 0.3s;
+}
+.input-wrap .input:hover {
+  border-color: #66587c;
+}
+.input-wrap:focus-within .input {
+  outline: none;
+  border-color: #9d74e7;
+  background: #1a1524;
+  box-shadow: 0 0 0 4px #6a3fd433;
 }
 .input-wrap:focus-within > .icon {
   color: var(--accent);
+  transform: scale(1.08);
 }
 .input-wrap .icon-btn {
   position: absolute;
   right: 7px;
+}
+.input-wrap .icon-btn:hover .icon {
+  animation: icon-pop 0.35s var(--ease-out);
 }
 .login-card .primary {
   width: 100%;
@@ -399,9 +640,21 @@ legend {
   margin-top: 6px;
   gap: 12px;
   background: linear-gradient(100deg, #7742d6, #6436bb);
+  box-shadow: 0 10px 26px -10px #7544cecc;
 }
-.login-card .primary:hover {
-  filter: brightness(1.12);
+.login-card .primary:hover:enabled {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+  box-shadow: 0 14px 32px -10px #7544cee6;
+}
+.login-card .primary .icon {
+  transition: transform 0.3s var(--ease-out);
+}
+.login-card .primary:hover:enabled .icon {
+  transform: translateX(4px);
+}
+.login-card .primary:disabled {
+  animation: btn-busy 1.1s ease-in-out infinite;
 }
 .login-help {
   font-size: 13px;
@@ -419,7 +672,7 @@ legend {
   text-decoration: underline;
 }
 .login-help .link-btn:hover {
-  color: var(--fg);
+  color: var(--text);
 }
 
 /* Console frame */
@@ -438,7 +691,7 @@ legend {
   display: flex;
   flex-direction: column;
   padding: 0 14px;
-  background: var(--rail);
+  background: linear-gradient(180deg, #110e1b, #0d0b14 70%, #0e0c16);
   border-right: 1px solid var(--soft);
 }
 .rail-head {
@@ -458,6 +711,12 @@ legend {
 .rail nav section + section {
   margin-top: 19px;
 }
+.rail nav section {
+  animation: rise 0.5s var(--ease-out) backwards;
+}
+.rail nav section:nth-of-type(2) { animation-delay: 0.06s; }
+.rail nav section:nth-of-type(3) { animation-delay: 0.12s; }
+.rail nav section:nth-of-type(4) { animation-delay: 0.18s; }
 .rail nav h2 {
   margin: 0 14px 6px;
   font-size: 11.5px;
@@ -466,6 +725,7 @@ legend {
   color: #a19ab2;
 }
 .rail nav a {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 13px;
@@ -477,10 +737,15 @@ legend {
 }
 .rail nav a .icon {
   color: #aea5c3;
+  transition: color 0.22s, transform 0.3s var(--ease-out);
 }
 .rail nav a:hover {
   background: var(--raised);
   color: var(--text);
+}
+.rail nav a:hover .icon {
+  color: #d3b6ff;
+  transform: translateY(-1px) scale(1.08);
 }
 .rail nav a.active {
   background: linear-gradient(95deg, #402966, #2d2147);
@@ -488,8 +753,29 @@ legend {
   font-weight: 550;
   box-shadow: inset 0 0 0 1px #52387e;
 }
+.rail nav a.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 26%;
+  height: 48%;
+  width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #e4ccff, #7a45d4);
+  animation: bar-in 0.32s var(--ease-out);
+}
 .rail nav a.active .icon {
   color: #d3b6ff;
+}
+/* breathing status dot: topbar auth source, login footer */
+.live-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  color: #74dcb6;
+  animation: dot-breathe 2.6s ease-out infinite;
 }
 .profile {
   display: grid;
@@ -700,6 +986,12 @@ table.data {
   stroke-width: 1.25;
   color: #9886bb;
 }
+.empty.loading {
+  animation: empty-pulse 1.6s ease-in-out infinite;
+}
+.empty.loading .icon {
+  animation: spin 1.1s linear infinite;
+}
 .badge {
   display: inline-flex;
   align-items: center;
@@ -735,6 +1027,7 @@ table.data {
   background: currentColor;
   border-radius: 50%;
   flex: none;
+  animation: dot-breathe 2.6s ease-out infinite;
 }
 label.badge {
   background: var(--field);
@@ -962,6 +1255,169 @@ label.badge input {
     transform: none;
   }
 }
+/* ——— motion library (GPU properties only; reduced-motion kills all) ——— */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes emblem-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes emblem-breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+@keyframes grid-breathe {
+  0%, 100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes orb-drift-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(9vmin, 7vmin, 0) scale(1.18);
+  }
+}
+@keyframes orb-drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.1);
+  }
+  to {
+    transform: translate3d(-8vmin, -6vmin, 0) scale(0.94);
+  }
+}
+@keyframes eyebrow-flow {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes btn-sweep {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(120%);
+  }
+}
+@keyframes btn-busy {
+  0%, 100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes icon-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.28);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes dot-breathe {
+  0% {
+    box-shadow: 0 0 0 0 currentColor;
+    opacity: 1;
+  }
+  70% {
+    box-shadow: 0 0 0 5px transparent;
+    opacity: 0.85;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    opacity: 1;
+  }
+}
+@keyframes bar-in {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes halo-breathe {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.18;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.34;
+  }
+}
+@keyframes shell-glow {
+  0%, 100% {
+    filter: drop-shadow(0 0 2px #8f63de66);
+  }
+  50% {
+    filter: drop-shadow(0 0 7px #b18beeaa);
+  }
+}
+@keyframes core-pulse {
+  0%, 100% {
+    transform: scale(0.94);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+@keyframes orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes empty-pulse {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
 @media (max-width: 1180px) {
   .console-layout {
     grid-template-columns: 204px minmax(0, 1fr);
@@ -1154,6 +1610,9 @@ label.badge input {
   }
   .login-card h1 {
     font-size: 26px;
+  }
+  .login-card {
+    padding: 26px 20px 22px;
   }
   .input {
     font-size: 16px;

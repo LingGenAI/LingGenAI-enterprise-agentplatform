@@ -23,6 +23,12 @@ function friendlyError(message: string): string {
   return message;
 }
 
+const highlights = [
+  { icon: "models", title: "统一模型网关", text: "组织模型目录、凭证池与配额一处管理" },
+  { icon: "context", title: "企业上下文工程", text: "知识源、MCP 工具与技能包按角色下发" },
+  { icon: "roles", title: "私有化与审计", text: "数据不出企业边界，操作全程留痕" },
+] as const;
+
 export default function LoginPage({ onSuccess }: { onSuccess: (info: SessionInfo) => void }) {
   const [mode, setMode] = useState<"local" | "ldap">("local");
   const [methods, setMethods] = useState<AuthMethods | null>(null);
@@ -71,11 +77,33 @@ export default function LoginPage({ onSuccess }: { onSuccess: (info: SessionInfo
   return (
     <main className="login">
       <section className="identity">
+        <div className="identity-orbs" aria-hidden="true">
+          <span className="orb orb-a" />
+          <span className="orb orb-b" />
+          <span className="orb orb-c" />
+        </div>
         <Brand />
         <Emblem />
-        <div className="identity-caption">
-          <h2>企业智能体平台</h2>
-          <span>Enterprise Agent Platform</span>
+        <div className="identity-lead">
+          <div className="identity-caption">
+            <h2>企业智能体平台</h2>
+            <span>Enterprise Agent Platform</span>
+          </div>
+          <ul className="identity-points">
+            {highlights.map((item) => (
+              <li key={item.title}>
+                <Icon name={item.icon} />
+                <div>
+                  <strong>{item.title}</strong>
+                  <small>{item.text}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="identity-foot">
+            <span className="live-dot" aria-hidden="true" />
+            私有化部署 · 数据全程留在企业边界内
+          </p>
         </div>
       </section>
       <section className="sign-in">
@@ -179,7 +207,7 @@ export default function LoginPage({ onSuccess }: { onSuccess: (info: SessionInfo
             </Field>
             <ErrorNote message={error} />
             <button className="btn primary" type="submit" disabled={busy}>
-              {busy ? "登录中…" : "登录"} <Icon name="arrow" />
+              <span>{busy ? "登录中…" : "登录"}</span> <Icon name="arrow" />
             </button>
           </form>
           <p className="login-help">

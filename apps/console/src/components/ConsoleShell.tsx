@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
 import type { SessionInfo } from "@/lib/api";
 import { hasPermission, roleName, visibleNav } from "@/lib/permissions";
-import { Brand } from "./Brand";
+import { Brand, Mark } from "./Brand";
 import { Icon, type Glyph } from "./Icon";
 
 const groups: Record<string, Glyph[]> = {
@@ -37,7 +37,10 @@ export function ConsoleShell({ session, signOut, children }: ShellProps) {
   const navigation = (
     <div className="rail">
       <div className="rail-head">
-        <Brand />
+        <span className="rail-brand">
+          <Mark />
+          <Brand />
+        </span>
         <button className="icon-btn compact-only" onClick={close} aria-label="关闭导航">
           <Icon name="close" />
         </button>
@@ -97,6 +100,7 @@ export function ConsoleShell({ session, signOut, children }: ShellProps) {
           <Icon name="next" />
           <strong>{title}</strong>
           <span className="auth-source">
+            <span className="live-dot" aria-hidden="true" />
             <Icon name="roles" />
             {session.idp === "local" ? "本地账号" : "企业单点登录"}
           </span>

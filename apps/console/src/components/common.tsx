@@ -115,7 +115,7 @@ export function DataTable({ headers, children, loading, empty = "暂无记录" }
         </table>
       </div>
       {!count && (
-        <div className="empty" role="status">
+        <div className={loading ? "empty loading" : "empty"} role="status">
           <Icon name={loading ? "refresh" : "empty"} />
           {loading ? "正在加载…" : empty}
         </div>
