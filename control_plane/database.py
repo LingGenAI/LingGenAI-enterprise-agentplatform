@@ -833,6 +833,54 @@ MIGRATIONS = (
             "ALTER TABLE kb_documents ADD COLUMN content TEXT NOT NULL DEFAULT ''",
         ),
     ),
+    Migration(
+        version=29,
+        name="trial_lifecycle",
+        statements=(
+            "ALTER TABLE users ADD COLUMN trial_status TEXT",
+            "ALTER TABLE users ADD COLUMN trial_expires_at TEXT",
+            """
+            CREATE TABLE trial_invites (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                code_hash TEXT NOT NULL UNIQUE,
+                role TEXT NOT NULL DEFAULT 'user',
+                trial_days INTEGER NOT NULL,
+                max_uses INTEGER NOT NULL DEFAULT 1,
+                used_count INTEGER NOT NULL DEFAULT 0,
+                expires_at TEXT NOT NULL,
+                created_by TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                revoked_at TEXT
+            )
+            """,
+            "CREATE INDEX idx_trial_invites_org ON trial_invites (org_id)",
+            "CREATE INDEX idx_users_trial_expiry ON users (trial_expires_at)",
+        ),
+    ),
+    Migration(
+        version=30,
+        name="tenant_runtime_policies",
+        statements=(
+            """
+            CREATE TABLE tenant_runtime_policies (
+                scope TEXT NOT NULL,
+                scope_id TEXT NOT NULL,
+                backend TEXT NOT NULL DEFAULT 'docker',
+                network_mode TEXT NOT NULL DEFAULT 'egress',
+                enforce_egress INTEGER NOT NULL DEFAULT 1,
+                cpu REAL NOT NULL DEFAULT 1.0,
+                memory_mb INTEGER NOT NULL DEFAULT 2048,
+                disk_mb INTEGER NOT NULL DEFAULT 10240,
+                updated_by TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (scope, scope_id)
+            )
+            """,
+            "CREATE INDEX idx_tenant_runtime_org ON tenant_runtime_policies (scope, scope_id)",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

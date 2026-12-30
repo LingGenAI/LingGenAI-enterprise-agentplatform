@@ -35,6 +35,7 @@ from .profiles import ProfileLifecycle
 from .rbac import assign_role
 from .security import hash_password, verify_password
 from .sessions import IssuedSession, issue_session
+from .trial import TrialError, enforce_trial_on_login
 
 _OIDC_REQUEST_TTL = timedelta(minutes=10)
 
@@ -145,6 +146,7 @@ class AuthService:
             with conn:
                 _record_login_failure(conn, org=org, username=username, now=moment)
             raise AuthError("invalid organization, username or password", status_code=401)
+        self._enforce_trial(conn, user[0])
         if user[2] != "active":
             raise AuthError("user is not active", status_code=403)
         self._verify_second_factor(
@@ -299,6 +301,7 @@ class AuthService:
                 self._assign_named_role(conn, user_id, org_id, role_name)
         else:
             user_id, status, profile_id, password_hash, existing_subject = account
+            self._enforce_trial(conn, user_id)
             if status != "active":
                 raise AuthError("user is not active", status_code=403)
             if password_hash is not None:
@@ -458,6 +461,7 @@ class AuthService:
             (identity.org_id, identity.subject),
         ).fetchone()
         if existing is not None:
+            self._enforce_trial(conn, existing[0])
             if existing[1] != "active":
                 raise AuthError("user is not active", status_code=403)
             user_id = existing[0]
@@ -504,6 +508,14 @@ class AuthService:
         if role is None:
             raise AuthError(f"role mapping points at an unknown role: {role_name}")
         assign_role(conn, user_id, role[0])
+
+    def _enforce_trial(self, conn: sqlite3.Connection, user_id: str) -> None:
+        """Lazy expiry sweep: an overdue or expired trial can never obtain a new session."""
+
+        try:
+            enforce_trial_on_login(conn, user_id, self._lifecycle)
+        except TrialError as exc:
+            raise AuthError(str(exc), status_code=exc.status_code) from exc
 
     def _issue(self, conn: sqlite3.Connection, user_id: str, *, idp: str) -> IssuedSession:
         return issue_session(

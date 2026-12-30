@@ -1,5 +1,6 @@
 """FastAPI application factory and ASGI application for the control plane."""
 
+import asyncio
 import json
 import logging
 import sqlite3
@@ -50,7 +51,36 @@ from .model_gateway import (
 from .quota import quota_status
 from .rbac import has_permission, user_role_names
 from .reports import report_csv, usage_report
+from .profiles import ProfileLifecycle
 from .sessions import refresh_session, revoke_session, verify_session
+from .tenant_runtime_api import register_runtime_routes
+from .trial import sweep_expired_trials, trial_info
+from .trial_api import register_trial_routes
+
+
+_trial_logger = logging.getLogger("control_plane.trial")
+
+
+def _sweep_trials_once(database: Database, lifecycle: ProfileLifecycle) -> None:
+    """One expiry pass; each failure is logged and never kills the sweeper."""
+
+    try:
+        with database.connect() as conn, conn:
+            expired = sweep_expired_trials(conn, lifecycle)
+        if expired:
+            _trial_logger.info("expired %d trial account(s)", len(expired))
+    except (sqlite3.Error, OSError, RuntimeError):
+        _trial_logger.exception("trial expiry sweep failed; it will retry on the next interval")
+
+
+async def _trial_sweeper(
+    database: Database, settings: ControlPlaneConfig, lifecycle: ProfileLifecycle
+) -> None:
+    """Close overdue trials at startup and then on a fixed interval."""
+
+    while True:
+        await asyncio.to_thread(_sweep_trials_once, database, lifecycle)
+        await asyncio.sleep(settings.trial_sweep_interval_seconds)
 
 
 class LocalLoginRequest(BaseModel):
@@ -152,7 +182,17 @@ def create_app(
         database.initialize()
         with database.connect() as conn, conn:
             ensure_initial_admin(conn)
-        yield
+        sweeper = asyncio.create_task(
+            _trial_sweeper(database, settings, ProfileLifecycle())
+        )
+        try:
+            yield
+        finally:
+            sweeper.cancel()
+            try:
+                await sweeper
+            except asyncio.CancelledError:
+                pass
 
     application = FastAPI(
         title=PRODUCT_NAME,
@@ -258,6 +298,8 @@ def create_app(
         return response
 
     register_admin_routes(application, database, settings)
+    register_trial_routes(application, database, settings)
+    register_runtime_routes(application, database, settings)
     register_directory_routes(application, database, settings)
     register_device_routes(application, database)
     register_model_routes(application, database)
@@ -434,6 +476,7 @@ def create_app(
                 # Identity remains readable while expired so the desktop can explain why
                 # the workspace is blocked and tell the operator what to renew.
                 "license": license_service.summary(conn),
+                "trial": trial_info(conn, row[1]),
             }
 
     @application.get("/usage/report")
