@@ -347,7 +347,6 @@ legend {
   isolation: isolate;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   position: relative;
   overflow: hidden;
   padding: clamp(36px, 5.3vw, 94px);
@@ -412,25 +411,28 @@ legend {
   width: 176px;
   animation: rise 0.6s var(--ease-out) backwards;
 }
+/* Emblem sits in its own flexible band between wordmark and lead text:
+   in-flow, so it can never overlap either at any viewport. */
 .emblem {
-  position: absolute;
-  left: 50%;
-  top: 44%;
-  transform: translate(-50%, -50%);
-  z-index: -1;
-  width: min(94%, 68vh, 790px);
-  aspect-ratio: 1;
+  flex: 1 1 auto;
+  min-height: 96px;
+  margin: 8px 0;
   display: grid;
   place-items: center;
+  container-type: size;
 }
 .emblem svg {
+  grid-area: 1 / 1;
   width: 100%;
   height: 100%;
-  position: absolute;
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
   animation: emblem-rotate 150s linear infinite;
 }
 .emblem img {
+  grid-area: 1 / 1;
   width: 15%;
+  width: calc(0.15 * min(100cqw, 100cqh));
   animation: emblem-breathe 5.5s ease-in-out infinite;
 }
 .identity-caption h2 {
