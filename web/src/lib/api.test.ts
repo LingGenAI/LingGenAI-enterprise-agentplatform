@@ -396,8 +396,8 @@ describe("session token stays on the dashboard origin", () => {
     const fetchMock = jsonFetchMock();
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(authedFetch(url)).rejects.toThrow(/Refusing to send the Hermes session/);
-    await expect(fetchJSON(url)).rejects.toThrow(/Refusing to send the Hermes session/);
+    await expect(authedFetch(url)).rejects.toThrow(/Refusing to send the LingGenAI session/);
+    await expect(fetchJSON(url)).rejects.toThrow(/Refusing to send the LingGenAI session/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

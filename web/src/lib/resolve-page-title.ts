@@ -13,6 +13,10 @@ const BUILTIN: Record<string, keyof Translations["app"]["nav"]> = {
   "/config": "config",
   "/env": "keys",
   "/docs": "documentation",
+  "/inbox": "inbox",
+  "/settings": "settings",
+  "/session-import": "importSessions",
+  "/agents": "agents",
 };
 
 // Built-in routes without an i18n nav key. Keep these in sync with the
@@ -42,7 +46,7 @@ export function resolvePageTitle(
   }
   const key = BUILTIN[normalized];
   if (key) {
-    return t.app.nav[key];
+    return t.app.nav[key] ?? key;
   }
   const literal = BUILTIN_LITERAL[normalized];
   if (literal) {

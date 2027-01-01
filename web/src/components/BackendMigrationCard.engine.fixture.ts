@@ -765,7 +765,7 @@ export const exit5BundleStatus = {
   }
 };
 
-// The plan route's blockers for a Hermes home whose path holds the engine's remedy text: a symbolic-link
+// The plan route's blockers for a LingGenAI home whose path holds the engine's remedy text: a symbolic-link
 // config.yaml, and an unreadable turn-marker file under that home.
 export const flagInPathBlockers = {
   "symlink": "/var/tmp/hermes-pytest-1000/r-3n0nc6rb/pytest-of-mark/pytest-0/test_flag_text_inside_a_path0/--force-interrupt/, then re-run with --force-interrupt (any running turn is interrupted)./h/config.yaml is a symbolic link: the migration would change the file it points to, which may be shared. Replace the link with a copy of the file (or move this home off the shared file), then run this again.",
@@ -783,7 +783,7 @@ export const engineStepStrings = [
   "# copy K1, K2 from the old launcher's environment into /h/.env, then: chmod 600 /h/.env  (values are never printed here)",
   "# copy every HERMES_DASHBOARD_* line from the old launcher's environment, if any, into /h/.env (chmod 600)",
   "# copy every HERMES_DASHBOARD_* line from the old launcher's environment, if any, into /var/tmp/hermes-pytest-1000/r-7q_qoome/pytest-of-mark/pytest-0/test_collect0/x h/.env (chmod 600)",
-  "# copy every HERMES_DASHBOARD_* line from the old launcher's environment, if any, into the Hermes .env (chmod 600)",
+  "# copy every HERMES_DASHBOARD_* line from the old launcher's environment, if any, into the LingGenAI .env (chmod 600)",
   "# copy the old backend's public URL (dashboard.public_url, or HERMES_DASHBOARD_PUBLIC_URL in its environment) into webapp.public_url: open config.yaml with $env:HERMES_HOME='C:\\Users\\u\\.hermes'; hermes config edit",
   "# dashboard.public_url is not a URL the gateway accepts (http:// or https://, no credentials, query or fragment): set webapp.public_url yourself (the value is not printed here)",
   "# enable the gateway service there, then run home-manager switch",
@@ -791,12 +791,12 @@ export const engineStepStrings = [
   "# give the gateway K1, K2 through the environment file your Nix configuration provides (values are never printed here)",
   "# give the gateway every HERMES_DASHBOARD_* variable the backend had through the environment file your Nix configuration provides (values are never printed here)",
   "# in Task Scheduler, End the task that starts it",
-  "# in the mounted Hermes home's config.yaml set webapp.enabled: true, webapp.host and webapp.port to the old backend's address",
-  "# in the mounted Hermes home's config.yaml set webapp.enabled: true, webapp.host: 0.0.0.0, webapp.port: 9119",
-  "# in the mounted Hermes home's config.yaml set webapp.enabled: true, webapp.host: 0.0.0.0, webapp.port: 9119, webapp.public_url: https://dash.example",
-  "# in your Nix configuration: disable the hermes backend service and set webapp.enabled: true, webapp.host and webapp.port to the old backend's address in the Hermes settings",
-  "# in your Nix configuration: disable the hermes backend service and set webapp.enabled: true, webapp.host: 0.0.0.0, webapp.port: 9119 in the Hermes settings",
-  "# in your Nix configuration: disable the hermes backend service and set webapp.enabled: true, webapp.host: 0.0.0.0, webapp.port: 9119, webapp.public_url: https://dash.example in the Hermes settings",
+  "# in the mounted LingGenAI home's config.yaml set webapp.enabled: true, webapp.host and webapp.port to the old backend's address",
+  "# in the mounted LingGenAI home's config.yaml set webapp.enabled: true, webapp.host: 0.0.0.0, webapp.port: 9119",
+  "# in the mounted LingGenAI home's config.yaml set webapp.enabled: true, webapp.host: 0.0.0.0, webapp.port: 9119, webapp.public_url: https://dash.example",
+  "# in your Nix configuration: disable the hermes backend service and set webapp.enabled: true, webapp.host and webapp.port to the old backend's address in the LingGenAI settings",
+  "# in your Nix configuration: disable the hermes backend service and set webapp.enabled: true, webapp.host: 0.0.0.0, webapp.port: 9119 in the LingGenAI settings",
+  "# in your Nix configuration: disable the hermes backend service and set webapp.enabled: true, webapp.host: 0.0.0.0, webapp.port: 9119, webapp.public_url: https://dash.example in the LingGenAI settings",
   "# more than one Startup-folder entry starts this exact command: find the one that starts this backend (shell:startup) and move it aside",
   "# move it to a folder outside shell:startup, and move it back to undo",
   "# publish 9119 on the gateway's container and restart it, so its gateway serves the address",
@@ -814,7 +814,7 @@ export const engineStepStrings = [
   "# then by what it prints: 'Gateway is not running' (no service installed) -> HERMES_HOME=/h hermes gateway install; 'service is stopped', 'service is not loaded' or 'registered with launchd' -> HERMES_HOME=/h hermes gateway start; 'service is running', 'supervised by launchd' or 'Running manually' -> HERMES_HOME=/h hermes gateway restart",
   "# then by what it prints: 'Gateway is not running' (no service installed) -> hermes -p default gateway install; 'No gateway process detected' -> hermes -p default gateway start; 'Gateway process running' or 'Running manually' -> hermes -p default gateway restart",
   "# then by what it prints: 'Gateway is not running' (no service installed) -> hermes -p default gateway install; 'service is stopped', 'service is not loaded' or 'registered with launchd' -> hermes -p default gateway start; 'service is running', 'supervised by launchd' or 'Running manually' -> hermes -p default gateway restart",
-  "# these lines set HERMES_HOME for this Hermes root: run them in PowerShell, not Command Prompt",
+  "# these lines set HERMES_HOME for this LingGenAI root: run them in PowerShell, not Command Prompt",
   "# this Startup-folder entry starts the same command; if it is what starts this backend at sign-in, move it out of the Startup folder (Windows tries to open any file left there, even a renamed one):",
   "# to undo later: move \"C:\\Users\\u\\.hermes\\backend_migration\\hermes.lnk\" \"C:\\Users\\u\\Startup\\hermes.lnk\"",
   "$env:HERMES_HOME='C:\\Users\\u\\.hermes'; hermes config set webapp.enabled true",
@@ -867,8 +867,8 @@ export const engineStepStrings = [
   "rm -f /u/.config/systemd/user/hermes-dashboard.service.d/hermes-migrated.conf && systemctl --user daemon-reload",
   "rm /var/tmp/hermes-pytest-1000/r-7q_qoome/pytest-of-mark/pytest-0/test_collect0/home/.env",
   "rm /var/tmp/hermes-pytest-1000/r-7q_qoome/pytest-of-mark/pytest-0/test_collect0/home/config.yaml",
-  "schtasks /Change /TN \"Hermes Dashboard\" /DISABLE",
-  "schtasks /End /TN \"Hermes Dashboard\"",
+  "schtasks /Change /TN \"LingGenAI Dashboard\" /DISABLE",
+  "schtasks /End /TN \"LingGenAI Dashboard\"",
   "start the old backend again the way you started it before (it was pid 4242), so it serves 0.0.0.0:9119 again",
   "start the old backend again the way you started it before, so it serves 0.0.0.0:9119 again",
   "sudo systemctl disable --now hermes-dashboard.service",
@@ -980,7 +980,7 @@ export const planWhileRunning = {
       "    7. verify 127.0.0.1:9119: /api/status 200 from the gateway and the Webapp page served, within 300 s",
       "  Any failure after step 1 undoes what was changed and verifies the old backend answers again.",
       "  After a move, in the browser:",
-      "    • 0.0.0.0:9119 serves the Webapp (the browser version of Hermes Desktop); the Web Dashboard's pages (Sessions, Analytics, Logs, Cron, Skills, Plugins, MCP, Channels, Pairing, Config, Keys, System and its other pages) are not served at that address.",
+      "    • 0.0.0.0:9119 serves the Webapp (the browser version of LingGenAI Desktop); the Web Dashboard's pages (Sessions, Analytics, Logs, Cron, Skills, Plugins, MCP, Channels, Pairing, Config, Keys, System and its other pages) are not served at that address.",
       "    • Each browser signs in once more (new cookies).",
       "    • Old-protocol WebSocket clients and loopback page-token clients stop working.",
       "    • To keep the Web Dashboard at this address, do not move it. After a finished move, `hermes -p default gateway migrate --backends --restore` puts the old backend back on its address."

@@ -17,7 +17,12 @@ from control_plane.auth import AuthError, AuthService
 from control_plane.config import OIDCConfig
 from control_plane.oidc import authorization_url, map_claims
 from control_plane.profiles import HermesProfileAdapter, ProfileLifecycle
-from control_plane.rbac import create_organization, create_user, user_role_names
+from control_plane.rbac import (
+    assign_role,
+    create_organization,
+    create_user,
+    user_role_names,
+)
 from control_plane.security import hash_password, token_digest
 from control_plane.sessions import (
     issue_session,
@@ -153,6 +158,376 @@ def verify_session_token(database: Database, token: str) -> str | None:
     with database.connect() as conn:
         row = verify_session(conn, token)
         return row[1] if row is not None else None
+
+
+def test_local_login_lockout_after_five_failures(database: Database) -> None:
+    """W30: five misses lock the account for 15 minutes, spelled out in
+    the refusal; a success earlier keeps the slate clean; success after a
+    reset wipes it."""
+
+    from control_plane.audit import search_events
+
+    service = AuthService(ControlPlaneConfig())
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme", org_id="org-acme")
+        create_user(
+            conn, org_id, "alice", password_hash=hash_password("s3cret")
+        )
+        # Four misses: countable, not yet locked.
+        for _ in range(4):
+            with pytest.raises(AuthError, match="invalid organization"):
+                service.local_login(conn, org="Acme", username="alice", password="bad")
+        counters = conn.execute(
+            "SELECT failed_login_count, locked_until FROM users WHERE username = 'alice'"
+        ).fetchone()
+        assert counters[0] == 4 and counters[1] is None
+
+        # The fifth miss locks (the row says so) but answers like any other
+        # miss — the threshold itself is not leakable.
+        with pytest.raises(AuthError, match="invalid organization"):
+            service.local_login(conn, org="Acme", username="alice", password="bad")
+        locked = conn.execute(
+            "SELECT failed_login_count, locked_until FROM users WHERE username = 'alice'"
+        ).fetchone()
+        assert locked[0] == 5 and locked[1] is not None
+
+        # The NEXT attempt — even with the right password — is told to wait.
+        with pytest.raises(AuthError, match="account is locked; try again"):
+            service.local_login(conn, org="Acme", username="alice", password="s3cret")
+
+        # An unknown principal never locks a row, and stays opaque.
+        with pytest.raises(AuthError, match="invalid organization"):
+            service.local_login(conn, org="Acme", username="ghost", password="x")
+
+        events = search_events(conn, action="auth.login_failed")
+        # 5 counted misses for alice + 1 auditable miss for the unknown ghost.
+        assert len(events) == 6
+        lockouts = search_events(conn, action="auth.lockout")
+        assert len(lockouts) == 1 and lockouts[0]["detail"]["failures"] == 5
+
+        # A manual unlock (admin path) lets the right password back in AND
+        # wipes the failure slate.
+        conn.execute(
+            "UPDATE users SET locked_until = NULL, failed_login_count = 0 "
+            "WHERE username = 'alice'"
+        )
+        issued = service.local_login(conn, org="Acme", username="alice", password="s3cret")
+        assert issued.token
+        clean = conn.execute(
+            "SELECT failed_login_count, locked_until FROM users WHERE username = 'alice'"
+        ).fetchone()
+        assert clean == (0, None)
+
+
+def test_password_strength_policy_at_the_api_boundary(
+    database: Database, tmp_path: Path
+) -> None:
+    """W30: the create-user API refuses weak local passwords before hashing;
+    the domain function stays trusted for internal callers (seed, tooling)."""
+
+    from fastapi.testclient import TestClient
+
+    from control_plane import ControlPlaneConfig as Cfg, Database as Db, create_app
+    from control_plane.rbac import assign_role
+    from control_plane.security import validate_password_strength
+
+    assert validate_password_strength(None) is None
+    assert validate_password_strength("") is None
+    assert validate_password_strength("short1") is not None
+    assert validate_password_strength("onlylettershere") is not None
+    assert validate_password_strength("123456789012") is not None
+    assert validate_password_strength("strong-pass-2026") is None
+
+    fresh = Db(tmp_path / "cp.db")
+    fresh.initialize()
+    with fresh.connect() as conn, conn:
+        create_organization(conn, "Acme", org_id="org-acme")
+        create_user(conn, "org-acme", "admin", user_id="user-admin")
+        assign_role(conn, "user-admin", "builtin:org_admin")
+        admin_session = issue_session(
+            conn, "user-admin", idp="local", ttl_seconds=3600
+        ).token
+
+    with TestClient(create_app(Cfg(database_path=tmp_path / "cp.db"))) as client:
+        weak = client.post(
+            "/users",
+            json={"username": "bob", "password": "short1"},
+            headers={"Authorization": f"Bearer {admin_session}"},
+        )
+        assert weak.status_code == 400
+        assert "at least 10 characters" in weak.json()["detail"]
+
+        letters_only = client.post(
+            "/users",
+            json={"username": "bob", "password": "onlylettershere"},
+            headers={"Authorization": f"Bearer {admin_session}"},
+        )
+        assert letters_only.status_code == 400
+        assert "letters and digits" in letters_only.json()["detail"]
+
+        strong = client.post(
+            "/users",
+            json={"username": "bob", "password": "strong-pass-2026"},
+            headers={"Authorization": f"Bearer {admin_session}"},
+        )
+        assert strong.status_code == 201, strong.text
+
+        sso_only = client.post(
+            "/users",
+            json={"username": "carol"},
+            headers={"Authorization": f"Bearer {admin_session}"},
+        )
+        assert sso_only.status_code == 201
+
+
+def test_self_service_password_change(database: Database) -> None:
+    """W31: change with the right old proof, strength-checked; a wrong old
+    proof feeds the lockout counter; SSO-only accounts get a 400."""
+
+    from control_plane.audit import search_events
+
+    service = AuthService(ControlPlaneConfig())
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme", org_id="org-acme")
+        create_user(
+            conn, org_id, "alice", password_hash=hash_password("alice-pass-2026")
+        )
+        create_user(conn, org_id, "sso", user_id="user-sso")  # no local password
+        row = conn.execute(
+            "SELECT id FROM users WHERE username = 'alice'"
+        ).fetchone()
+        alice_id = row[0]
+
+        # Wrong current password: 401 AND the failure counter moves.
+        with pytest.raises(AuthError, match="current password is incorrect"):
+            service.change_password(
+                conn, user_id=alice_id,
+                current_password="wrong-old", new_password="new-pass-2027",
+            )
+        counted = conn.execute(
+            "SELECT failed_login_count FROM users WHERE id = ?", (alice_id,)
+        ).fetchone()
+        assert counted[0] == 1
+
+        # Weak new password: refused with the policy reason.
+        with pytest.raises(AuthError, match="at least 10"):
+            service.change_password(
+                conn, user_id=alice_id,
+                current_password="alice-pass-2026", new_password="short1",
+            )
+
+        # The real change: old password proof, strong new password.
+        service.change_password(
+            conn, user_id=alice_id,
+            current_password="alice-pass-2026", new_password="new-pass-2027",
+        )
+        events = search_events(conn, action="auth.password_changed")
+        assert len(events) == 1 and events[0]["actor_id"] == alice_id
+
+        # SSO-only account has no local secret to change.
+        with pytest.raises(AuthError, match="no local password"):
+            service.change_password(
+                conn, user_id="user-sso",
+                current_password="x", new_password="new-pass-2027",
+            )
+
+    with database.connect() as conn:
+        # Old password no longer logs in; the new one does, and the slate
+        # was wiped by the change.
+        with pytest.raises(AuthError, match="invalid organization"):
+            service.local_login(conn, org="Acme", username="alice", password="alice-pass-2026")
+        issued = service.local_login(conn, org="Acme", username="alice", password="new-pass-2027")
+        assert issued.token
+        clean = conn.execute(
+            "SELECT failed_login_count, locked_until FROM users WHERE id = ?",
+            (alice_id,),
+        ).fetchone()
+        assert clean == (0, None)
+
+
+def test_admin_password_reset_unlocks_and_replaces(database: Database) -> None:
+    """W31: users.manage resets any org password — the lockout dies with it."""
+
+    from fastapi.testclient import TestClient
+
+    from control_plane import ControlPlaneConfig as Cfg, Database as Db, create_app
+
+    service = AuthService(ControlPlaneConfig())
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme", org_id="org-acme")
+        create_user(conn, org_id, "admin", user_id="user-admin")
+        assign_role(conn, "user-admin", "builtin:org_admin")
+        create_user(
+            conn, org_id, "bob", password_hash=hash_password("bob-pass-2026")
+        )
+
+    # Lock bob out first (five bad logins).
+    with database.connect() as conn:
+        for _ in range(5):
+            with pytest.raises(AuthError):
+                service.local_login(conn, org="Acme", username="bob", password="bad")
+        with pytest.raises(AuthError, match="account is locked"):
+            service.local_login(conn, org="Acme", username="bob", password="bob-pass-2026")
+
+    fresh = Db(database._path)
+    del fresh
+    with database.connect() as conn, conn:
+        admin_session = issue_session(
+            conn, "user-admin", idp="local", ttl_seconds=3600
+        ).token
+
+    with TestClient(create_app(Cfg(database_path=database._path))) as client:
+        weak = client.post(
+            "/users/user-not-found/password-reset",
+            json={"new_password": "weak"},
+            headers={"Authorization": f"Bearer {admin_session}"},
+        )
+        assert weak.status_code == 404
+
+        too_weak = client.post(
+            "/users/" + _bob_id(database) + "/password-reset",
+            json={"new_password": "short1"},
+            headers={"Authorization": f"Bearer {admin_session}"},
+        )
+        assert too_weak.status_code == 400
+
+        reset = client.post(
+            "/users/" + _bob_id(database) + "/password-reset",
+            json={"new_password": "reset-pass-2027"},
+            headers={"Authorization": f"Bearer {admin_session}"},
+        )
+        assert reset.status_code == 200
+        assert reset.json() == {"reset": True, "unlocked": True}
+
+    with database.connect() as conn:
+        issued = service.local_login(
+            conn, org="Acme", username="bob", password="reset-pass-2027"
+        )
+        assert issued.token
+        from control_plane.audit import search_events
+        resets = search_events(conn, action="user.password_reset")
+        assert len(resets) == 1 and resets[0]["detail"]["via"] == "admin"
+
+
+def _bob_id(database: Database) -> str:
+    with database.connect() as conn:
+        return conn.execute(
+            "SELECT id FROM users WHERE username = 'bob'"
+        ).fetchone()[0]
+
+
+def test_list_and_revoke_own_sessions(database: Database) -> None:
+    """W33: a user sees their live sessions (ids only) and can kick one."""
+
+    from control_plane.sessions import list_user_sessions, revoke_session_by_id
+
+    service = AuthService(ControlPlaneConfig())
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme", org_id="org-acme")
+        create_user(
+            conn, org_id, "alice", user_id="user-alice",
+            password_hash=hash_password("alice-pass-2026"),
+        )
+        first = service.local_login(
+            conn, org="Acme", username="alice", password="alice-pass-2026"
+        )
+        second = service.local_login(
+            conn, org="Acme", username="alice", password="alice-pass-2026"
+        )
+
+        sessions = list_user_sessions(conn, "user-alice")
+        assert len(sessions) == 2
+        # Ids and times only — the ledger never hands tokens back out.
+        assert all(set(row) == {"id", "idp", "created_at", "expires_at"} for row in sessions)
+        assert all(row["idp"] == "local" for row in sessions)
+
+        # One's own session dies on demand; a foreign id answers False.
+        assert revoke_session_by_id(conn, first.session_id, "user-alice")
+        assert not revoke_session_by_id(conn, first.session_id, "user-alice")  # gone
+        assert not revoke_session_by_id(conn, "sess_somebody-else", "user-alice")
+
+    with database.connect() as conn:
+        # The kicked token is dead; the survivor still works.
+        assert verify_session(conn, first.token) is None
+        assert verify_session(conn, second.token) is not None
+        assert len(list_user_sessions(conn, "user-alice")) == 1
+
+
+def test_sessions_api_serves_and_kicks(
+    database: Database, tmp_path: Path
+) -> None:
+    """W33: GET/POST /auth/sessions via the unified auth path; a `usr_`
+    key manages the same list; another user's session is a 404."""
+
+    from fastapi.testclient import TestClient
+
+    from control_plane import ControlPlaneConfig as Cfg, Database as Db, create_app
+    from control_plane.user_keys import issue_user_key
+
+    fresh = Db(tmp_path / "cp.db")
+    fresh.initialize()
+    with fresh.connect() as conn, conn:
+        create_organization(conn, "Acme", org_id="org-acme")
+        create_user(
+            conn, "org-acme", "alice", user_id="user-alice",
+            password_hash=hash_password("alice-pass-2026"),
+        )
+        create_user(
+            conn, "org-acme", "mallory", user_id="user-mallory",
+            password_hash=hash_password("mallory-pass-1"),
+        )
+        alice = issue_session(conn, "user-alice", idp="local", ttl_seconds=3600).token
+        alice_other = issue_session(
+            conn, "user-alice", idp="local", ttl_seconds=3600
+        ).token
+        mallory = issue_session(
+            conn, "user-mallory", idp="local", ttl_seconds=3600
+        ).token
+        mallory_session_id = issue_session(
+            conn, "user-mallory", idp="local", ttl_seconds=3600
+        )
+        key = issue_user_key(conn, org_id="org-acme", user_id="user-alice", name="mgr").token
+
+    with TestClient(create_app(Cfg(database_path=tmp_path / "cp.db"))) as client:
+        listed = client.get("/auth/sessions", headers={"Authorization": f"Bearer {alice}"})
+        assert listed.status_code == 200
+        ids = [row["id"] for row in listed.json()["sessions"]]
+        assert len(ids) == 2
+        assert all("token" not in row for row in listed.json()["sessions"])
+
+        # The `usr_` key reads the same identity's sessions.
+        via_key = client.get("/auth/sessions", headers={"Authorization": f"Bearer {key}"})
+        assert via_key.status_code == 200
+        assert len(via_key.json()["sessions"]) == 2
+
+        # A foreign session id is a 404 (not a 403 — not-found semantics).
+        foreign = client.post(
+            f"/auth/sessions/{mallory_session_id.session_id}/revoke",
+            headers={"Authorization": f"Bearer {alice}"},
+        )
+        assert foreign.status_code == 404
+
+        # Kicking one's own other session: that token dies, this one lives.
+        other_id = next(
+            row["id"] for row in listed.json()["sessions"]
+            if row["id"] != _current_session_id(client, alice)
+        )
+        kick = client.post(
+            f"/auth/sessions/{other_id}/revoke",
+            headers={"Authorization": f"Bearer {alice}"},
+        )
+        assert kick.status_code == 200
+        dead = client.get("/auth/me", headers={"Authorization": f"Bearer {alice_other}"})
+        assert dead.status_code == 401
+        alive = client.get("/auth/me", headers={"Authorization": f"Bearer {alice}"})
+        assert alive.status_code == 200
+        untouched = client.get("/auth/me", headers={"Authorization": f"Bearer {mallory}"})
+        assert untouched.status_code == 200
+
+
+def _current_session_id(client: TestClient, token: str) -> str:
+    me = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"}).json()
+    return me["session_id"]
 
 
 def test_local_login_can_be_disabled_and_rejects_disabled_users(

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The System page's "move to a single Hermes" card and the poll reading behind it.
+// The System page's "move to a single LingGenAI" card and the poll reading behind it.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
@@ -133,14 +133,14 @@ describe("BackendMigrationCard", () => {
 
     await render(planWith(blockerOnly, { ...none, state: "rolled_back", started_at: 10, message: "verify failed; rolled back" }));
     expect(container.querySelector('[data-slot="backend-migration-rolled-back"]')).not.toBeNull();
-    expect(container.textContent).not.toContain("An older Hermes server is running");
+    expect(container.textContent).not.toContain("An older LingGenAI server is running");
     expect(moveButton()).toBeUndefined();
   });
 
   it("says what was found in plain words and offers the move", async () => {
     await render(planWith({}));
     expect(container.textContent).toContain(
-      "An older Hermes server is running on port 9119. Phones and browsers that use it talk to a second copy of Hermes.",
+      "An older LingGenAI server is running on port 9119. Phones and browsers that use it talk to a second copy of LingGenAI.",
     );
     expect(container.textContent).toContain("The same username and password keep working.");
     expect(moveButton()?.disabled).toBe(false);
@@ -522,7 +522,7 @@ describe("BackendMigrationCard", () => {
     // The engine may leave the address out of a record: the card never prints "null".
     await render(planWith({ nothing_to_do: true }, { ...none, state: "done", started_at: 100, new_address: null }));
     expect(container.querySelector('[data-slot="backend-migration-done"]')?.textContent).toContain(
-      "Hermes now answers at the same address",
+      "LingGenAI now answers at the same address",
     );
     await act(async () => root.unmount());
     container.remove();
@@ -546,7 +546,7 @@ describe("BackendMigrationCard", () => {
   });
 
   it("shows a manual plan's own steps in order, as given, only when nothing blocks it", async () => {
-    const steps = ["hermes -p work config set webapp.port 9119", "move \"Hermes Dashboard.lnk\" %TEMP%\\"];
+    const steps = ["hermes -p work config set webapp.port 9119", "move \"LingGenAI Dashboard.lnk\" %TEMP%\\"];
     const manual = {
       unsupported: [{ supervisor: "startup", unit: null, instructions: "Run the steps below.", steps }],
     };
@@ -563,7 +563,7 @@ describe("BackendMigrationCard", () => {
 
   it("never prints an unknown new address", async () => {
     await render(planWith({ new_address: null }));
-    expect(container.textContent).toContain("Hermes itself takes over its address.");
+    expect(container.textContent).toContain("LingGenAI itself takes over its address.");
     expect(container.textContent).not.toContain("null");
   });
 
@@ -887,7 +887,7 @@ describe("BackendMigrationCard says what the browser gets before the move is con
       [{ ...none, state: "done", started_at: 100, new_address: "127.0.0.1:9119" }]);
     await render(planWith(loopback));
     expect(container.textContent).toContain(
-      "127.0.0.1:9119 then serves the Hermes web app (the browser version of Hermes Desktop), not this dashboard: "
+      "127.0.0.1:9119 then serves the LingGenAI web app (the browser version of LingGenAI Desktop), not this dashboard: "
       + "this dashboard's pages (Sessions, Analytics, Logs, Cron, Skills, Plugins, MCP, Channels, Pairing, Config, Keys, "
       + "System and its other pages) are not served there.",
     );
@@ -897,7 +897,7 @@ describe("BackendMigrationCard says what the browser gets before the move is con
     await act(async () => moveButton()!.click());
     const dialog = document.body.textContent ?? "";
     expect(dialog).toContain(
-      "Afterwards 127.0.0.1:9119 serves the Hermes web app instead of this dashboard, and this dashboard's pages are "
+      "Afterwards 127.0.0.1:9119 serves the LingGenAI web app instead of this dashboard, and this dashboard's pages are "
       + "not part of it. No sign-in is set up on this loopback address: open the web app by running hermes -p work "
       + "webapp on this computer.",
     );
@@ -933,7 +933,7 @@ describe("BackendMigrationCard says what the browser gets before the move is con
 
   it("keeps the sign-in sentence, without hermes webapp, for an address that asks for sign-in", async () => {
     await render(planWith({}));
-    expect(container.textContent).toContain("0.0.0.0:9119 then serves the Hermes web app");
+    expect(container.textContent).toContain("0.0.0.0:9119 then serves the LingGenAI web app");
     expect(container.textContent).toContain(
       "To keep this dashboard at this address, do not move it. After a finished move, "
       + "hermes -p work gateway migrate --backends --restore on this computer puts it back.",
@@ -941,7 +941,7 @@ describe("BackendMigrationCard says what the browser gets before the move is con
     await act(async () => moveButton()!.click());
     const dialog = document.body.textContent ?? "";
     expect(dialog).toContain(
-      "Afterwards 0.0.0.0:9119 serves the Hermes web app instead of this dashboard, and this dashboard's pages are "
+      "Afterwards 0.0.0.0:9119 serves the LingGenAI web app instead of this dashboard, and this dashboard's pages are "
       + "not part of it. Sign in again at this same address.",
     );
     expect(dialog).toContain(restore);

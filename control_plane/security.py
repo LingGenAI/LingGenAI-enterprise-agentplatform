@@ -66,9 +66,34 @@ def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+#: W30 local-password baseline. An EMPTY password is fine (an SSO-only user);
+#: the policy only speaks when a password exists at all.
+MIN_PASSWORD_LENGTH = 10
+
+
+def validate_password_strength(password: str | None) -> str | None:
+    """None when the password clears the baseline, else the refusal reason.
+
+    Checked at the EXTERNAL entry (the user-create API); internal callers
+    (seed scripts, admin tooling) are trusted and bypass it.
+    """
+
+    if not password:
+        return None  # SSO-only user: no local secret to judge
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return f"password must be at least {MIN_PASSWORD_LENGTH} characters"
+    if not any(char.isalpha() for char in password) or not any(
+        char.isdigit() for char in password
+    ):
+        return "password must contain both letters and digits"
+    return None
+
+
 __all__ = [
+    "MIN_PASSWORD_LENGTH",
     "hash_password",
     "new_session_token",
     "token_digest",
+    "validate_password_strength",
     "verify_password",
 ]

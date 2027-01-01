@@ -102,6 +102,8 @@ export const createUser = (input: { username: string; password?: string; team_id
   api("POST", "/users", input);
 export const setUserStatus = (id: string, status: string) =>
   api("POST", `/users/${id}/status`, { status });
+export const resetUserPassword = (id: string, newPassword: string) =>
+  api("POST", `/users/${id}/password-reset`, { new_password: newPassword });
 export const assignRole = (userId: string, role: string, action: "assign" | "revoke") =>
   api("POST", `/users/${userId}/roles`, { role, action });
 
@@ -141,6 +143,260 @@ export const createCredential = (input: { provider: string; label: string; secre
   api("POST", "/credentials", input);
 export const setCredentialStatus = (id: string, status: string) =>
   api("POST", `/credentials/${id}/status`, { status });
+
+export interface AgentItem {
+  id: string;
+  org_id: string;
+  name: string;
+  description: string;
+  owner_id: string;
+  owner_username: string | null;
+  sponsor_id: string | null;
+  sponsor_username: string | null;
+  team_id: string | null;
+  team_name: string | null;
+  cost_center: string;
+  risk_tier: string;
+  version: string;
+  lifecycle_state: string;
+  blueprint: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+  /** W12 heartbeat channel: runtime liveness + reported capabilities. */
+  last_seen_at?: string | null;
+  runtime_capabilities?: Record<string, unknown> | null;
+}
+
+export interface AgentLifecycleEvent {
+  id: number;
+  agent_id: string;
+  from_state: string | null;
+  to_state: string;
+  actor_id: string;
+  reason: string;
+  created_at: string;
+}
+
+export interface AgentCreateBody {
+  name: string;
+  description?: string;
+  cost_center?: string;
+  risk_tier?: string;
+  version?: string;
+  sponsor_id?: string | null;
+  team_id?: string | null;
+  blueprint?: Record<string, unknown>;
+}
+
+export const listAgents = () => api<{ agents: AgentItem[] }>("GET", "/agents");
+export const createAgent = (body: AgentCreateBody) => api<AgentItem>("POST", "/agents", body);
+export const transitionAgent = (id: string, toState: string, reason = "") =>
+  api<AgentItem>("POST", `/agents/${encodeURIComponent(id)}/transition`, {
+    to_state: toState,
+    reason,
+  });
+export const agentEvents = (id: string) =>
+  api<{ events: AgentLifecycleEvent[] }>("GET", `/agents/${encodeURIComponent(id)}/events`);
+
+export interface ContextCandidateItem {
+  id: string;
+  org_id: string;
+  author_id: string;
+  title: string;
+  content: string;
+  kind: string;
+  scope: string;
+  status: string;
+  reviewer_id: string | null;
+  created_at: string;
+  decided_at: string | null;
+}
+
+export const listCandidates = (box: "mine" | "inbox", status?: string) => {
+  const params = new URLSearchParams({ box });
+  if (status) params.set("status", status);
+  return api<{ candidates: ContextCandidateItem[] }>("GET", `/context/candidates?${params}`);
+};
+export const decideCandidate = (id: string, approved: boolean) =>
+  api<ContextCandidateItem>("POST", `/context/candidates/${encodeURIComponent(id)}/decision`, {
+    approved,
+  });
+
+export interface PolicyRuleItem {
+  id: string;
+  org_id: string;
+  name: string;
+  description: string;
+  action: string;
+  resource: string;
+  effect: "allow" | "ask" | "block";
+  enabled: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  agent_id?: string | null;
+}
+
+export const listRules = () => api<{ rules: PolicyRuleItem[] }>("GET", "/policy/rules");
+export const createRule = (input: {
+  name: string;
+  action: string;
+  effect: string;
+  resource?: string;
+  description?: string;
+  agent_id?: string;
+}) => api<PolicyRuleItem>("POST", "/policy/rules", input);
+export const toggleRule = (id: string, enabled: boolean) =>
+  api<PolicyRuleItem>("PATCH", `/policy/rules/${encodeURIComponent(id)}`, { enabled });
+export const deleteRule = (id: string) =>
+  api<{ deleted: boolean }>("DELETE", `/policy/rules/${encodeURIComponent(id)}`);
+
+export interface ManagedSettings {
+  agent_token_max_ttl: number;
+  delegation_max_ttl: number;
+  locked_tools?: string[];
+  max_runtime_mode?: string;
+  configured: boolean;
+  defaults?: { agent_token_max_ttl: number; delegation_max_ttl: number };
+}
+
+export const fetchManagedSettings = () =>
+  api<ManagedSettings>("GET", "/managed-settings");
+export const putManagedSettings = (input: {
+  agent_token_max_ttl?: number;
+  delegation_max_ttl?: number;
+  locked_tools?: string[];
+  max_runtime_mode?: string;
+}) => api<ManagedSettings>("PUT", "/managed-settings", input);
+
+export interface NotificationItem {
+  id: string;
+  org_id: string;
+  recipient_id: string;
+  kind: string;
+  agent_id: string | null;
+  title: string;
+  detail: Record<string, unknown>;
+  created_at: string;
+  read_at: string | null;
+}
+
+export const fetchNotifications = () =>
+  api<{ notifications: NotificationItem[]; unread: number }>("GET", "/notifications");
+export const markNotificationRead = (id: string) =>
+  api<{ read: boolean }>(
+    "POST",
+    `/notifications/${encodeURIComponent(id)}/read`,
+    {},
+  );
+
+/** W26：管理台 org 维度用户密钥治理（users.manage）。 */
+export interface AdminUserKeyItem {
+  id: string;
+  user_id: string;
+  username: string;
+  name: string;
+  key_hint: string;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  use_count: number;
+}
+
+export const listOrgUserKeys = () =>
+  api<{ keys: AdminUserKeyItem[] }>("GET", "/admin/user-keys");
+export const revokeOrgUserKey = (keyId: string) =>
+  api<{ revoked: boolean; owner_id: string }>(
+    "POST",
+    `/admin/user-keys/${encodeURIComponent(keyId)}/revoke`,
+    {},
+  );
+
+/** W32：管理员发布全员公告。 */
+export const sendAnnouncement = (input: { title: string; detail?: string }) =>
+  api<{ sent: boolean; recipients: number }>("POST", "/admin/announcements", input);
+
+export interface AgentTokenItem {
+  id: string;
+  agent_id: string;
+  org_id: string;
+  key_hint: string;
+  device_id: string;
+  issued_by: string;
+  issued_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  use_count: number;
+}
+
+export interface IssuedToken {
+  id: string;
+  agent_id: string;
+  org_id: string;
+  /** 明文只在签发响应出现一次（后端不再回显）。 */
+  token: string;
+  expires_at: string;
+}
+
+export const issueAgentToken = (agentId: string, ttlSeconds = 3600) =>
+  api<IssuedToken>("POST", `/agents/${encodeURIComponent(agentId)}/tokens`, {
+    ttl_seconds: ttlSeconds,
+  });
+export const listAgentTokens = (agentId: string) =>
+  api<{ tokens: AgentTokenItem[] }>("GET", `/agents/${encodeURIComponent(agentId)}/tokens`);
+export const revokeAgentToken = (tokenId: string) =>
+  api<{ revoked: boolean }>("POST", `/agents/tokens/${encodeURIComponent(tokenId)}/revoke`, {});
+
+export interface DelegationItem {
+  id: string;
+  org_id: string;
+  from_agent_id: string;
+  to_agent_id: string;
+  scope: string;
+  key_hint: string;
+  issued_by: string;
+  issued_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  use_count: number;
+  parent_delegation_id?: string | null;
+  depth?: number;
+}
+
+export interface IssuedDelegation {
+  id: string;
+  from_agent_id: string;
+  to_agent_id: string;
+  org_id: string;
+  scope: string;
+  /** 明文只在签发响应出现一次（后端不再回显）。 */
+  token: string;
+  expires_at: string;
+}
+
+export const grantDelegation = (
+  fromAgentId: string,
+  input: { to_agent_id: string; scope: string; ttl_seconds?: number },
+) =>
+  api<IssuedDelegation>(
+    "POST",
+    `/agents/${encodeURIComponent(fromAgentId)}/delegations`,
+    input,
+  );
+export const listDelegations = (agentId: string) =>
+  api<{ delegations: DelegationItem[] }>(
+    "GET",
+    `/agents/${encodeURIComponent(agentId)}/delegations`,
+  );
+export const revokeDelegation = (delegationId: string) =>
+  api<{ revoked: boolean }>(
+    "POST",
+    `/agents/delegations/${encodeURIComponent(delegationId)}/revoke`,
+    {},
+  );
 
 export const licenseStatus = () => api<LicenseState>("GET", "/license/status");
 export const activateLicense = (document: Record<string, unknown>) =>
@@ -225,6 +481,9 @@ export interface ApprovalItem {
   flow_id: string;
   org_id: string;
   requester_id: string;
+  /** W6：`agent` 表示由智能体发起（requester_id 是其 owner，人类责任人）。 */
+  requester_type?: "user" | "agent";
+  requester_agent_id?: string | null;
   payload: Record<string, unknown>;
   status: string;
   expires_at: string;

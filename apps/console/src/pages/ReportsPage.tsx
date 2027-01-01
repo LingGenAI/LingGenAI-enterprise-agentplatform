@@ -53,6 +53,8 @@ export default function ReportsPage() {
               <option value="team">部门</option>
               <option value="user">用户</option>
               <option value="model">模型</option>
+              <option value="agent">智能体</option>
+              <option value="cost_center">成本中心</option>
             </select>
           </Field>
           <Field label="开始日期">

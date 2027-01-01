@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from .audit import record_event
+from .notifications import notify
 from .push_relay import deliver_task_cards
 from .rbac import user_role_names
 
@@ -39,6 +40,8 @@ class ApprovalRequest:
     payload: dict
     status: str
     expires_at: str
+    requester_type: str = "user"
+    requester_agent_id: str | None = None
 
 
 def define_flow(
@@ -87,21 +90,45 @@ def request_approval(
     trigger: str,
     requester_id: str,
     payload: dict,
+    requester_type: str = "user",
+    requester_agent_id: str | None = None,
     now: datetime | None = None,
 ) -> ApprovalRequest:
-    """Open a pending request. Raises when no flow governs this trigger."""
+    """Open a pending request. Raises when no flow governs this trigger.
+
+    An agent-initiated request (A1-4) still names a human ``requester_id`` —
+    the agent's owner, the accountable party — while ``requester_type`` and
+    ``requester_agent_id`` record the machine origin.
+    """
 
     flow = flow_for_trigger(conn, org_id, trigger)
     if flow is None:
         raise ApprovalError(f"no approval flow for trigger {trigger}", status_code=404)
+    if requester_type not in ("user", "agent"):
+        raise ApprovalError("requester_type must be user or agent")
+    if requester_type == "agent" and not requester_agent_id:
+        raise ApprovalError("requester_agent_id is required for agent requests")
+    if requester_type == "user" and requester_agent_id is not None:
+        raise ApprovalError("requester_agent_id is only valid for agent requests")
     request_id = f"appr_{uuid.uuid4().hex}"
     expires_at = (now or datetime.now(UTC)) + timedelta(seconds=flow[2])
     conn.execute(
         """
-        INSERT INTO approval_requests (id, flow_id, org_id, requester_id, payload_json, expires_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO approval_requests
+            (id, flow_id, org_id, requester_id, payload_json, expires_at,
+             requester_type, requester_agent_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (request_id, flow[0], org_id, requester_id, json.dumps(payload), expires_at.isoformat()),
+        (
+            request_id,
+            flow[0],
+            org_id,
+            requester_id,
+            json.dumps(payload),
+            expires_at.isoformat(),
+            requester_type,
+            requester_agent_id,
+        ),
     )
     record_event(
         conn,
@@ -110,19 +137,54 @@ def request_approval(
         org_id=org_id,
         target=request_id,
         detail={"trigger": trigger},
+        initiator_type=requester_type,
+        initiator_id=requester_agent_id or requester_id,
+        agent_chain=[requester_agent_id] if requester_agent_id else None,
     )
+    # W27: the approvers learn a decision is waiting — from their inbox,
+    # not by polling the approval box. Every pending request notifies each
+    # holder of the flow's approver role exactly once (builtin roles match
+    # via the org_id-NULL pattern shared with notifications.py).
+    payload_head = json.dumps(payload, ensure_ascii=False).replace("\n", " ")[:60]
+    for (approver_id,) in conn.execute(
+        """
+        SELECT DISTINCT ur.user_id
+        FROM user_roles ur
+        JOIN roles r ON r.id = ur.role_id
+        WHERE r.name = ? AND (r.org_id = ? OR (r.org_id IS NULL AND r.builtin = 1))
+        """,
+        (flow[1], org_id),
+    ).fetchall():
+        notify(
+            conn,
+            org_id=org_id,
+            recipient_id=approver_id,
+            kind="approval.pending",
+            title=f"待审批：{trigger}（{payload_head}）",
+            detail={"request_id": request_id, "trigger": trigger},
+        )
     return get_request(conn, request_id)
 
 
 def get_request(conn: sqlite3.Connection, request_id: str) -> ApprovalRequest:
     row = conn.execute(
-        "SELECT id, flow_id, org_id, requester_id, payload_json, status, expires_at "
-        "FROM approval_requests WHERE id = ?",
+        "SELECT id, flow_id, org_id, requester_id, payload_json, status, expires_at, "
+        "requester_type, requester_agent_id FROM approval_requests WHERE id = ?",
         (request_id,),
     ).fetchone()
     if row is None:
         raise ApprovalError("approval request not found", status_code=404)
-    return ApprovalRequest(row[0], row[1], row[2], row[3], json.loads(row[4]), row[5], row[6])
+    return ApprovalRequest(
+        row[0],
+        row[1],
+        row[2],
+        row[3],
+        json.loads(row[4]),
+        row[5],
+        row[6],
+        row[7],
+        row[8],
+    )
 
 
 def _is_expired(request: ApprovalRequest, now: datetime) -> bool:
@@ -155,6 +217,10 @@ def decide(
 
     request = get_request(conn, request_id)
     _require_approver(conn, request, approver_id)
+    if approver_id == request.requester_id:
+        # A1-4 separation of duties: the accountable requester (an agent's
+        # owner for agent-initiated requests) never decides their own request.
+        raise ApprovalError("requester may not decide their own request", status_code=403)
     moment = now or datetime.now(UTC)
     if request.status != "pending":
         raise ApprovalError(f"request is {request.status}, not pending", status_code=409)
@@ -171,6 +237,14 @@ def decide(
         actor_id=approver_id,
         org_id=request.org_id,
         target=request_id,
+        initiator_type=request.requester_type,
+        initiator_id=(
+            request.requester_agent_id or request.requester_id
+        ),
+        on_behalf_of=request.requester_agent_id,
+        agent_chain=[request.requester_agent_id]
+        if request.requester_agent_id
+        else None,
     )
     # 通知申请人（R6.4/R11.5）：任务卡片入库，推送唤醒由部署方 sender 扩展。
     deliver_task_cards(
@@ -197,19 +271,37 @@ def cancel(conn: sqlite3.Connection, request_id: str, *, requester_id: str) -> N
 
 
 def expire_due(conn: sqlite3.Connection, *, now: datetime | None = None) -> list[str]:
-    """Timeout sweep: pending requests past expiry become expired (deny)."""
+    """Timeout sweep: pending requests past expiry become expired (deny).
 
-    moment = (now or datetime.now(UTC)).isoformat()
+    The requester is notified in the same transaction (W23): a decision that
+    timed out fails closed, and the human waiting on it learns that from
+    their inbox instead of re-probing the approval box.
+    """
+
+    moment = now or datetime.now(UTC)
     rows = conn.execute(
-        "SELECT id, org_id, requester_id FROM approval_requests "
-        "WHERE status = 'pending' AND expires_at <= ?",
-        (moment,),
+        """
+        SELECT ar.id, ar.org_id, ar.requester_id, f.trigger,
+               substr(replace(coalesce(ar.payload_json, '{}'), char(10), ' '), 1, 60)
+        FROM approval_requests ar
+        JOIN approval_flows f ON f.id = ar.flow_id
+        WHERE ar.status = 'pending' AND ar.expires_at <= ?
+        """,
+        (moment.isoformat(),),
     ).fetchall()
-    for request_id, org_id, requester_id in rows:
+    for request_id, org_id, requester_id, trigger, payload_head in rows:
         conn.execute("UPDATE approval_requests SET status = 'expired' WHERE id = ?", (request_id,))
         record_event(
             conn, action="approval.expired", actor_id=requester_id,
             org_id=org_id, target=request_id,
+        )
+        notify(
+            conn,
+            org_id=org_id,
+            recipient_id=requester_id,
+            kind="approval.expired",
+            title=f"审批已超时：{trigger or 'approval'}（{payload_head}）",
+            detail={"request_id": request_id, "trigger": trigger},
         )
     return [row[0] for row in rows]
 

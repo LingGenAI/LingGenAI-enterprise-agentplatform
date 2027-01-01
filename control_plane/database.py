@@ -381,6 +381,298 @@ MIGRATIONS = (
             "CREATE INDEX idx_device_tasks_pending ON device_tasks (device_id, status)",
         ),
     ),
+    Migration(
+        version=12,
+        name="trial_lifecycle",
+        statements=(
+            "ALTER TABLE users ADD COLUMN trial_status TEXT",
+            "ALTER TABLE users ADD COLUMN trial_expires_at TEXT",
+            """
+            CREATE TABLE trial_invites (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                code_hash TEXT NOT NULL UNIQUE,
+                role TEXT NOT NULL DEFAULT 'user',
+                trial_days INTEGER NOT NULL,
+                max_uses INTEGER NOT NULL DEFAULT 1,
+                used_count INTEGER NOT NULL DEFAULT 0,
+                expires_at TEXT NOT NULL,
+                created_by TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                revoked_at TEXT
+            )
+            """,
+            "CREATE INDEX idx_trial_invites_org ON trial_invites (org_id)",
+            "CREATE INDEX idx_users_trial_expiry ON users (trial_expires_at)",
+        ),
+    ),
+    Migration(
+        version=13,
+        name="tenant_runtime_policies",
+        statements=(
+            """
+            CREATE TABLE tenant_runtime_policies (
+                scope TEXT NOT NULL,
+                scope_id TEXT NOT NULL,
+                backend TEXT NOT NULL DEFAULT 'docker',
+                network_mode TEXT NOT NULL DEFAULT 'egress',
+                enforce_egress INTEGER NOT NULL DEFAULT 1,
+                cpu REAL NOT NULL DEFAULT 1.0,
+                memory_mb INTEGER NOT NULL DEFAULT 2048,
+                disk_mb INTEGER NOT NULL DEFAULT 10240,
+                updated_by TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (scope, scope_id)
+            )
+            """,
+            "CREATE INDEX idx_tenant_runtime_org ON tenant_runtime_policies (scope, scope_id)",
+        ),
+    ),
+    Migration(
+        version=14,
+        name="agent_registry_and_context_candidates",
+        statements=(
+            """
+            CREATE TABLE agents (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                owner_id TEXT NOT NULL REFERENCES users(id),
+                sponsor_id TEXT REFERENCES users(id),
+                team_id TEXT REFERENCES teams(id) ON DELETE SET NULL,
+                cost_center TEXT NOT NULL DEFAULT '',
+                risk_tier TEXT NOT NULL DEFAULT 'medium',
+                version TEXT NOT NULL DEFAULT '0.1.0',
+                lifecycle_state TEXT NOT NULL DEFAULT 'draft',
+                blueprint TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_agents_org ON agents (org_id, lifecycle_state)",
+            """
+            CREATE TABLE agent_lifecycle_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+                org_id TEXT NOT NULL,
+                from_state TEXT,
+                to_state TEXT NOT NULL,
+                actor_id TEXT NOT NULL,
+                reason TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            "CREATE INDEX idx_agent_events_agent ON agent_lifecycle_events (agent_id)",
+            """
+            CREATE TABLE context_candidates (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                author_id TEXT NOT NULL REFERENCES users(id),
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'fact',
+                scope TEXT NOT NULL DEFAULT 'team',
+                status TEXT NOT NULL DEFAULT 'pending',
+                reviewer_id TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                decided_at TEXT
+            )
+            """,
+            "CREATE INDEX idx_context_candidates_org ON context_candidates (org_id, status)",
+        ),
+    ),
+    Migration(
+        version=15,
+        name="agent_tokens_and_policy_rules",
+        statements=(
+            """
+            CREATE TABLE agent_tokens (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                key_hint TEXT NOT NULL,
+                issued_by TEXT NOT NULL REFERENCES users(id),
+                device_id TEXT NOT NULL DEFAULT '',
+                issued_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                last_used_at TEXT,
+                use_count INTEGER NOT NULL DEFAULT 0
+            )
+            """,
+            "CREATE INDEX idx_agent_tokens_agent ON agent_tokens (agent_id, revoked_at)",
+            "CREATE INDEX idx_agent_tokens_org ON agent_tokens (org_id)",
+            """
+            CREATE TABLE policy_rules (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                action TEXT NOT NULL,
+                resource TEXT NOT NULL DEFAULT '*',
+                effect TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_by TEXT NOT NULL REFERENCES users(id),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_policy_rules_org ON policy_rules (org_id, enabled)",
+        ),
+    ),
+    Migration(
+        version=16,
+        name="agent_action_approvals_and_usage_agent",
+        statements=(
+            """
+            ALTER TABLE approval_requests ADD COLUMN requester_type TEXT NOT NULL DEFAULT 'user'
+            """,
+            """
+            ALTER TABLE approval_requests ADD COLUMN requester_agent_id TEXT REFERENCES agents(id)
+            """,
+            "CREATE INDEX idx_approval_requests_agent ON approval_requests (requester_agent_id)",
+            "ALTER TABLE usage_records ADD COLUMN agent_id TEXT REFERENCES agents(id)",
+            "CREATE INDEX idx_usage_records_agent ON usage_records (agent_id)",
+        ),
+    ),
+    Migration(
+        version=17,
+        name="agent_delegations",
+        statements=(
+            """
+            CREATE TABLE agent_delegations (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                from_agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+                to_agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL UNIQUE,
+                key_hint TEXT NOT NULL,
+                scope TEXT NOT NULL,
+                issued_by TEXT NOT NULL REFERENCES users(id),
+                issued_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                last_used_at TEXT,
+                use_count INTEGER NOT NULL DEFAULT 0,
+                CHECK (from_agent_id <> to_agent_id)
+            )
+            """,
+            "CREATE INDEX idx_agent_delegations_from ON agent_delegations (from_agent_id, revoked_at)",
+            "CREATE INDEX idx_agent_delegations_to ON agent_delegations (to_agent_id, revoked_at)",
+        ),
+    ),
+    Migration(
+        version=18,
+        name="managed_settings",
+        statements=(
+            """
+            CREATE TABLE managed_settings (
+                org_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+                agent_token_max_ttl INTEGER,
+                delegation_max_ttl INTEGER,
+                updated_by TEXT NOT NULL REFERENCES users(id),
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+        ),
+    ),
+    Migration(
+        version=19,
+        name="agent_heartbeat",
+        statements=(
+            "ALTER TABLE agents ADD COLUMN last_seen_at TEXT",
+            "ALTER TABLE agents ADD COLUMN runtime_capabilities TEXT NOT NULL DEFAULT ''",
+        ),
+    ),
+    Migration(
+        version=20,
+        name="notifications",
+        statements=(
+            """
+            CREATE TABLE notifications (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL,
+                agent_id TEXT,
+                title TEXT NOT NULL,
+                detail_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                read_at TEXT
+            )
+            """,
+            "CREATE INDEX idx_notifications_recipient ON notifications (recipient_id, read_at)",
+            "CREATE INDEX idx_notifications_org ON notifications (org_id, kind)",
+        ),
+    ),
+    Migration(
+        version=21,
+        name="managed_locked_tools",
+        statements=(
+            "ALTER TABLE managed_settings ADD COLUMN locked_tools TEXT NOT NULL DEFAULT ''",
+        ),
+    ),
+    Migration(
+        version=22,
+        name="delegation_chains",
+        statements=(
+            "ALTER TABLE agent_delegations ADD COLUMN parent_delegation_id TEXT "
+            "REFERENCES agent_delegations(id)",
+            "CREATE INDEX idx_delegations_parent ON agent_delegations (parent_delegation_id)",
+        ),
+    ),
+    Migration(
+        version=23,
+        name="agent_scoped_policy_rules",
+        statements=(
+            "ALTER TABLE policy_rules ADD COLUMN agent_id TEXT REFERENCES agents(id) "
+            "ON DELETE CASCADE",
+            "CREATE INDEX idx_policy_rules_agent ON policy_rules (org_id, agent_id)",
+        ),
+    ),
+    Migration(
+        version=24,
+        name="user_api_keys",
+        statements=(
+            """
+            CREATE TABLE user_api_keys (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                key_hint TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                last_used_at TEXT,
+                use_count INTEGER NOT NULL DEFAULT 0
+            )
+            """,
+            "CREATE INDEX idx_user_api_keys_user ON user_api_keys (user_id, revoked_at)",
+        ),
+    ),
+    Migration(
+        version=25,
+        name="managed_max_runtime_mode",
+        statements=(
+            "ALTER TABLE managed_settings ADD COLUMN max_runtime_mode TEXT "
+            "NOT NULL DEFAULT ''",
+        ),
+    ),
+    Migration(
+        version=26,
+        name="login_lockout",
+        statements=(
+            "ALTER TABLE users ADD COLUMN failed_login_count INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE users ADD COLUMN locked_until TEXT",
+        ),
+    ),
 )
 
 _SCHEMA_MIGRATIONS_DDL = """
@@ -404,11 +696,17 @@ class Database:
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
-        """Open a connection with foreign-key enforcement, then close it."""
+        """Open a connection with foreign-key enforcement, then close it.
 
-        connection = sqlite3.connect(self._path)
+        ``busy_timeout`` makes short writer/writer overlaps (an HTTP request
+        racing the background trial sweeper) wait instead of surfacing a
+        spurious ``database is locked`` error to the caller.
+        """
+
+        connection = sqlite3.connect(self._path, timeout=30)
         try:
             connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA busy_timeout = 30000")
             yield connection
         finally:
             connection.close()
@@ -418,6 +716,8 @@ class Database:
 
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as connection:
+            # WAL lets readers proceed while the background sweeper writes.
+            connection.execute("PRAGMA journal_mode = WAL")
             with connection:
                 connection.execute(_SCHEMA_MIGRATIONS_DDL)
                 for migration in MIGRATIONS:

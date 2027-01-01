@@ -50,12 +50,12 @@ export const fr: Translations = {
   },
 
   app: {
-    brand: "LingGenAI-enterprise-agent-platform",
-    brandShort: "HA",
+    brand: "LingGenAI",
+    brandShort: "LG",
     closeNavigation: "Fermer la navigation",
     closeModelTools: "Fermer modèle et outils",
     footer: {
-      org: "Nous Research",
+      org: "LingGenAI",
     },
     activeSessionsLabel: "Sessions actives:",
     gatewayStatusLabel: "État de la passerelle:",
@@ -97,7 +97,7 @@ export const fr: Translations = {
     activeProvider: "Fournisseur de mémoire actif",
     noProvider: "aucun — intégré uniquement",
     builtinLayer: "Couche intégrée",
-    builtinNote: "MEMORY.md et USER.md sont la mémoire propre de Hermes, indépendante de tout fournisseur externe. Les deux sont chargés dans les sessions par défaut ; les options de configuration (memory.memory_enabled / memory.user_profile_enabled) désactivent chacun. Un fournisseur s'y ajoute ; il ne les remplace jamais.",
+    builtinNote: "MEMORY.md et USER.md sont la mémoire propre de LingGenAI, indépendante de tout fournisseur externe. Les deux sont chargés dans les sessions par défaut ; les options de configuration (memory.memory_enabled / memory.user_profile_enabled) désactivent chacun. Un fournisseur s'y ajoute ; il ne les remplace jamais.",
   },
 
   status: {
@@ -129,8 +129,8 @@ export const fr: Translations = {
     starting: "Démarrage",
     startedInBackground: "Démarré en arrière-plan — consultez les journaux pour la progression",
     stopped: "Arrêté",
-    updateHermes: "Mettre à jour Hermes",
-    updatingHermes: "Mise à jour de Hermes…",
+    updateHermes: "Mettre à jour LingGenAI",
+    updatingHermes: "Mise à jour de LingGenAI…",
     waitingForOutput: "En attente de la sortie…",
   },
 
@@ -343,7 +343,7 @@ export const fr: Translations = {
       "Enregistré — redémarrez la passerelle pour appliquer la modification.",
     forceReinstall: "Forcer la réinstallation (supprimer d'abord le dossier existant)",
     headline:
-      "Découvrez, installez, activez et mettez à jour les plugins Hermes (parité avec `hermes plugins`).",
+      "Découvrez, installez, activez et mettez à jour les plugins LingGenAI (parité avec `hermes plugins`).",
     identifierLabel: "URL Git ou owner/repo",
     inactive: "inactif",
     installBtn: "Installer",
@@ -464,7 +464,7 @@ export const fr: Translations = {
     showValue: "Afficher la valeur réelle",
     hideValue: "Masquer la valeur",
     customTitle: "Clés personnalisées",
-    customHint: "Variables d'environnement arbitraires stockées dans votre .env que Hermes ne reconnaît pas. Utilisez-les pour injecter des variables d'environnement pour des compétences, des serveurs MCP ou vos propres outils.",
+    customHint: "Variables d'environnement arbitraires stockées dans votre .env que LingGenAI ne reconnaît pas. Utilisez-les pour injecter des variables d'environnement pour des compétences, des serveurs MCP ou vos propres outils.",
     customConfigured: "{count} clé(s) personnalisée(s) définie(s)",
     addCustomKey: "Ajouter une clé personnalisée",
     customKeyName: "Nom de la variable",
@@ -528,11 +528,11 @@ export const fr: Translations = {
   achievements: {
     hero: {
       kicker: "Agentic Gamerscore",
-      title: "Hermes Achievements",
+      title: "LingGenAI Achievements",
       subtitle:
-        "Badges Hermes à collectionner, gagnés à partir de l'historique réel des sessions. Les succès connus non terminés sont affichés comme Découverts ; les succès secrets restent cachés jusqu'à l'apparition du premier comportement correspondant.",
+        "Badges LingGenAI à collectionner, gagnés à partir de l'historique réel des sessions. Les succès connus non terminés sont affichés comme Découverts ; les succès secrets restent cachés jusqu'à l'apparition du premier comportement correspondant.",
       scan_subtitle:
-        "Analyse de l'historique des sessions Hermes en cours. Le premier scan peut prendre 5 à 10 secondes sur les historiques volumineux.",
+        "Analyse de l'historique des sessions LingGenAI en cours. Le premier scan peut prendre 5 à 10 secondes sur les historiques volumineux.",
     },
     actions: {
       rescan: "Relancer le scan",
@@ -547,7 +547,7 @@ export const fr: Translations = {
       highest_tier: "Niveau le plus élevé",
       highest_tier_hint: "Copper → Silver → Gold → Diamond → Olympian",
       latest: "Dernier",
-      latest_hint_empty: "utilisez Hermes davantage",
+      latest_hint_empty: "utilisez LingGenAI davantage",
       none_yet: "Aucun pour l'instant",
     },
     state: {
@@ -578,10 +578,10 @@ export const fr: Translations = {
       tiers_header: "Niveaux",
       secret_header: "Succès secrets",
       secret_body:
-        "Les secrets cachent leur déclencheur exact. Dès qu'Hermes détecte un signal lié, la carte passe à Découvert et affiche son exigence.",
+        "Les secrets cachent leur déclencheur exact. Dès qu'LingGenAI détecte un signal lié, la carte passe à Découvert et affiche son exigence.",
       scan_status_header: "État du scan",
       scan_status_body:
-        "Hermes analyse l'historique local une seule fois, puis les cartes apparaîtront automatiquement. Rien n'est bloqué si cela prend quelques secondes.",
+        "LingGenAI analyse l'historique local une seule fois, puis les cartes apparaîtront automatiquement. Rien n'est bloqué si cela prend quelques secondes.",
       what_scanned_header: "Ce qui est analysé",
       what_scanned_body:
         "Sessions, appels d'outils, métadonnées du modèle, erreurs, succès et état de déblocage local.",
@@ -801,7 +801,7 @@ export const fr: Translations = {
   },
   channelsCatalog: {
     title: "Disponible à l’installation",
-    hint: "Plateformes de messagerie du catalogue de plugins Hermes. L’installation ajoute et active le plugin, puis ouvre sa configuration.",
+    hint: "Plateformes de messagerie du catalogue de plugins LingGenAI. L’installation ajoute et active le plugin, puis ouvre sa configuration.",
     badgeOfficial: "Officiel",
     badgeVerified: "Vérifié",
     disclosure: "Avertissement :",

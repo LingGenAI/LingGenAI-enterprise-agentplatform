@@ -45,43 +45,66 @@ export default function ApprovalsPage() {
         </div>
       </div>
 
-      <DataTable headers={["申请单", "申请人", "参数（原始，不可替换）", "状态", "操作"]}>
-        {requests.map((request) => (
-          <tr key={request.id}>
-            <td className="muted">{request.id}</td>
-            <td>{request.requester_id}</td>
-            <td className="muted" style={{ maxWidth: 320, wordBreak: "break-all" }}>
-              {JSON.stringify(request.payload)}
-            </td>
-            <td>
-              <StatusBadge status={request.status} />
-            </td>
-            <td>
-              <div className="actions">
-                {box === "inbox" && request.status === "pending" && (
-                  <>
-                    <button className="btn small" onClick={() => act(() => decideApproval(request.id, true))}>
-                      批准
+      <DataTable headers={["申请单", "申请人", "参数（原始，不可替换）", "状态", "截止", "操作"]}>
+        {requests.map((request) => {
+          const overdue =
+            request.status === "pending" &&
+            new Date(request.expires_at) <= new Date();
+          return (
+            <tr key={request.id}>
+              <td className="muted">{request.id}</td>
+              <td>
+                {request.requester_id}
+                {request.requester_type === "agent" && (
+                  <span
+                    className="badge"
+                    title={request.requester_agent_id ?? undefined}
+                    data-testid="agent-origin-badge"
+                  >
+                    智能体发起
+                  </span>
+                )}
+              </td>
+              <td className="muted" style={{ maxWidth: 320, wordBreak: "break-all" }}>
+                {JSON.stringify(request.payload)}
+              </td>
+              <td>
+                <StatusBadge status={request.status} />
+              </td>
+              <td>
+                {overdue ? (
+                  <StatusBadge status="已超时" />
+                ) : (
+                  <span className="muted">{request.expires_at}</span>
+                )}
+              </td>
+              <td>
+                <div className="actions">
+                  {box === "inbox" && request.status === "pending" && (
+                    <>
+                      <button className="btn small" onClick={() => act(() => decideApproval(request.id, true))}>
+                        批准
+                      </button>
+                      <button className="btn danger small" onClick={() => act(() => decideApproval(request.id, false))}>
+                        驳回
+                      </button>
+                    </>
+                  )}
+                  {box === "mine" && request.status === "approved" && (
+                    <button className="btn small" onClick={() => act(() => executeApproval(request.id))}>
+                      执行
                     </button>
-                    <button className="btn danger small" onClick={() => act(() => decideApproval(request.id, false))}>
-                      驳回
+                  )}
+                  {box === "mine" && request.status === "pending" && (
+                    <button className="btn secondary small" onClick={() => act(() => cancelApproval(request.id))}>
+                      取消
                     </button>
-                  </>
-                )}
-                {box === "mine" && request.status === "approved" && (
-                  <button className="btn small" onClick={() => act(() => executeApproval(request.id))}>
-                    执行
-                  </button>
-                )}
-                {box === "mine" && request.status === "pending" && (
-                  <button className="btn secondary small" onClick={() => act(() => cancelApproval(request.id))}>
-                    取消
-                  </button>
-                )}
-              </div>
-            </td>
-          </tr>
-        ))}
+                  )}
+                </div>
+              </td>
+            </tr>
+          );
+        })}
       </DataTable>
 
       <div className="card" style={{ marginTop: 16 }}>
@@ -99,9 +122,10 @@ export default function ApprovalsPage() {
           <Field label="名称">
             <input className="input" value={flow.name} onChange={(e) => setFlow({ ...flow, name: e.target.value })} required />
           </Field>
-          <Field label="触发器">
+            <Field label="触发器">
             <select className="input" value={flow.trigger} onChange={(e) => setFlow({ ...flow, trigger: e.target.value })} required>
               <option value="">选择…</option>
+              <option value="agent.action">agent.action（智能体动作需审批）</option>
               <option value="tool.high_risk">tool.high_risk（高危命令）</option>
               <option value="plugin.install">plugin.install（插件安装）</option>
               <option value="credential.issue">credential.issue（凭证签发）</option>

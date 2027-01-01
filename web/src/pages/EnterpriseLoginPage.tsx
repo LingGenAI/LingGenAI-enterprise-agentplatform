@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@nous-research/ui/ui/components/button";
 import { Spinner } from "@nous-research/ui/ui/components/spinner";
+import { LingGenBrand } from "@/components/LingGenBrand";
 import {
   isControlPlaneConfigured,
   localLogin,
@@ -60,8 +61,14 @@ export default function EnterpriseLoginPage() {
   return (
     <div className="flex min-h-dvh items-center justify-center bg-background-base p-6">
       <div className="w-full max-w-sm rounded-lg border border-current/15 bg-background-base p-8 shadow-sm">
+        <LingGenBrand className="mb-3" />
         <h1 className="text-xl font-semibold text-text-primary">{T.brand}</h1>
         <p className="mt-1 text-sm text-text-secondary">{T.loginSubtitle}</p>
+        {busy && (
+          <div className="brand-loader mt-4" role="progressbar" aria-label={T.submitting}>
+            <span className="brand-loader-bar" />
+          </div>
+        )}
 
         <form onSubmit={submit} className="mt-6 flex flex-col gap-4" aria-label={T.loginTitle}>
           <label className="flex flex-col gap-1 text-sm text-text-primary">

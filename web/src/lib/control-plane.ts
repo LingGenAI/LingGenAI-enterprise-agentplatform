@@ -15,6 +15,10 @@ export interface SessionInfo {
   org_id: string;
   idp: string;
   roles: string[];
+  /** Effective permission codes (`/auth/me`); absent on older control planes. */
+  permissions?: string[];
+  /** The caller's session id (`/auth/me`) — marks the current row (W33). */
+  session_id?: string;
 }
 
 export interface UsageRow {
@@ -159,6 +163,77 @@ export function fetchMe(fetchImpl?: FetchLike): Promise<SessionInfo> {
   return request("GET", "/auth/me", undefined, fetchImpl);
 }
 
+/** W31: self-service password change (old proof + new secret). */
+export function changePassword(
+  input: { current_password: string; new_password: string },
+  fetchImpl?: FetchLike,
+): Promise<{ changed: boolean }> {
+  return request("POST", "/auth/password", input, fetchImpl);
+}
+
+/** W33: the caller's own live sessions (ids only, never tokens). */
+export interface SessionItem {
+  id: string;
+  idp: string;
+  created_at: string;
+  expires_at: string;
+}
+
+export function listMySessions(
+  fetchImpl?: FetchLike,
+): Promise<{ sessions: SessionItem[] }> {
+  return request("GET", "/auth/sessions", undefined, fetchImpl);
+}
+
+export function revokeMySession(
+  sessionId: string,
+  fetchImpl?: FetchLike,
+): Promise<{ revoked: boolean }> {
+  return request(
+    "POST",
+    `/auth/sessions/${encodeURIComponent(sessionId)}/revoke`,
+    {},
+    fetchImpl,
+  );
+}
+
+/** W25: self-service API keys — the plaintext appears only at issue. */
+export interface UserKeyItem {
+  id: string;
+  name: string;
+  key_hint: string;
+  created_at: string;
+  expires_at: string;
+  revoked_at: string | null;
+  last_used_at: string | null;
+  use_count: number;
+}
+
+export interface IssuedUserKeyView {
+  id: string;
+  name: string;
+  token: string;
+  expires_at: string;
+}
+
+export function listUserKeys(fetchImpl?: FetchLike): Promise<{ keys: UserKeyItem[] }> {
+  return request("GET", "/auth/keys", undefined, fetchImpl);
+}
+
+export function issueUserKey(
+  input: { name: string; ttl_seconds?: number },
+  fetchImpl?: FetchLike,
+): Promise<IssuedUserKeyView> {
+  return request("POST", "/auth/keys", input, fetchImpl);
+}
+
+export function revokeUserKey(
+  keyId: string,
+  fetchImpl?: FetchLike,
+): Promise<{ revoked: boolean }> {
+  return request("POST", `/auth/keys/${encodeURIComponent(keyId)}/revoke`, {}, fetchImpl);
+}
+
 export function fetchMyUsage(
   start?: string,
   end?: string,
@@ -173,6 +248,30 @@ export function fetchMyUsage(
 
 export function fetchMyQuota(fetchImpl?: FetchLike): Promise<QuotaStatus> {
   return request("GET", "/quota/me", undefined, fetchImpl);
+}
+
+/** 提额申请的完整 payload（W24）：执行器是全列 upsert——漏填即清空，必须全字段提交。 */
+export interface QuotaRaisePayload {
+  scope: "user" | "org";
+  scope_id: string;
+  period: "day" | "month" | "concurrent";
+  token_limit: number | null;
+  request_limit: number | null;
+  concurrency_limit: number | null;
+  overflow_action: "block" | "degrade";
+  degrade_model: string | null;
+}
+
+export function requestQuotaRaise(
+  payload: QuotaRaisePayload,
+  fetchImpl?: FetchLike,
+): Promise<{ id: string; status: string }> {
+  return request(
+    "POST",
+    "/approvals",
+    { trigger: "quota.overflow", payload },
+    fetchImpl,
+  );
 }
 
 /** 触发浏览器下载个人用量 CSV（鉴权走 Authorization，不走 URL 参数）。 */
@@ -196,4 +295,215 @@ export async function downloadMyUsageCsv(
   anchor.download = "my-usage.csv";
   anchor.click();
   URL.revokeObjectURL(url);
+}
+
+// ── Approvals inbox (Track W) ────────────────────────────────────────────
+
+export interface ApprovalRequestView {
+  id: string;
+  flow_id: string;
+  org_id: string;
+  requester_id: string;
+  payload: Record<string, unknown>;
+  status: string;
+  expires_at: string;
+}
+
+export interface ApprovalListResponse {
+  requests: ApprovalRequestView[];
+}
+
+/** `box=mine` = my requests; `box=inbox` requires `approvals.handle` (403 otherwise). */
+export function fetchApprovals(
+  box: "mine" | "inbox",
+  fetchImpl?: FetchLike,
+): Promise<ApprovalListResponse> {
+  return request("GET", `/approvals?box=${box}`, undefined, fetchImpl);
+}
+
+export function decideApproval(
+  requestId: string,
+  approved: boolean,
+  fetchImpl?: FetchLike,
+): Promise<{ status: string }> {
+  return request(
+    "POST",
+    `/approvals/${encodeURIComponent(requestId)}/decision`,
+    { approved },
+    fetchImpl,
+  );
+}
+
+/** True when a control-plane session token is present (not validated). */
+export function hasControlPlaneSession(): boolean {
+  return controlPlaneToken().length > 0;
+}
+
+// ── Agent registry (Track A A0 / Track W W2) ────────────────────────────
+
+export interface AgentView {
+  id: string;
+  org_id: string;
+  name: string;
+  description: string;
+  owner_id: string;
+  owner_username: string | null;
+  sponsor_id: string | null;
+  sponsor_username: string | null;
+  team_id: string | null;
+  team_name: string | null;
+  cost_center: string;
+  risk_tier: string;
+  version: string;
+  lifecycle_state: string;
+  blueprint: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentLifecycleEvent {
+  id: number;
+  agent_id: string;
+  from_state: string | null;
+  to_state: string;
+  actor_id: string;
+  reason: string;
+  created_at: string;
+}
+
+export interface AgentCreateInput {
+  name: string;
+  description?: string;
+  sponsor_id?: string | null;
+  team_id?: string | null;
+  cost_center?: string;
+  risk_tier?: string;
+  version?: string;
+  blueprint?: Record<string, unknown>;
+}
+
+export function fetchAgents(fetchImpl?: FetchLike): Promise<{ agents: AgentView[] }> {
+  return request("GET", "/agents", undefined, fetchImpl);
+}
+
+export function createAgent(
+  input: AgentCreateInput,
+  fetchImpl?: FetchLike,
+): Promise<AgentView> {
+  return request("POST", "/agents", input, fetchImpl);
+}
+
+export function transitionAgent(
+  agentId: string,
+  toState: string,
+  reason = "",
+  fetchImpl?: FetchLike,
+): Promise<AgentView> {
+  return request(
+    "POST",
+    `/agents/${encodeURIComponent(agentId)}/transition`,
+    { to_state: toState, reason },
+    fetchImpl,
+  );
+}
+
+export function fetchAgentEvents(
+  agentId: string,
+  fetchImpl?: FetchLike,
+): Promise<{ events: AgentLifecycleEvent[] }> {
+  return request("GET", `/agents/${encodeURIComponent(agentId)}/events`, undefined, fetchImpl);
+}
+
+// ── Policy self-check (W10): a member-side read-only "may I do this?" ────
+
+export interface PolicyDecisionView {
+  effect: "allow" | "ask" | "block";
+  rule_id: string | null;
+  rule_name: string | null;
+  agent_id: string | null;
+  action: string;
+}
+
+export function evaluatePolicy(
+  input: { agent_id: string; action: string; resource?: string },
+  fetchImpl?: FetchLike,
+): Promise<PolicyDecisionView> {
+  return request(
+    "POST",
+    "/policy/evaluate",
+    {
+      agent_id: input.agent_id,
+      action: input.action,
+      ...(input.resource ? { resource: input.resource } : {}),
+    },
+    fetchImpl,
+  );
+}
+
+// ── Governance notifications (W13) ──────────────────────────────────────
+
+export interface NotificationView {
+  id: string;
+  org_id: string;
+  recipient_id: string;
+  kind: string;
+  agent_id: string | null;
+  title: string;
+  detail: Record<string, unknown>;
+  created_at: string;
+  read_at: string | null;
+}
+
+export function fetchNotifications(
+  fetchImpl?: FetchLike,
+): Promise<{ notifications: NotificationView[]; unread: number }> {
+  return request("GET", "/notifications", undefined, fetchImpl);
+}
+
+export function markNotificationRead(
+  notificationId: string,
+  fetchImpl?: FetchLike,
+): Promise<{ read: boolean }> {
+  return request(
+    "POST",
+    `/notifications/${encodeURIComponent(notificationId)}/read`,
+    {},
+    fetchImpl,
+  );
+}
+
+// ── Context candidates (W2) ─────────────────────────────────────────────
+
+export interface ContextCandidateView {
+  id: string;
+  org_id: string;
+  author_id: string;
+  title: string;
+  content: string;
+  kind: string;
+  scope: string;
+  status: string;
+  reviewer_id: string | null;
+  created_at: string;
+  decided_at: string | null;
+}
+
+export function fetchContextCandidates(
+  box: "mine" | "inbox",
+  fetchImpl?: FetchLike,
+): Promise<{ candidates: ContextCandidateView[] }> {
+  return request("GET", `/context/candidates?box=${box}`, undefined, fetchImpl);
+}
+
+export function decideContextCandidate(
+  candidateId: string,
+  approved: boolean,
+  fetchImpl?: FetchLike,
+): Promise<ContextCandidateView> {
+  return request(
+    "POST",
+    `/context/candidates/${encodeURIComponent(candidateId)}/decision`,
+    { approved },
+    fetchImpl,
+  );
 }

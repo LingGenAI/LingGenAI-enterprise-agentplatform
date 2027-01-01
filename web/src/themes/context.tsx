@@ -540,6 +540,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+/** Cross-fade palette variables for one short window; CSS gates it on
+ *  `html[data-motion="on"]` so the Motion setting stays authoritative. */
+const THEME_TRANSITION_CLASS = "theme-transition";
+function runThemeTransition(): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  root.classList.add(THEME_TRANSITION_CLASS);
+  window.setTimeout(() => root.classList.remove(THEME_TRANSITION_CLASS), 320);
+}
+
   const setTheme = useCallback(
     (name: string) => {
       // Accept any name the server told us exists OR any built-in.
@@ -549,6 +559,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         ...Object.keys(userThemeDefs),
       ]);
       const next = knownNames.has(name) ? name : "default";
+      runThemeTransition();
       setThemeName(next);
       if (typeof window !== "undefined") {
         window.localStorage.setItem(STORAGE_KEY, next);

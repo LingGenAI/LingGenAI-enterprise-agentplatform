@@ -30,8 +30,18 @@ from .oidc import (
 )
 from .profiles import ProfileLifecycle
 from .rbac import assign_role
-from .security import verify_password
+from .security import hash_password, validate_password_strength, verify_password
+
+#: W30 login lockout: five misses buys a fifteen-minute lock.
+LOGIN_FAILURE_THRESHOLD = 5
+LOGIN_LOCKOUT_SECONDS = 900
+
+
+def _parse_ts(raw: str) -> datetime:
+    moment = datetime.fromisoformat(raw)
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 from .sessions import IssuedSession, issue_session
+from .trial import TrialError, enforce_trial_on_login
 
 _OIDC_REQUEST_TTL = timedelta(minutes=10)
 
@@ -72,19 +82,35 @@ class AuthService:
                 status_code=403,
             )
         self._license.enforce_login(conn)
-        self._license.enforce_login(conn)
         user = conn.execute(
             """
-            SELECT u.id, u.password_hash, u.status, u.org_id
+            SELECT u.id, u.password_hash, u.status, u.org_id,
+                   u.failed_login_count, u.locked_until
             FROM users u JOIN organizations o ON o.id = u.org_id
             WHERE o.name = ? AND u.username = ?
             """,
             (org, username),
         ).fetchone()
+        moment = datetime.now(UTC)
+        if user is not None and user[5]:
+            locked_until = _parse_ts(user[5])
+            if locked_until > moment:
+                minutes = max(1, int((locked_until - moment).total_seconds() // 60) + 1)
+                raise AuthError(
+                    f"account is locked; try again in about {minutes} minute(s)",
+                    status_code=401,
+                )
         if user is None or not verify_password(password, user[1]):
+            self._count_login_failure(conn, user, org, username, moment)
             raise AuthError("invalid organization, username or password", status_code=401)
+        self._enforce_trial(conn, user[0])
         if user[2] != "active":
             raise AuthError("user is not active", status_code=403)
+        # W30: a successful login wipes the failure slate clean.
+        conn.execute(
+            "UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = ?",
+            (user[0],),
+        )
         issued = self._issue(conn, user[0], idp="local")
         record_event(
             conn,
@@ -94,6 +120,105 @@ class AuthService:
             detail={"idp": "local"},
         )
         return issued
+
+    def _count_login_failure(
+        self,
+        conn: sqlite3.Connection,
+        user: tuple | None,
+        org: str,
+        username: str,
+        moment: datetime,
+    ) -> None:
+        """W30: count the miss; the 5th strike locks the account 15 minutes.
+
+        Committed HERE, not by the caller: the caller's ``with conn`` rolls
+        back on the AuthError this miss produces, and a failure counter that
+        rolls back with the request is no counter at all.
+        """
+
+        if user is None:
+            # An unknown principal gets no row to count against — but the
+            # miss is still auditable.
+            record_event(
+                conn, action="auth.login_failed", org_id=None,
+                detail={"idp": "local", "org": org, "username": username},
+            )
+            conn.commit()
+            return
+        count = (user[4] or 0) + 1
+        if count >= LOGIN_FAILURE_THRESHOLD:
+            locked_until = moment + timedelta(seconds=LOGIN_LOCKOUT_SECONDS)
+            conn.execute(
+                "UPDATE users SET failed_login_count = ?, locked_until = ? WHERE id = ?",
+                (count, locked_until.isoformat(), user[0]),
+            )
+            record_event(
+                conn,
+                action="auth.lockout",
+                actor_id=user[0],
+                org_id=user[3],
+                detail={"failures": count, "locked_minutes": LOGIN_LOCKOUT_SECONDS // 60},
+            )
+        else:
+            conn.execute(
+                "UPDATE users SET failed_login_count = ? WHERE id = ?",
+                (count, user[0]),
+            )
+        record_event(
+            conn,
+            action="auth.login_failed",
+            actor_id=user[0],
+            org_id=user[3],
+            detail={"idp": "local", "failures": count},
+        )
+        conn.commit()
+
+    def change_password(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        user_id: str,
+        current_password: str,
+        new_password: str,
+    ) -> None:
+        """Self-service password change (W31), on the W30 policy rails.
+
+        A wrong CURRENT password is a credential attempt like any other: it
+        feeds the same failure counter and lockout. The caller commits on
+        success; the failure path commits itself (W30's rollback lesson).
+        """
+
+        row = conn.execute(
+            "SELECT password_hash, org_id, failed_login_count, locked_until "
+            "FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        if row is None or row[0] is None:
+            raise AuthError(
+                "this account has no local password to change",
+                status_code=400,
+            )
+        if not verify_password(current_password, row[0]):
+            user = (user_id, row[0], "active", row[1], row[2], row[3])
+            self._count_login_failure(
+                conn, user, org="", username=user_id, moment=datetime.now(UTC)
+            )
+            raise AuthError("current password is incorrect", status_code=401)
+        weak = validate_password_strength(new_password)
+        if weak is not None:
+            raise AuthError(weak, status_code=400)
+        conn.execute(
+            "UPDATE users SET password_hash = ?, failed_login_count = 0, "
+            "locked_until = NULL WHERE id = ?",
+            (hash_password(new_password), user_id),
+        )
+        record_event(
+            conn,
+            action="auth.password_changed",
+            actor_id=user_id,
+            org_id=row[1],
+            detail={"idp": "local"},
+        )
 
     # --- OIDC SSO (R4.1, R4.4) ----------------------------------------------
 
@@ -175,9 +300,10 @@ class AuthService:
             (identity.org_id, identity.subject),
         ).fetchone()
         if existing is not None:
+            user_id = existing[0]
+            self._enforce_trial(conn, user_id)
             if existing[1] != "active":
                 raise AuthError("user is not active", status_code=403)
-            user_id = existing[0]
             conn.execute(
                 "UPDATE users SET username = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                 (identity.username, user_id),
@@ -221,6 +347,14 @@ class AuthService:
         if role is None:
             raise AuthError(f"role mapping points at an unknown role: {role_name}")
         assign_role(conn, user_id, role[0])
+
+    def _enforce_trial(self, conn: sqlite3.Connection, user_id: str) -> None:
+        """Lazy expiry sweep: an overdue trial can never obtain a new session."""
+
+        try:
+            enforce_trial_on_login(conn, user_id, self._lifecycle)
+        except TrialError as exc:
+            raise AuthError(str(exc), status_code=exc.status_code) from exc
 
     def _issue(self, conn: sqlite3.Connection, user_id: str, *, idp: str) -> IssuedSession:
         return issue_session(

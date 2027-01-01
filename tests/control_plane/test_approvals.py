@@ -19,8 +19,10 @@ from control_plane.approvals import (
     request_approval,
     take_if_approved,
 )
+from control_plane.agents import register_agent
 from control_plane.audit import search_events
 from control_plane.credentials import CredentialCipher, acquire_credential
+from control_plane.notifications import list_notifications
 from control_plane.rbac import assign_role, create_organization, create_user
 from control_plane.sessions import issue_session
 
@@ -36,8 +38,12 @@ def _users(conn) -> dict[str, str]:
     org_id = create_organization(conn, "Acme", org_id="org-acme")
     alice = create_user(conn, org_id, "alice", user_id="user-alice")
     admin = create_user(conn, org_id, "admin", user_id="user-admin")
+    # A second approver: separation of duties means a requester can never
+    # decide their own request, so admin needs a peer with the same role.
+    approver = create_user(conn, org_id, "approver", user_id="user-approver")
     assign_role(conn, admin, "builtin:org_admin")
-    return {"org": org_id, "alice": alice, "admin": admin}
+    assign_role(conn, approver, "builtin:org_admin")
+    return {"org": org_id, "alice": alice, "admin": admin, "approver": approver}
 
 
 def test_engine_transitions_immutable_payload_and_audit(database: Database) -> None:
@@ -78,6 +84,26 @@ def test_engine_transitions_immutable_payload_and_audit(database: Database) -> N
         assert expire_due(conn) == [third.id]
         with pytest.raises(ApprovalError, match="expired"):
             decide(conn, third.id, approver_id=ids["admin"], approved=True)
+        # W23: the timed-out requester learns it from their inbox.
+        notes = list_notifications(conn, recipient_id=ids["alice"], org_id=ids["org"])
+        expired_notes = [n for n in notes if n["kind"] == "approval.expired"]
+        assert len(expired_notes) == 1
+        assert expired_notes[0]["detail"]["request_id"] == third.id
+        assert expired_notes[0]["detail"]["trigger"] == "credential.issue"
+        assert "审批已超时" in expired_notes[0]["title"]
+        # W27: the approvers were told about each pending request (admin and
+        # approver both hold org_admin) — but never an EXPIRY note (they were
+        # not requesters).
+        admin_notes = list_notifications(
+            conn, recipient_id=ids["admin"], org_id=ids["org"]
+        )
+        pending_notes = [n for n in admin_notes if n["kind"] == "approval.pending"]
+        assert len(pending_notes) == 3  # one per request opened above
+        assert all(n["kind"] != "approval.expired" for n in admin_notes)
+        assert all("待审批" in n["title"] for n in pending_notes)
+        assert pending_notes[0]["detail"]["trigger"] == "credential.issue"
+        # A non-approver (alice holds no role) never sees pending notices.
+        assert all(n["kind"] != "approval.pending" for n in notes)
 
         actions = [event["action"] for event in search_events(conn)]
         for expected in (
@@ -131,7 +157,11 @@ def api(tmp_path: Path):
         ids = _users(conn)
         tokens = {
             name: issue_session(conn, user_id, idp="local", ttl_seconds=3600).token
-            for name, user_id in (("alice", ids["alice"]), ("admin", ids["admin"]))
+            for name, user_id in (
+                ("alice", ids["alice"]),
+                ("admin", ids["admin"]),
+                ("approver", ids["approver"]),
+            )
         }
     return config, database, ids, tokens
 
@@ -176,10 +206,19 @@ def test_credential_issue_requires_approval_and_stores_encrypted_secret(api) -> 
             ).fetchone()[0]
             assert "sk-live-9999" not in stored_payload
 
-        approved = client.post(
+        # Separation of duties: admin (the requester) cannot decide their own
+        # request even though they hold the approver role.
+        self_decided = client.post(
             f"/approvals/{request_id}/decision",
             json={"approved": True},
             headers=_auth(tokens, "admin"),
+        )
+        assert self_decided.status_code == 403
+
+        approved = client.post(
+            f"/approvals/{request_id}/decision",
+            json={"approved": True},
+            headers=_auth(tokens, "approver"),
         )
         assert approved.json()["status"] == "approved"
         executed = client.post(f"/approvals/{request_id}/execute", headers=_auth(tokens, "admin"))
@@ -248,3 +287,50 @@ def test_quota_overflow_raise_applies_original_payload(api) -> None:
             assert row == ("user", ids["alice"], "day", 1000)
             actions = [event["action"] for event in search_events(conn, action="quota.change")]
             assert actions == ["quota.change"]
+
+
+def test_agent_request_records_machine_origin_and_owner_accountability(
+    database: Database,
+) -> None:
+    with database.connect() as conn, conn:
+        ids = _users(conn)
+        agent = register_agent(
+            conn, org_id=ids["org"], name="Ops Bot", owner_id=ids["admin"]
+        )
+        define_flow(
+            conn, org_id=ids["org"], name="agent actions", trigger="agent.action",
+            approver_role="org_admin", timeout_seconds=3600,
+        )
+        request = request_approval(
+            conn, org_id=ids["org"], trigger="agent.action",
+            requester_id=ids["admin"], payload={"action": "tool.write"},
+            requester_type="agent", requester_agent_id=agent.id,
+        )
+        assert request.requester_type == "agent"
+        assert request.requester_agent_id == agent.id
+
+        # The machine origin is searchable in the audit trail (A1-5).
+        events = search_events(conn, initiator_type="agent")
+        assert [e["action"] for e in events] == ["approval.request"]
+        assert events[0]["detail"]["initiator_id"] == agent.id
+        assert events[0]["detail"]["agent_chain"] == [agent.id]
+
+        # The owner (requester_id) is accountable: deciding their own agent's
+        # request is forbidden, a peer approves instead.
+        with pytest.raises(ApprovalError, match="may not decide"):
+            decide(conn, request.id, approver_id=ids["admin"], approved=True)
+        assert decide(conn, request.id, approver_id=ids["approver"], approved=True) == "approved"
+
+        # Validation guards the requester shape.
+        with pytest.raises(ApprovalError, match="requester_agent_id is required"):
+            request_approval(
+                conn, org_id=ids["org"], trigger="agent.action",
+                requester_id=ids["admin"], payload={},
+                requester_type="agent", requester_agent_id=None,
+            )
+        with pytest.raises(ApprovalError, match="only valid for agent requests"):
+            request_approval(
+                conn, org_id=ids["org"], trigger="agent.action",
+                requester_id=ids["admin"], payload={},
+                requester_type="user", requester_agent_id=agent.id,
+            )

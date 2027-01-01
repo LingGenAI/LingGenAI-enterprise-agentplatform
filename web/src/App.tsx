@@ -24,6 +24,7 @@ import {
   Activity,
   BarChart3,
   BookOpen,
+  Bot,
   Clock,
   Code,
   Cpu,
@@ -34,6 +35,7 @@ import {
   FileText,
   Globe,
   Heart,
+  Inbox,
   KeyRound,
   Menu,
   MessageSquare,
@@ -45,11 +47,13 @@ import {
   Radio,
   RotateCw,
   Settings,
+  Settings2,
   Shield,
   ShieldCheck,
   Sparkles,
   Star,
   Terminal,
+  Upload,
   Users,
   Webhook,
   Wrench,
@@ -65,8 +69,12 @@ import { cn } from "@/lib/utils";
 import { SidebarFooter } from "@/components/SidebarFooter";
 import { CockpitSidebarSlot } from "@/components/CockpitSidebarSlot";
 import { SidebarStatusStrip, gatewayLine } from "@/components/SidebarStatusStrip";
+import { AnimatedNavIcon } from "@/components/AnimatedNavIcon";
+import { CommandPalette } from "@/components/CommandPalette";
+import { LingGenBrand } from "@/components/LingGenBrand";
 import { useBelowBreakpoint } from "@nous-research/ui/hooks/use-below-breakpoint";
 import { useSidebarStatus } from "@/hooks/useSidebarStatus";
+import { useNeedsYou } from "@/hooks/useNeedsYou";
 import { AuthWidget } from "@/components/AuthWidget";
 import { PageHeaderProvider } from "@/contexts/PageHeaderProvider";
 import { useProfileScope } from "@/contexts/useProfileScope";
@@ -96,6 +104,11 @@ const WebhooksPage = lazy(() => import("@/pages/WebhooksPage"));
 const SystemPage = lazy(() => import("@/pages/SystemPage"));
 const ChatPage = lazy(() => import("@/pages/ChatPage"));
 const UsagePage = lazy(() => import("@/pages/UsagePage"));
+const ApiKeysPage = lazy(() => import("@/pages/ApiKeysPage"));
+const SettingsPage = lazy(() => import("@/pages/SettingsPage"));
+const InboxPage = lazy(() => import("@/pages/InboxPage"));
+const SessionImportPage = lazy(() => import("@/pages/SessionImportPage"));
+const AgentsPage = lazy(() => import("@/pages/AgentsPage"));
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useI18n } from "@/i18n";
@@ -116,9 +129,20 @@ function RouteFallback({ label = "Loading…" }: { label?: string }) {
       aria-busy="true"
       aria-live="polite"
     >
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Spinner />
-        <span>{label}</span>
+      <div className="flex w-44 flex-col items-center gap-3">
+        <img
+          src="/linggenai-mark.png"
+          alt=""
+          aria-hidden
+          className="brand-mark-anim h-9 w-9 select-none"
+        />
+        <div className="brand-loader" role="progressbar" aria-label={label}>
+          <span className="brand-loader-bar" />
+        </div>
+        <span className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Spinner />
+          {label}
+        </span>
       </div>
     </div>
   );
@@ -141,6 +165,7 @@ const CHAT_NAV_ITEM: NavItem = {
   labelKey: "chat",
   label: "Chat",
   icon: Terminal,
+  group: "conversation",
 };
 
 /**
@@ -175,6 +200,11 @@ const BUILTIN_ROUTES_CORE: Record<string, ComponentType> = {
   "/env": EnvPage,
   "/docs": DocsPage,
   "/usage": UsagePage,
+  "/api-keys": ApiKeysPage,
+  "/settings": SettingsPage,
+  "/inbox": InboxPage,
+  "/session-import": SessionImportPage,
+  "/agents": AgentsPage,
 };
 
 // Route placeholder for /chat.  The persistent ChatPage host (rendered
@@ -185,44 +215,190 @@ function ChatRouteSink() {
   return null;
 }
 
+type NavGroupKey = "conversation" | "workspace" | "connect" | "capability" | "system";
+
+/** Sidebar section order + English fallback (OpenBot-style grouping). */
+const NAV_GROUP_ORDER: Array<{ key: NavGroupKey; fallback: string }> = [
+  { key: "conversation", fallback: "Conversation" },
+  { key: "workspace", fallback: "Workspace" },
+  { key: "connect", fallback: "Connect" },
+  { key: "capability", fallback: "Capabilities" },
+  { key: "system", fallback: "System" },
+];
+
+function navGroupLabel(t: Translations, key: NavGroupKey): string {
+  switch (key) {
+    case "conversation":
+      return t.app.navGroupConversation ?? "Conversation";
+    case "workspace":
+      return t.app.navGroupWorkspace ?? "Workspace";
+    case "connect":
+      return t.app.navGroupConnect ?? "Connect";
+    case "capability":
+      return t.app.navGroupCapability ?? "Capabilities";
+    case "system":
+      return t.app.navGroupSystem ?? "System";
+  }
+}
+
+/** Bucket built-in nav items into their section, preserving within-group order. */
+function SidebarHeader({
+  collapsed,
+  closeMobile,
+  toggleCollapsed,
+  t,
+}: {
+  collapsed: boolean;
+  closeMobile: () => void;
+  toggleCollapsed: () => void;
+  t: Translations;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex h-14 shrink-0 items-center gap-2",
+        "border-b border-current/20",
+        collapsed ? "lg:justify-center lg:px-0" : "px-4 justify-between",
+      )}
+    >
+      <div
+        className={cn(
+          "flex items-center gap-2",
+          collapsed && "lg:hidden",
+        )}
+      >
+        <PluginSlot name="header-left" />
+
+        <LingGenBrand subtitle={t.app.tagline ?? "Enterprise Agent Platform"} />
+      </div>
+
+      <Button
+        ghost
+        size="icon"
+        onClick={closeMobile}
+        aria-label={t.app.closeNavigation}
+        className="lg:hidden text-text-secondary hover:text-midground"
+      >
+        <X />
+      </Button>
+
+      <Button
+        ghost
+        size="icon"
+        onClick={toggleCollapsed}
+        aria-label={
+          collapsed ? t.common.expand : t.common.collapse
+        }
+        className="hidden lg:flex text-text-secondary hover:text-midground"
+      >
+        {collapsed ? (
+          <PanelLeftOpen className="h-4 w-4" />
+        ) : (
+          <PanelLeftClose className="h-4 w-4" />
+        )}
+      </Button>
+    </div>
+  );
+}
+
+function SidebarCoreNav({
+  items,
+  inboxBadge,
+  closeMobile,
+  collapsed,
+  t,
+  tooltipWarmRef,
+}: {
+  items: NavItem[];
+  inboxBadge: number | undefined;
+  closeMobile: () => void;
+  collapsed: boolean;
+  t: Translations;
+  tooltipWarmRef: TooltipWarmRef;
+}) {
+  return (
+    <>
+      {groupCoreNav(items).map((group) => {
+        const label = navGroupLabel(t, group.key);
+        return (
+          <div
+            key={group.key}
+            className="flex flex-col"
+            role="group"
+            aria-labelledby={`nav-group-${group.key}`}
+          >
+            <span
+              id={`nav-group-${group.key}`}
+              className={cn(
+                "px-5 pt-3 pb-1",
+                "font-sans text-display text-xs tracking-[0.12em] text-text-tertiary",
+                collapsed && "lg:hidden",
+              )}
+            >
+              {label}
+            </span>
+            <ul className="flex flex-col">
+              {group.items.map((item) => (
+                <SidebarNavLink
+                  badge={item.path === "/inbox" ? inboxBadge : undefined}
+                  closeMobile={closeMobile}
+                  collapsed={collapsed}
+                  item={item}
+                  key={item.path}
+                  t={t}
+                  tooltipWarmRef={tooltipWarmRef}
+                />
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function groupCoreNav(items: NavItem[]): Array<{ key: NavGroupKey; items: NavItem[] }> {
+  const buckets = new Map<NavGroupKey, NavItem[]>();
+  for (const item of items) {
+    const key: NavGroupKey = item.group ?? "system";
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(item);
+    else buckets.set(key, [item]);
+  }
+  return NAV_GROUP_ORDER.map((group) => ({
+    key: group.key,
+    items: buckets.get(group.key) ?? [],
+  })).filter((group) => group.items.length > 0);
+}
+
 const BUILTIN_NAV_REST: NavItem[] = [
-  {
-    path: "/sessions",
-    labelKey: "sessions",
-    label: "Sessions",
-    icon: MessageSquare,
-  },
-  { path: "/files", label: "Files", icon: FolderOpen },
-  {
-    path: "/analytics",
-    labelKey: "analytics",
-    label: "Analytics",
-    icon: BarChart3,
-  },
-  {
-    path: "/models",
-    labelKey: "models",
-    label: "Models",
-    icon: Cpu,
-  },
-  { path: "/logs", labelKey: "logs", label: "Logs", icon: FileText },
-  { path: "/cron", labelKey: "cron", label: "Cron", icon: Clock },
-  { path: "/skills", labelKey: "skills", label: "Skills", icon: Package },
-  { path: "/plugins", labelKey: "plugins", label: "Plugins", icon: Puzzle },
-  { path: "/mcp", label: "MCP", icon: Plug },
-  { path: "/channels", label: "Channels", icon: Radio },
-  { path: "/webhooks", label: "Webhooks", icon: Webhook },
-  { path: "/pairing", label: "Pairing", icon: ShieldCheck },
-  { path: "/profiles", labelKey: "profiles", label: "Profiles", icon: Users },
-  { path: "/config", labelKey: "config", label: "Config", icon: Settings },
-  { path: "/env", labelKey: "keys", label: "Keys", icon: KeyRound },
-  { path: "/system", label: "System", icon: Wrench },
-  { path: "/usage", label: "用量", icon: Activity },
+  { path: "/sessions", labelKey: "sessions", label: "Sessions", icon: MessageSquare, group: "conversation" },
+  { path: "/inbox", labelKey: "inbox", label: "Inbox", icon: Inbox, group: "conversation" },
+  { path: "/session-import", labelKey: "importSessions", label: "Import sessions", icon: Upload, group: "conversation" },
+  { path: "/agents", labelKey: "agents", label: "Agents", icon: Bot, group: "capability" },
+  { path: "/files", label: "Files", icon: FolderOpen, group: "workspace" },
+  { path: "/cron", labelKey: "cron", label: "Cron", icon: Clock, group: "workspace" },
+  { path: "/profiles", labelKey: "profiles", label: "Profiles", icon: Users, group: "workspace" },
+  { path: "/usage", label: "用量", icon: Activity, group: "workspace" },
+  { path: "/analytics", labelKey: "analytics", label: "Analytics", icon: BarChart3, group: "workspace" },
+  { path: "/channels", label: "Channels", icon: Radio, group: "connect" },
+  { path: "/mcp", label: "MCP", icon: Plug, group: "connect" },
+  { path: "/webhooks", label: "Webhooks", icon: Webhook, group: "connect" },
+  { path: "/pairing", label: "Pairing", icon: ShieldCheck, group: "connect" },
+  { path: "/skills", labelKey: "skills", label: "Skills", icon: Package, group: "capability" },
+  { path: "/plugins", labelKey: "plugins", label: "Plugins", icon: Puzzle, group: "capability" },
+  { path: "/models", labelKey: "models", label: "Models", icon: Cpu, group: "system" },
+  { path: "/logs", labelKey: "logs", label: "Logs", icon: FileText, group: "system" },
+  { path: "/config", labelKey: "config", label: "Config", icon: Settings, group: "system" },
+  { path: "/env", labelKey: "keys", label: "Keys", icon: KeyRound, group: "system" },
+  { path: "/system", label: "System", icon: Wrench, group: "system" },
+  { path: "/settings", labelKey: "settings", label: "Settings", icon: Settings2, group: "system" },
   {
     path: "/docs",
     labelKey: "documentation",
     label: "Documentation",
     icon: BookOpen,
+    group: "system",
   },
 ];
 
@@ -372,15 +548,39 @@ function buildRoutes(
 
 const SIDEBAR_COLLAPSED_KEY = "hermes-sidebar-collapsed";
 
-export default function App() {
-  const { t } = useI18n();
-  const { pathname } = useLocation();
-  const { profile } = useProfileScope();
-  const { manifests, loading: pluginsLoading } = usePlugins(profile);
-  const { theme } = useTheme();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const closeMobile = useCallback(() => setMobileOpen(false), []);
 
+
+/** Escape/body-lock + desktop-media dismiss for the mobile sidebar (W39 lift). */
+function useMobileSidebarDismiss(
+  open: boolean,
+  setOpen: (open: boolean) => void,
+) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open, setOpen]);
+
+  useEffect(() => {
+    const mql = window.matchMedia("(min-width: 1024px)");
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setOpen(false);
+    };
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, [setOpen]);
+}
+
+
+function useSidebarCollapsed(): [boolean, () => void] {
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "true";
@@ -397,10 +597,35 @@ export default function App() {
       return next;
     });
   }, []);
+  return [collapsed, toggleCollapsed];
+}
+
+export default function App() {
+  const { t } = useI18n();
+  const { pathname } = useLocation();
+  const { profile } = useProfileScope();
+  const { manifests, loading: pluginsLoading } = usePlugins(profile);
+  const { theme } = useTheme();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
+
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const isMobile = useBelowBreakpoint(1024);
   const isDesktopCollapsed = collapsed && !isMobile;
   const tooltipWarmRef = useRef(0);
   const sidebarStatus = useSidebarStatus();
+  const needsYou = useNeedsYou();
   const isDocsRoute = pathname === "/docs" || pathname === "/docs/";
   const normalizedPath = pathname.replace(/\/$/, "") || "/";
   const isChatRoute = normalizedPath === "/chat";
@@ -477,6 +702,16 @@ export default function App() {
     () => buildRoutes(builtinRoutes, manifests),
     [builtinRoutes, manifests],
   );
+  const paletteNavItems = useMemo(() => {
+    const resolveLabel = (item: NavItem) =>
+      item.labelKey
+        ? ((t.app.nav as Record<string, string>)[item.labelKey] ?? item.label)
+        : item.label;
+    return [...sidebarNav.coreItems, ...sidebarNav.pluginItems].map((item) => ({
+      path: item.path,
+      label: resolveLabel(item),
+    }));
+  }, [sidebarNav, t]);
   const pluginTabMeta = useMemo(
     () =>
       manifests
@@ -490,28 +725,7 @@ export default function App() {
 
   const layoutVariant = theme.layoutVariant ?? "standard";
 
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [mobileOpen]);
-
-  useEffect(() => {
-    const mql = window.matchMedia("(min-width: 1024px)");
-    const onChange = (e: MediaQueryListEvent) => {
-      if (e.matches) setMobileOpen(false);
-    };
-    mql.addEventListener("change", onChange);
-    return () => mql.removeEventListener("change", onChange);
-  }, []);
+  useMobileSidebarDismiss(mobileOpen, setMobileOpen);
 
   return (
     <div
@@ -600,54 +814,12 @@ export default function App() {
               borderImage: "var(--component-sidebar-border-image)",
             }}
           >
-            <div
-              className={cn(
-                "flex h-14 shrink-0 items-center gap-2",
-                "border-b border-current/20",
-                collapsed ? "lg:justify-center lg:px-0" : "px-4 justify-between",
-              )}
-            >
-              <div
-                className={cn(
-                  "flex items-center gap-2",
-                  collapsed && "lg:hidden",
-                )}
-              >
-                <PluginSlot name="header-left" />
-
-                <Typography className="font-bold text-[1.125rem] leading-[0.95] tracking-[0.0525rem] text-midground uppercase">
-                  Hermes
-                  <br />
-                  Agent
-                </Typography>
-              </div>
-
-              <Button
-                ghost
-                size="icon"
-                onClick={closeMobile}
-                aria-label={t.app.closeNavigation}
-                className="lg:hidden text-text-secondary hover:text-midground"
-              >
-                <X />
-              </Button>
-
-              <Button
-                ghost
-                size="icon"
-                onClick={toggleCollapsed}
-                aria-label={
-                  collapsed ? t.common.expand : t.common.collapse
-                }
-                className="hidden lg:flex text-text-secondary hover:text-midground"
-              >
-                {collapsed ? (
-                  <PanelLeftOpen className="h-4 w-4" />
-                ) : (
-                  <PanelLeftClose className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
+            <SidebarHeader
+              collapsed={collapsed}
+              closeMobile={closeMobile}
+              toggleCollapsed={toggleCollapsed}
+              t={t}
+            />
 
             <ProfileSwitcher collapsed={isDesktopCollapsed} />
 
@@ -655,18 +827,14 @@ export default function App() {
               className="min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden border-t border-current/10 py-2"
               aria-label={t.app.navigation}
             >
-              <ul className="flex flex-col">
-                {sidebarNav.coreItems.map((item) => (
-                  <SidebarNavLink
-                    closeMobile={closeMobile}
-                    collapsed={isDesktopCollapsed}
-                    item={item}
-                    key={item.path}
-                    t={t}
-                    tooltipWarmRef={tooltipWarmRef}
-                  />
-                ))}
-              </ul>
+              <SidebarCoreNav
+                items={sidebarNav.coreItems}
+                inboxBadge={needsYou.count}
+                closeMobile={closeMobile}
+                collapsed={isDesktopCollapsed}
+                t={t}
+                tooltipWarmRef={tooltipWarmRef}
+              />
 
               <SidebarPluginNav
                 closeMobile={closeMobile}
@@ -805,6 +973,14 @@ export default function App() {
         </div>
       </div>
 
+      {paletteOpen && (
+        <CommandPalette
+          onClose={() => setPaletteOpen(false)}
+          onToggleSidebar={toggleCollapsed}
+          navItems={paletteNavItems}
+        />
+      )}
+
       <PluginSlot name="overlay" />
     </div>
   );
@@ -826,6 +1002,7 @@ function ProfileKeyedRoutes({ children }: { children: ReactNode }) {
 }
 
 function SidebarNavLink({
+  badge,
   closeMobile,
   collapsed,
   item,
@@ -878,7 +1055,7 @@ function SidebarNavLink({
       >
         {({ isActive }) => (
           <>
-            <Icon className="h-3.5 w-3.5 shrink-0" />
+            <AnimatedNavIcon icon={Icon} active={isActive} />
 
             <span
               className={cn(
@@ -888,6 +1065,18 @@ function SidebarNavLink({
             >
               {navLabel}
             </span>
+
+            {badge != null && badge > 0 && (
+              <span
+                data-testid={`nav-badge-${path}`}
+                className={cn(
+                  "ms-auto rounded-full bg-midground/15 px-1.5 py-0.5 text-xs tabular-nums text-midground",
+                  collapsed && "lg:hidden",
+                )}
+              >
+                {badge}
+              </span>
+            )}
 
             <span
               aria-hidden
@@ -1094,7 +1283,7 @@ function SidebarSystemActions({
         sharedGateway
           ? sharedGatewayRestartDescription(sharedGateway)
           : (t.status.restartGatewayConfirmMessage ??
-            "This restarts the Hermes gateway process. Connected channels and active sessions will reconnect afterward.")
+            "This restarts the LingGenAI gateway process. Connected channels and active sessions will reconnect afterward.")
       }
       loading={pendingAction === "restart"}
       onCancel={() => setRestartConfirmOpen(false)}
@@ -1365,6 +1554,7 @@ interface NavItem {
   label: string;
   labelKey?: string;
   path: string;
+  group?: NavGroupKey;
 }
 
 interface SidebarIconWithTooltipProps {
@@ -1375,6 +1565,8 @@ interface SidebarIconWithTooltipProps {
 }
 
 interface SidebarNavLinkProps {
+  /** Optional count badge (e.g. pending items on /inbox). */
+  badge?: number;
   closeMobile: () => void;
   collapsed: boolean;
   item: NavItem;

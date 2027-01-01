@@ -76,6 +76,14 @@ export interface Translations {
   app: {
     brand: string;
     brandShort: string;
+    /** Brand tagline under the sidebar wordmark (optional — English fallback). */
+    tagline?: string;
+    /** Sidebar nav group headings (optional — English fallback). */
+    navGroupConversation?: string;
+    navGroupWorkspace?: string;
+    navGroupConnect?: string;
+    navGroupCapability?: string;
+    navGroupSystem?: string;
     closeNavigation: string;
     closeModelTools: string;
     footer: {
@@ -105,6 +113,11 @@ export interface Translations {
       plugins: string;
       sessions: string;
       skills: string;
+      /** Optional nav labels added by Track W (fall back to English). */
+      inbox?: string;
+      settings?: string;
+      importSessions?: string;
+      agents?: string;
     };
     modelToolsSheetSubtitle: string;
     modelToolsSheetTitle: string;
@@ -672,6 +685,12 @@ export interface Translations {
     fontSans?: string;
     fontSerif?: string;
     fontMono?: string;
+    /** Motion-preference section (optional — locales fall back to English). */
+    motionTitle?: string;
+    motionHint?: string;
+    motionSystem?: string;
+    motionOn?: string;
+    motionOff?: string;
   };
 
   // ── Achievements plugin (plugins/hermes-achievements) ──
@@ -968,5 +987,115 @@ export interface Translations {
     installing: string;
     installed: (title: string) => string;
     installFailed: (title: string) => string;
+  };
+
+  // ── Track W: command palette / settings center / inbox ──
+  // All optional — locales missing them fall back to English literals.
+
+  commandPalette?: {
+    title?: string;
+    placeholder?: string;
+    open?: string;
+    navigation?: string;
+    actions?: string;
+    sessions?: string;
+    empty?: string;
+    actionToggleTheme?: string;
+    actionToggleMotion?: string;
+    actionCollapseSidebar?: string;
+    actionReload?: string;
+  };
+
+  settingsPage?: {
+    title?: string;
+    subtitle?: string;
+    appearanceTitle?: string;
+    appearanceHint?: string;
+    theme?: string;
+    font?: string;
+    motion?: string;
+    linksTitle?: string;
+  };
+
+  inboxPage?: {
+    title?: string;
+    subtitle?: string;
+    needsYou?: string;
+    myRequests?: string;
+    empty?: string;
+    notConfigured?: string;
+    approve?: string;
+    reject?: string;
+    pending?: string;
+    approved?: string;
+    rejected?: string;
+    expired?: string;
+    completed?: string;
+    cancelled?: string;
+    loadFailed?: string;
+    refresh?: string;
+    candidatesToReview?: string;
+    myCandidates?: string;
+    notificationsTitle?: string;
+    noNotifications?: string;
+    markRead?: string;
+  };
+
+  agentsPage?: {
+    title?: string;
+    subtitle?: string;
+    notConfigured?: string;
+    register?: string;
+    createTitle?: string;
+    name?: string;
+    description?: string;
+    costCenter?: string;
+    riskTier?: string;
+    submit?: string;
+    submitting?: string;
+    cancel?: string;
+    empty?: string;
+    selectHint?: string;
+    blueprintTitle?: string;
+    eventsTitle?: string;
+    loadFailed?: string;
+    selfApprovalNote?: string;
+    readOnlyNote?: string;
+    owner?: string;
+    searchPlaceholder?: string;
+    filterAll?: string;
+    probeTitle?: string;
+    probeHint?: string;
+    probeAction?: string;
+    probeResource?: string;
+    probeResourcePlaceholder?: string;
+    probeSubmit?: string;
+    probing?: string;
+    probeFailed?: string;
+    probeRuleHit?: string;
+    probeNoRule?: string;
+    probeEffects?: Record<string, string>;
+    states?: Record<string, string>;
+    actions?: Record<string, string>;
+    risks?: Record<string, string>;
+  };
+
+  sessionImportPage?: {
+    title?: string;
+    subtitle?: string;
+    sourceAll?: string;
+    sourceClaude?: string;
+    sourceCodex?: string;
+    loading?: string;
+    empty?: string;
+    error?: string;
+    selectHint?: string;
+    previewTitle?: string;
+    importAction?: string;
+    importing?: string;
+    alreadyImported?: string;
+    openImported?: string;
+    turns?: (count: number) => string;
+    unreadable?: (count: number) => string;
   };
 }

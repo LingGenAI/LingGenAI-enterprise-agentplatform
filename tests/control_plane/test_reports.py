@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from control_plane import ControlPlaneConfig, Database, create_app
+from control_plane.agents import register_agent
 from control_plane.rbac import assign_role, create_organization, create_team, create_user
 from control_plane.reports import report_csv, set_model_rate, usage_report
 from control_plane.sessions import issue_session
@@ -176,3 +177,62 @@ def test_report_api_permissions_and_csv(tmp_path: Path) -> None:
         )
         assert mine.status_code == 200
         assert [row["label"] for row in mine.json()["rows"]] == ["bob"]
+
+
+def test_agent_and_cost_center_dimensions(database: Database) -> None:
+    """A2-3/A2-4: agent-side billing over detail rows joined to the registry."""
+
+    ids = _seed(database)
+    with database.connect() as conn, conn:
+        register_agent(
+            conn, org_id=ids["acme"], name="Ops Bot",
+            owner_id=ids["alice"], cost_center="ENG-42",
+        )
+        register_agent(
+            conn, org_id=ids["acme"], name="Report Bot",
+            owner_id=ids["bob"], cost_center="FIN-1",
+        )
+        ops = conn.execute("SELECT id FROM agents WHERE name = 'Ops Bot'").fetchone()[0]
+        report = conn.execute("SELECT id FROM agents WHERE name = 'Report Bot'").fetchone()[0]
+
+        # Agent-side traffic: human-session rows keep agent_id NULL.
+        _record(conn, "ag1", ids["acme"], ids["alice"], "gpt", (1000, 500))
+        _record(conn, "ag2", ids["acme"], ids["bob"], "gpt", (3000, 1000))
+        _record(conn, "ag3", ids["acme"], ids["alice"], "gpt-cheap", (200, 400))
+        conn.execute("UPDATE usage_records SET agent_id = ? WHERE request_id = 'ag1'", (ops,))
+        conn.execute("UPDATE usage_records SET agent_id = ? WHERE request_id = 'ag2'", (report,))
+        conn.execute("UPDATE usage_records SET agent_id = ? WHERE request_id = 'ag3'", (ops,))
+
+    with database.connect() as conn:
+        by_agent = usage_report(
+            conn, scope="agent", start="2026-12-01", end="2026-12-31",
+            org_id=ids["acme"],
+        )
+        rows = {row.label: row for row in by_agent.rows}
+        assert set(rows) == {"Ops Bot", "Report Bot"}
+        assert rows["Ops Bot"].input_tokens == 1200
+        assert rows["Report Bot"].input_tokens == 3000
+        # gpt is rated; gpt-cheap is not -> the Ops group cost stays None.
+        assert rows["Ops Bot"].cost is None
+        assert rows["Report Bot"].cost == round((3000 * 0.01 + 1000 * 0.03) / 1000, 4)
+        assert by_agent.unrated_models == ["gpt-cheap"]
+
+        by_center = usage_report(
+            conn, scope="cost_center", start="2026-12-01", end="2026-12-31",
+            org_id=ids["acme"],
+        )
+        centers = {row.key: row for row in by_center.rows}
+        assert set(centers) == {"ENG-42", "FIN-1"}
+        assert centers["ENG-42"].input_tokens == 1200
+        assert centers["FIN-1"].cost == round((3000 * 0.01 + 1000 * 0.03) / 1000, 4)
+
+        # Tenant isolation: Beta sees none of Acme's agent traffic.
+        beta_view = usage_report(
+            conn, scope="agent", start="2026-12-01", end="2026-12-31",
+            org_id=ids["beta"],
+        )
+        assert beta_view.rows == []
+
+        # CSV keeps the new dimensions honest (scope,key,label columns).
+        text = report_csv(by_agent)
+        assert ",Ops Bot," in text and "unrated_models,gpt-cheap" in text

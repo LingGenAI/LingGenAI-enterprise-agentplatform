@@ -160,7 +160,7 @@ function oauthExpiredMessage(): ThreadMessage {
           code: 'auth',
           layer: 'auth',
           provider: 'nous',
-          providerLabel: 'Nous Portal',
+          providerLabel: 'LingGenAI Console',
           retryable: false
         }
       }
@@ -853,11 +853,11 @@ describe('expired OAuth grant recovery', () => {
   it('explains the expiry and re-runs that provider sign-in in one click', async () => {
     render(<Harness assistant={oauthExpiredMessage()} />)
 
-    expect(await screen.findByText(/Nous Portal sign-in expired/)).toBeTruthy()
+    expect(await screen.findByText(/LingGenAI Console sign-in expired/)).toBeTruthy()
     // Signing in changes the outcome, so Retry stays as the follow-up click.
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
 
-    screen.getByRole('button', { name: 'Sign in to Nous Portal again' }).click()
+    screen.getByRole('button', { name: 'Sign in to LingGenAI Console again' }).click()
     expect(startManualProviderOAuth).toHaveBeenCalledWith('nous', undefined)
   })
 
@@ -874,11 +874,11 @@ describe('expired OAuth grant recovery', () => {
       </MemoryRouter>
     )
 
-    expect(await screen.findByText(/Nous Portal sign-in expired/)).toBeTruthy()
+    expect(await screen.findByText(/LingGenAI Console sign-in expired/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Update API key' })).toBeNull()
 
     const before = screen.getByTestId('location').textContent
-    screen.getByRole('button', { name: 'Sign in to Nous Portal again' }).click()
+    screen.getByRole('button', { name: 'Sign in to LingGenAI Console again' }).click()
     expect(startManualProviderOAuth).toHaveBeenCalledWith('nous', undefined)
     expect(screen.getByTestId('location').textContent).toBe(before)
   })
@@ -890,7 +890,7 @@ describe('expired OAuth grant recovery', () => {
       </ComposerScopeProvider>
     )
 
-    ;(await screen.findByRole('button', { name: 'Sign in to Nous Portal again' })).click()
+    ;(await screen.findByRole('button', { name: 'Sign in to LingGenAI Console again' })).click()
     expect(startManualProviderOAuth).toHaveBeenCalledWith('nous', { connectionId: 'gw-b', profile: 'bot-b' })
   })
 })

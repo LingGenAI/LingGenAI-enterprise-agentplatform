@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
-import { fetchMe, getToken, logout, type SessionInfo } from "@/lib/api";
+import { fetchMe, fetchNotifications, getToken, listApprovals, logout, type SessionInfo } from "@/lib/api";
 import { canVisit, visibleNav, NAV_ENTRIES } from "@/lib/permissions";
 import LoginPage from "@/pages/LoginPage";
 import OrgsPage from "@/pages/OrgsPage";
@@ -10,6 +10,11 @@ import QuotaPage from "@/pages/QuotaPage";
 import ReportsPage from "@/pages/ReportsPage";
 import AuditPage from "@/pages/AuditPage";
 import ApprovalsPage from "@/pages/ApprovalsPage";
+import AgentsPage from "@/pages/AgentsPage";
+import CandidatesPage from "@/pages/CandidatesPage";
+import NotificationsPage from "@/pages/NotificationsPage";
+import UserKeysPage from "@/pages/UserKeysPage";
+import PolicyPage from "@/pages/PolicyPage";
 import CredentialsPage from "@/pages/CredentialsPage";
 import LicensePage from "@/pages/LicensePage";
 
@@ -25,6 +30,7 @@ function Forbidden() {
 export default function App() {
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [ready, setReady] = useState(false);
+  const [todo, setTodo] = useState({ approvals: 0, notifications: 0 });
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -38,6 +44,36 @@ export default function App() {
       .catch(() => setSession(null))
       .finally(() => setReady(true));
   }, []);
+
+  // W34: nav badges — pending approvals and unread notices, refreshed
+  // once at boot and then every minute; a 403 (no permission) reads as 0.
+  useEffect(() => {
+    if (!session) return;
+    let alive = true;
+    const load = () => {
+      listApprovals("inbox")
+        .then((data) => {
+          if (alive) {
+            setTodo((prev) => ({
+              ...prev,
+              approvals: data.requests.filter((item) => item.status === "pending").length,
+            }));
+          }
+        })
+        .catch(() => undefined);
+      fetchNotifications()
+        .then((data) => {
+          if (alive) setTodo((prev) => ({ ...prev, notifications: data.unread ?? 0 }));
+        })
+        .catch(() => undefined);
+    };
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [session]);
 
   if (!ready) return null;
 
@@ -76,6 +112,16 @@ export default function App() {
           {visibleNav(session.roles).map((entry) => (
             <NavLink key={entry.path} to={entry.path}>
               {entry.label}
+              {entry.path === "/approvals" && todo.approvals > 0 && (
+                <span className="badge" data-testid="nav-approvals-badge">
+                  {todo.approvals}
+                </span>
+              )}
+              {entry.path === "/notifications" && todo.notifications > 0 && (
+                <span className="badge" data-testid="nav-notifications-badge">
+                  {todo.notifications}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -97,7 +143,11 @@ export default function App() {
               key={entry.path}
               path={entry.path}
               element={
-                canVisit(session.roles, entry.path) ? <PageFor path={entry.path} /> : <Forbidden />
+                canVisit(session.roles, entry.path) ? (
+                <PageFor path={entry.path} session={session} />
+              ) : (
+                <Forbidden />
+              )
               }
             />
           ))}
@@ -109,7 +159,7 @@ export default function App() {
   );
 }
 
-function PageFor({ path }: { path: string }) {
+function PageFor({ path, session }: { path: string; session: SessionInfo }) {
   switch (path) {
     case "/orgs":
       return <OrgsPage />;
@@ -125,6 +175,16 @@ function PageFor({ path }: { path: string }) {
       return <AuditPage />;
     case "/approvals":
       return <ApprovalsPage />;
+    case "/agents":
+      return <AgentsPage session={session} />;
+    case "/policy":
+      return <PolicyPage session={session} />;
+    case "/candidates":
+      return <CandidatesPage />;
+    case "/notifications":
+      return <NotificationsPage session={session} />;
+    case "/user-keys":
+      return <UserKeysPage />;
     case "/credentials":
       return <CredentialsPage />;
     case "/license":

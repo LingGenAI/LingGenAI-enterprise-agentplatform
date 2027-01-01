@@ -14,6 +14,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SOURCE_LOGO = REPO_ROOT / "branding/assets/source-logo.png"
 GENERATED_DIR = REPO_ROOT / "branding/assets/generated"
 DESKTOP_DIR = REPO_ROOT / "apps/desktop"
+WEB_DIR = REPO_ROOT / "web"
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 ICNS_SIZES = (16, 32, 64, 128, 256, 512, 1024)
 APPX_SCALES = (100, 125, 150, 200, 400)
@@ -59,6 +60,32 @@ def app_icon(source: Image.Image, size: int, *, mac: bool = False) -> Image.Imag
     mark = contain(source.convert("RGBA"), (mark_size, mark_size))
     tile.alpha_composite(mark, ((tile_size - mark_size) // 2,) * 2)
     canvas.alpha_composite(tile, (inset, inset))
+    return canvas
+
+
+def mark_image(source: Image.Image) -> Image.Image:
+    """Turn the white-backed source mark into a transparent, square mark.
+
+    The approved source is blue artwork on a white plate; the web shell draws
+    the mark on arbitrary theme backgrounds, so white becomes transparent and
+    the result is centred on a transparent square.
+    """
+    rgba = source.convert("RGBA")
+    pixels = rgba.load()
+    width, height = rgba.size
+    for y in range(height):
+        for x in range(width):
+            r, g, b, a = pixels[x, y]
+            whiteness = min(r, g, b) / 255
+            if whiteness >= 0.92:
+                pixels[x, y] = (r, g, b, 0)
+            elif whiteness > 0.75:
+                pixels[x, y] = (r, g, b, round(a * (1 - (whiteness - 0.75) / 0.17)))
+    bbox = rgba.getbbox()
+    cropped = rgba.crop(bbox) if bbox else rgba
+    side = max(cropped.size)
+    canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    canvas.alpha_composite(cropped, ((side - cropped.width) // 2, (side - cropped.height) // 2))
     return canvas
 
 
@@ -115,7 +142,7 @@ def generated_assets(source: Image.Image) -> dict[str, bytes]:
         "splash.png": png_bytes(icon),
         "tray.png": png_bytes(app_icon(source, 32)),
     }
-    for size in (16, 32, 64, 128, 180, 256, 512):
+    for size in (16, 32, 64, 128, 180, 192, 256, 512):
         assets[f"icon-{size}.png"] = png_bytes(app_icon(source, size))
     return assets
 
@@ -167,6 +194,17 @@ def asset_outputs(repo_root: Path = REPO_ROOT) -> dict[Path, bytes]:
     for name, size in appx_targets():
         image = contain(app_icon(source, min(size)), size)
         outputs[desktop / "assets/appx" / name] = png_bytes(image)
+    web = repo_root / "web"
+    outputs.update(
+        {
+            web / "public/favicon.ico": generated["icon.ico"],
+            web / "public/icons/icon-192.png": generated["icon-192.png"],
+            web / "public/icons/icon-512.png": generated["icon-512.png"],
+            web / "public/linggenai-mark.png": png_bytes(
+                contain(mark_image(source), (256, 256))
+            ),
+        }
+    )
     return outputs
 
 

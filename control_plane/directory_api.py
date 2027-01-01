@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from .audit import record_event
 from .config import ControlPlaneConfig
 from .database import Database
+from .hr import HrError, offboard_user
 from .http_common import authenticated_user
 from .license import LicenseError
 from .profiles import ProfileLifecycle
@@ -28,7 +29,7 @@ from .rbac import (
     revoke_role,
     user_role_names,
 )
-from .security import hash_password
+from .security import hash_password, validate_password_strength
 
 __all__ = ["register_directory_routes"]
 
@@ -39,6 +40,10 @@ class OrgCreate(BaseModel):
 
 class OrgStatus(BaseModel):
     status: str
+
+
+class OffboardBody(BaseModel):
+    successor_id: str | None = None
 
 
 class TeamCreate(BaseModel):
@@ -55,6 +60,12 @@ class UserCreate(BaseModel):
 
 class UserStatus(BaseModel):
     status: str
+
+
+class PasswordReset(BaseModel):
+    """W31: admin password reset (strength-checked, unlocks the account)."""
+
+    new_password: str
 
 
 class RoleAssignment(BaseModel):
@@ -186,6 +197,11 @@ def register_directory_routes(
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
             _require(conn, actor[1], "users.manage")
+            # W30: the external entry enforces the local-password baseline
+            # BEFORE hashing; internal callers (seed, tooling) are trusted.
+            weak = validate_password_strength(body.password)
+            if weak is not None:
+                raise HTTPException(status_code=400, detail=weak)
             try:
                 application.state.license.enforce_provision(conn)
                 user_id = lifecycle.provision_user(
@@ -225,6 +241,60 @@ def register_directory_routes(
                 target=user_id, detail={"status": body.status},
             )
             return {"status": body.status}
+
+    @application.post("/users/{user_id}/password-reset")
+    def user_password_reset(
+        user_id: str,
+        body: PasswordReset,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        """W31: admin password reset — also unlocks the failure lockout."""
+
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require(conn, actor[1], "users.manage")
+            _same_org_user(conn, actor[5], user_id)
+            weak = validate_password_strength(body.new_password)
+            if weak is not None:
+                raise HTTPException(status_code=400, detail=weak)
+            updated = conn.execute(
+                "UPDATE users SET password_hash = ?, failed_login_count = 0, "
+                "locked_until = NULL WHERE id = ?",
+                (hash_password(body.new_password), user_id),
+            )
+            if updated.rowcount == 0:
+                raise HTTPException(status_code=404, detail="user not found")
+            record_event(
+                conn, action="user.password_reset", actor_id=actor[1], org_id=actor[5],
+                target=user_id, detail={"via": "admin"},
+            )
+            return {"reset": True, "unlocked": True}
+
+    @application.post("/users/{user_id}/offboard")
+    def user_offboard(
+        user_id: str,
+        body: OffboardBody,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        """A2-1: reclaim sessions, agent credentials and ownership in one call."""
+
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require(conn, actor[1], "users.manage")
+            _same_org_user(conn, actor[5], user_id)
+            try:
+                result = offboard_user(
+                    conn,
+                    org_id=actor[5],
+                    user_id=user_id,
+                    successor_id=body.successor_id,
+                    actor_id=actor[1],
+                )
+            except HrError as exc:
+                raise HTTPException(
+                    status_code=exc.status_code, detail=str(exc)
+                ) from exc
+            return result
 
     @application.post("/users/{user_id}/roles")
     def user_roles(

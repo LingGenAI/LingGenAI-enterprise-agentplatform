@@ -50,17 +50,23 @@ def record_usage(
     model: str,
     summary: UsageSummary,
     credential_id: str | None = None,
+    agent_id: str | None = None,
     ts: datetime | None = None,
 ) -> bool:
-    """Insert detail + daily rollup atomically. False for a duplicate request_id."""
+    """Insert detail + daily rollup atomically. False for a duplicate request_id.
+
+    ``agent_id`` marks traffic admitted through an agent token (A1-1 gateway
+    side); human-session traffic leaves it NULL.
+    """
 
     moment = ts or datetime.now(UTC)
     cursor = conn.execute(
         """
         INSERT OR IGNORE INTO usage_records (
             id, ts, org_id, user_id, model, input_tokens, output_tokens,
-            requests, tool_calls, request_id, usage_source, estimated, credential_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+            requests, tool_calls, request_id, usage_source, estimated, credential_id,
+            agent_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
         """,
         (
             f"usage_{uuid.uuid4().hex}",
@@ -75,6 +81,7 @@ def record_usage(
             summary.usage_source,
             int(summary.estimated),
             credential_id,
+            agent_id,
         ),
     )
     if cursor.rowcount == 0:

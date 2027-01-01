@@ -8,29 +8,30 @@ export type Permission =
   | "audit.view"
   | "approvals.handle"
   | "license.manage"
-  | "agent.use";
+  | "agent.use"
+  | "agents.manage"
+  | "agents.approve"
+  | "context.review"
+  | "policy.manage";
+
+const ADMIN_BASE: readonly Permission[] = [
+  "users.manage",
+  "roles.manage",
+  "quota.manage",
+  "credentials.manage",
+  "audit.view",
+  "approvals.handle",
+  "agent.use",
+  "agents.manage",
+  "agents.approve",
+  "context.review",
+  "policy.manage",
+];
 
 /** 与后端 BUILTIN_ROLES 保持一致的角色→权限映射。 */
 export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
-  platform_admin: [
-    "users.manage",
-    "roles.manage",
-    "quota.manage",
-    "credentials.manage",
-    "audit.view",
-    "approvals.handle",
-    "license.manage",
-    "agent.use",
-  ],
-  org_admin: [
-    "users.manage",
-    "roles.manage",
-    "quota.manage",
-    "credentials.manage",
-    "audit.view",
-    "approvals.handle",
-    "agent.use",
-  ],
+  platform_admin: [...ADMIN_BASE, "license.manage"],
+  org_admin: ADMIN_BASE,
   auditor: ["audit.view"],
   user: ["agent.use"],
 };
@@ -48,6 +49,8 @@ export interface NavEntry {
   path: string;
   label: string;
   permission: Permission;
+  /** 额外可进入该页的权限（任一满足即可），例如审批人也能看花名册。 */
+  orPermissions?: readonly Permission[];
   platformOnly?: boolean;
 }
 
@@ -55,25 +58,38 @@ export interface NavEntry {
 export const NAV_ENTRIES: readonly NavEntry[] = [
   { path: "/orgs", label: "组织管理", permission: "users.manage" },
   { path: "/users", label: "用户与团队", permission: "users.manage" },
+  { path: "/user-keys", label: "用户密钥", permission: "users.manage" },
   { path: "/roles", label: "角色权限", permission: "roles.manage" },
   { path: "/quota", label: "配额策略", permission: "quota.manage" },
   { path: "/reports", label: "用量与账单", permission: "quota.manage" },
   { path: "/audit", label: "审计日志", permission: "audit.view" },
   { path: "/approvals", label: "审批中心", permission: "approvals.handle" },
+  {
+    path: "/agents",
+    label: "智能体花名册",
+    permission: "agents.manage",
+    orPermissions: ["agents.approve"],
+  },
+  { path: "/policy", label: "策略规则", permission: "policy.manage" },
+  { path: "/candidates", label: "上下文候选", permission: "context.review" },
+  { path: "/notifications", label: "治理通知", permission: "agent.use" },
   { path: "/credentials", label: "凭证池", permission: "credentials.manage" },
   { path: "/license", label: "License", permission: "license.manage", platformOnly: true },
 ];
 
+function entryAllowed(roles: readonly string[], entry: NavEntry): boolean {
+  if (entry.platformOnly && !isPlatformAdmin(roles)) return false;
+  if (hasPermission(roles, entry.permission)) return true;
+  return (entry.orPermissions ?? []).some((permission) => hasPermission(roles, permission));
+}
+
 export function visibleNav(roles: readonly string[]): NavEntry[] {
-  return NAV_ENTRIES.filter(
-    (entry) =>
-      hasPermission(roles, entry.permission) && (!entry.platformOnly || isPlatformAdmin(roles)),
-  );
+  return NAV_ENTRIES.filter((entry) => entryAllowed(roles, entry));
 }
 
 /** 路由级访问判定：无权限页面显示 403 说明而非白屏或数据泄露。 */
 export function canVisit(roles: readonly string[], path: string): boolean {
   const entry = NAV_ENTRIES.find((item) => item.path === path);
   if (!entry) return true;
-  return hasPermission(roles, entry.permission) && (!entry.platformOnly || isPlatformAdmin(roles));
+  return entryAllowed(roles, entry);
 }

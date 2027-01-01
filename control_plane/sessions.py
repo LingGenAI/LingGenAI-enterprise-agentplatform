@@ -115,6 +115,39 @@ def revoke_session(conn: sqlite3.Connection, token: str) -> bool:
     return cursor.rowcount > 0
 
 
+def list_user_sessions(conn: sqlite3.Connection, user_id: str) -> list[dict]:
+    """A user's own live sessions (W33) — ids and times, never tokens.
+
+    The token never leaves the ledger; what a device-management panel
+    needs is "which sessions exist, since when, until when".
+    """
+
+    rows = conn.execute(
+        "SELECT id, idp, created_at, expires_at FROM sessions "
+        "WHERE user_id = ? ORDER BY created_at DESC, rowid DESC",
+        (user_id,),
+    ).fetchall()
+    keys = ("id", "idp", "created_at", "expires_at")
+    return [dict(zip(keys, row, strict=True)) for row in rows]
+
+
+def revoke_session_by_id(
+    conn: sqlite3.Connection, session_id: str, user_id: str
+) -> bool:
+    """Delete ONE OF THE USER'S OWN sessions by id (W33).
+
+    A session id that belongs to somebody else answers False — the caller
+    surfaces it as a 404, the same not-found semantics as every other
+    recipient-scoped resource.
+    """
+
+    cursor = conn.execute(
+        "DELETE FROM sessions WHERE id = ? AND user_id = ?",
+        (session_id, user_id),
+    )
+    return cursor.rowcount > 0
+
+
 def revoke_user_sessions(conn: sqlite3.Connection, user_id: str) -> int:
     """Force a user offline across every device and IdP."""
 
@@ -133,9 +166,11 @@ def purge_expired_sessions(conn: sqlite3.Connection, *, now: datetime | None = N
 __all__ = [
     "IssuedSession",
     "issue_session",
+    "list_user_sessions",
     "purge_expired_sessions",
     "refresh_session",
     "revoke_session",
+    "revoke_session_by_id",
     "revoke_user_sessions",
     "verify_session",
 ]

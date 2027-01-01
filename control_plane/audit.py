@@ -45,8 +45,18 @@ def record_event(
     target: str | None = None,
     detail: dict | None = None,
     ts: datetime | None = None,
+    initiator_type: str | None = None,
+    initiator_id: str | None = None,
+    on_behalf_of: str | None = None,
+    agent_chain: list[str] | None = None,
+    rule_hit: str | None = None,
 ) -> str:
-    """Append one event linked to the current chain head. Caller commits."""
+    """Append one event linked to the current chain head. Caller commits.
+
+    The initiator fields (A1-5) land inside the canonical detail JSON, so the
+    hash chain covers them without changing the event shape for callers that
+    do not set them.
+    """
 
     if not action:
         raise ValueError("action must not be empty")
@@ -55,6 +65,16 @@ def record_event(
         "SELECT hash FROM audit_events ORDER BY rowid DESC LIMIT 1"
     ).fetchone()
     prev_hash = head[0] if head else _GENESIS
+    payload = dict(detail or {})
+    for key, value in (
+        ("initiator_type", initiator_type),
+        ("initiator_id", initiator_id),
+        ("on_behalf_of", on_behalf_of),
+        ("agent_chain", agent_chain),
+        ("rule_hit", rule_hit),
+    ):
+        if value is not None:
+            payload[key] = value
     fields = {
         "id": event_id,
         "ts": (ts or datetime.now(UTC)).isoformat(),
@@ -62,7 +82,7 @@ def record_event(
         "org_id": org_id,
         "action": action,
         "target": target,
-        "detail": detail or {},
+        "detail": payload,
     }
     conn.execute(
         """
@@ -76,7 +96,7 @@ def record_event(
             org_id,
             action,
             target,
-            _canonical(detail or {}).decode("utf-8"),
+            _canonical(payload).decode("utf-8"),
             prev_hash,
             _event_hash(fields, prev_hash),
         ),
@@ -119,9 +139,16 @@ def search_events(
     action: str | None = None,
     start: str | None = None,
     end: str | None = None,
+    initiator_type: str | None = None,
+    agent_id: str | None = None,
     max_rows: int = 1000,
 ) -> list[dict]:
-    """Time-ordered search with a hard result cap (no unbounded dumps)."""
+    """Time-ordered search with a hard result cap (no unbounded dumps).
+
+    ``initiator_type`` and ``agent_id`` filter inside the canonical detail
+    JSON (A1-5); ``agent_id`` matches either the acting agent or the agent on
+    whose behalf the event was recorded.
+    """
 
     filters, params = [], []
     for column, value in (("actor_id", actor_id), ("org_id", org_id), ("action", action)):
@@ -134,6 +161,16 @@ def search_events(
     if end is not None:
         filters.append("ts <= ?")
         params.append(end)
+    if initiator_type is not None:
+        filters.append("json_extract(detail_json, '$.initiator_type') = ?")
+        params.append(initiator_type)
+    if agent_id is not None:
+        filters.append(
+            "(json_extract(detail_json, '$.agent_id') = ? "
+            "OR json_extract(detail_json, '$.requester_agent_id') = ? "
+            "OR json_extract(detail_json, '$.on_behalf_of') = ?)"
+        )
+        params.extend((agent_id, agent_id, agent_id))
     where = f"WHERE {' AND '.join(filters)}" if filters else ""
     rows = conn.execute(
         f"""

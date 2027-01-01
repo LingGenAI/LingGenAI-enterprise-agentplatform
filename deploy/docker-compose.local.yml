@@ -1,0 +1,29 @@
+# 本机快速部署覆盖层：复用已构建镜像，仅覆盖本次改动的模块，避免整镜像重建。
+#   control_plane          → 试用生命周期 + 多租户隔离两个 feature
+#   tools/license_issuer   → 镜像里尚缺的 License 签发模块（control_plane.license 依赖）
+# 用法：
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.local.yml \
+#     --env-file deploy/.env up -d
+name: linggenai-eap
+
+services:
+  control-plane:
+    # 宿主机 127.0.0.1:8000 可能被本地 E2E 实例占用，另开 18000 访问本部署
+    ports:
+      - "18000:8000"
+    # 本机试用跳过默认插件的联网安装：注册/启动不再被 GitHub 下载阻塞
+    environment:
+      HERMES_DISABLE_LAZY_INSTALLS: "1"
+    volumes:
+      - eap-data:/opt/data
+      - ../control_plane:/opt/hermes/control_plane
+      - ../tools/license_issuer:/opt/hermes/tools/license_issuer
+  web:
+    # 浏览器登录用 dashboard.basic_auth（hermes webapp password 设置）。
+    # 不再使用 HERMES_DASHBOARD_SESSION_TOKEN：部署令牌模式只支持 Bearer/?token=，
+    # 登录页会显示 "Token-gated dashboard" 而没有浏览器登录表单。
+    environment:
+      HERMES_DISABLE_LAZY_INSTALLS: "1"
+
+volumes:
+  eap-data:

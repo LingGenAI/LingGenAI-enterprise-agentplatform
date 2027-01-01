@@ -9,6 +9,8 @@ import { useBelowBreakpoint } from "@nous-research/ui/hooks/use-below-breakpoint
 import { BUILTIN_THEMES, THEME_DEFAULT_FONT_ID, useTheme } from "@/themes";
 import type { DashboardTheme, FontChoice, ThemeListEntry } from "@/themes";
 import { useI18n } from "@/i18n";
+import { useMotionPreference } from "@/hooks/useMotionPreference";
+import type { MotionPreference } from "@/lib/motion-preference";
 import { cn } from "@/lib/utils";
 
 /**
@@ -26,6 +28,7 @@ import { cn } from "@/lib/utils";
  */
 export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitcherProps) {
   const { themeName, availableThemes, setTheme, fontId, fontChoices, setFont } = useTheme();
+  const { preference: motionPreference, setPreference: setMotionPreference } = useMotionPreference();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -108,6 +111,10 @@ export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitch
               fontId={fontId}
               setFont={setFont}
             />
+            <MotionSection
+              preference={motionPreference}
+              setPreference={setMotionPreference}
+            />
           </div>
         </BottomSheet>
       )}
@@ -149,6 +156,10 @@ export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitch
               fontChoices={fontChoices}
               fontId={fontId}
               setFont={setFont}
+            />
+            <MotionSection
+              preference={motionPreference}
+              setPreference={setMotionPreference}
             />
           </div>
         );
@@ -337,6 +348,66 @@ function PlaceholderSwatch() {
       className="h-4 w-9 shrink-0 border border-dashed border-current/20"
     />
   );
+}
+
+const MOTION_OPTIONS: Array<{
+  value: MotionPreference;
+  labelKey: "motionSystem" | "motionOn" | "motionOff";
+}> = [
+  { value: "system", labelKey: "motionSystem" },
+  { value: "on", labelKey: "motionOn" },
+  { value: "off", labelKey: "motionOff" },
+];
+
+/** Motion-preference section (OpenBot-style Appearance → Motion): animated
+ *  icons and loading bars follow this; the OS reduced-motion flag always wins. */
+function MotionSection({ preference, setPreference }: MotionSectionProps) {
+  const { t } = useI18n();
+  return (
+    <>
+      <div className="mt-1 border-t border-current/20 px-3 pb-1 pt-2">
+        <span className="inline-flex items-center gap-1.5">
+          <Typography className="text-display text-xs tracking-[0.12em] text-text-tertiary">
+            {t.theme?.motionTitle ?? "Motion"}
+          </Typography>
+          <Typography className="text-xs tracking-normal text-text-tertiary">
+            {t.theme?.motionHint ?? "Icon and loading animations"}
+          </Typography>
+        </span>
+      </div>
+      {MOTION_OPTIONS.map((option) => {
+        const isActive = preference === option.value;
+        return (
+          <ListItem
+            active={isActive}
+            aria-selected={isActive}
+            className="gap-3"
+            key={option.value}
+            onClick={() => setPreference(option.value)}
+            role="option"
+          >
+            <span aria-hidden className="h-4 w-9 shrink-0" />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <Typography className="truncate text-xs tracking-normal">
+                {t.theme?.[option.labelKey] ?? option.value}
+              </Typography>
+            </div>
+            <Check
+              className={cn(
+                "h-3 w-3 shrink-0 text-midground",
+                isActive ? "opacity-100" : "opacity-0",
+              )}
+            />
+          </ListItem>
+        );
+      })}
+    </>
+  );
+}
+
+interface MotionSectionProps {
+  preference: MotionPreference;
+  setPreference: (next: MotionPreference) => void;
 }
 
 interface ThemeSwitcherOptionsProps {

@@ -4,6 +4,7 @@ import {
   createUser,
   listRoles,
   listUsers,
+  resetUserPassword,
   setUserStatus,
   type ConsoleUser,
   type Role,
@@ -11,13 +12,16 @@ import {
 import { DataTable, ErrorNote, Field, PageHeader, StatusBadge } from "@/components/common";
 import { useAuthError } from "./use-auth-error";
 
-/** 用户与团队：开通（含独立 Profile）、禁用/恢复、角色分配。 */
+/** 用户与团队：开通（含独立 Profile）、禁用/恢复、角色分配、重置密码（W31）。 */
 export default function UsersPage() {
   const [users, setUsers] = useState<ConsoleUser[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [roleChoice, setRoleChoice] = useState<Record<string, string>>({});
+  const [resetFor, setResetFor] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetNote, setResetNote] = useState("");
   const { error, run } = useAuthError();
 
   const reload = useCallback(
@@ -55,7 +59,14 @@ export default function UsersPage() {
             <input className="input" value={username} onChange={(e) => setUsername(e.target.value)} required />
           </Field>
           <Field label="初始密码（可选，SSO 用户可空）">
-            <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input
+              className="input"
+              type="password"
+              minLength={10}
+              placeholder="至少 10 位，需含字母与数字"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
           </Field>
           <button className="btn" type="submit" style={{ alignSelf: "end" }}>
             开通
@@ -118,21 +129,67 @@ export default function UsersPage() {
             </td>
             <td className="muted">{user.profile_id ?? "—"}</td>
             <td>
-              <button
-                className={user.status === "active" ? "btn danger small" : "btn secondary small"}
-                onClick={() =>
-                  void run(async () => {
-                    await setUserStatus(user.id, user.status === "active" ? "disabled" : "active");
-                    await reload();
-                  })
-                }
-              >
-                {user.status === "active" ? "禁用" : "恢复"}
-              </button>
+              <div className="actions" style={{ flexWrap: "wrap" }}>
+                <button
+                  className={user.status === "active" ? "btn danger small" : "btn secondary small"}
+                  onClick={() =>
+                    void run(async () => {
+                      await setUserStatus(user.id, user.status === "active" ? "disabled" : "active");
+                      await reload();
+                    })
+                  }
+                >
+                  {user.status === "active" ? "禁用" : "恢复"}
+                </button>
+                <button
+                  className="btn secondary small"
+                  data-testid={`reset-${user.id}`}
+                  onClick={() => {
+                    setResetFor(resetFor === user.id ? "" : user.id);
+                    setResetPassword("");
+                    setResetNote("");
+                  }}
+                >
+                  重置密码
+                </button>
+                {resetFor === user.id && (
+                  <span className="form-row" style={{ gap: 6 }}>
+                    <input
+                      className="input"
+                      style={{ width: 200 }}
+                      type="password"
+                      minLength={10}
+                      placeholder="新密码（≥10 位含字母数字）"
+                      aria-label="重置密码"
+                      value={resetPassword}
+                      onChange={(e) => setResetPassword(e.target.value)}
+                    />
+                    <button
+                      className="btn small"
+                      disabled={resetPassword.length < 10}
+                      onClick={() =>
+                        void run(async () => {
+                          await resetUserPassword(user.id, resetPassword);
+                          setResetNote(`已重置 ${user.username} 的密码并解锁`);
+                          setResetFor("");
+                          setResetPassword("");
+                        })
+                      }
+                    >
+                      提交
+                    </button>
+                  </span>
+                )}
+              </div>
             </td>
           </tr>
         ))}
       </DataTable>
+      {resetNote && (
+        <p role="status" className="muted" data-testid="reset-note">
+          {resetNote}
+        </p>
+      )}
     </div>
   );
 }

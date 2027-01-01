@@ -32,7 +32,7 @@ describe("DashboardDeprecatedBanner", () => {
     await render();
     const text = banner()?.textContent ?? "";
     expect(text).toContain("deprecated");
-    expect(text).toContain("the gateway's Webapp (`hermes webapp`) and Hermes Desktop replace it");
+    expect(text).toContain("the gateway's Webapp (`hermes webapp`) and LingGenAI Desktop replace it");
     expect(text).toContain("`hermes gateway migrate --backends --apply --dry-run`");
     expect(text).not.toContain("hermes update");
   });

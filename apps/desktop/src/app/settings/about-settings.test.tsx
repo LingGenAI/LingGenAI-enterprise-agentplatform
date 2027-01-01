@@ -226,7 +226,7 @@ describe('AboutSettings', (): void => {
     expect(screen.queryByRole('button', { name: about.stable })).toBeNull()
     expect(screen.queryByRole('button', { name: about.main })).toBeNull()
     expect(screen.getByRole('link', { name: about.downloadCanary }).getAttribute('href')).toBe(
-      'https://hermes-assets.nousresearch.com/releases/canary/index.html'
+      'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases'
     )
   })
 
@@ -249,9 +249,9 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText(en.updates.channels.stable)).toBeTruthy()
       expect(screen.getByText(about.packagedStableDescription)).toBeTruthy()
       const canaryLink = screen.getByRole('link', { name: about.downloadCanary })
-      expect(canaryLink.getAttribute('href')).toBe('https://hermes-assets.nousresearch.com/releases/canary/index.html')
+      expect(canaryLink.getAttribute('href')).toBe('https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases')
       fireEvent.click(canaryLink)
-      expect(openExternal).toHaveBeenCalledWith('https://hermes-assets.nousresearch.com/releases/canary/index.html')
+      expect(openExternal).toHaveBeenCalledWith('https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases')
 
       $desktopVersion.set({
         ...$desktopVersion.get()!,
@@ -267,11 +267,11 @@ describe('AboutSettings', (): void => {
       expect(screen.queryByRole('link', { name: about.downloadCanary })).toBeNull()
       const storeCanaryLink = screen.getByRole('link', { name: about.aboutCanary })
       expect(storeCanaryLink.getAttribute('href')).toBe(
-        'https://hermesagent.com/docs/getting-started/updating#canary-nightly-builds'
+        'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases'
       )
       fireEvent.click(storeCanaryLink)
       expect(openExternal).toHaveBeenCalledWith(
-        'https://hermesagent.com/docs/getting-started/updating#canary-nightly-builds'
+        'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases'
       )
 
       $desktopVersion.set({
@@ -286,9 +286,9 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText(en.updates.channels.canary)).toBeTruthy()
       expect(screen.getByText(about.packagedCanaryDescription)).toBeTruthy()
       const stableLink = screen.getByRole('link', { name: about.downloadStable })
-      expect(stableLink.getAttribute('href')).toBe('https://hermesagent.com/')
+      expect(stableLink.getAttribute('href')).toBe('https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases')
       fireEvent.click(stableLink)
-      expect(openExternal).toHaveBeenCalledWith('https://hermesagent.com/')
+      expect(openExternal).toHaveBeenCalledWith('https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases')
 
       $desktopVersion.set({
         ...$desktopVersion.get()!,
@@ -302,9 +302,9 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText('beta')).toBeTruthy()
       expect(screen.getByText(about.packagedChannelDescription('beta'))).toBeTruthy()
       const customStableLink = screen.getByRole('link', { name: about.downloadStable })
-      expect(customStableLink.getAttribute('href')).toBe('https://hermesagent.com/')
+      expect(customStableLink.getAttribute('href')).toBe('https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases')
       fireEvent.click(customStableLink)
-      expect(openExternal).toHaveBeenLastCalledWith('https://hermesagent.com/')
+      expect(openExternal).toHaveBeenLastCalledWith('https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases')
       expect(setUpdateChannel).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllGlobals()
@@ -618,7 +618,7 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText(en.updates.channels.stable)).toBeTruthy()
       expect(screen.getByText(about.packagedStableDescription)).toBeTruthy()
       expect(screen.getByRole('link', { name: about.downloadCanary }).getAttribute('href')).toBe(
-        'https://hermes-assets.nousresearch.com/releases/canary/index.html'
+        'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases'
       )
 
       $desktopVersion.set({
@@ -633,7 +633,7 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText(about.packagedStoreDescription)).toBeTruthy()
       expect(screen.queryByRole('link', { name: about.downloadCanary })).toBeNull()
       expect(screen.getByRole('link', { name: about.aboutCanary }).getAttribute('href')).toBe(
-        'https://hermesagent.com/docs/getting-started/updating#canary-nightly-builds'
+        'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases'
       )
 
       $desktopVersion.set({
@@ -648,7 +648,7 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText(en.updates.channels.canary)).toBeTruthy()
       expect(screen.getByText(about.packagedCanaryDescription)).toBeTruthy()
       expect(screen.getByRole('link', { name: about.downloadStable }).getAttribute('href')).toBe(
-        'https://hermesagent.com/'
+        'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases'
       )
 
       $desktopVersion.set({
@@ -663,7 +663,7 @@ describe('AboutSettings', (): void => {
       expect(screen.getByText('beta')).toBeTruthy()
       expect(screen.getByText(about.packagedChannelDescription('beta'))).toBeTruthy()
       expect(screen.getByRole('link', { name: about.downloadStable }).getAttribute('href')).toBe(
-        'https://hermesagent.com/'
+        'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform/releases'
       )
 
       $desktopVersion.set({

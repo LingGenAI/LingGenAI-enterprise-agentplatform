@@ -1,5 +1,7 @@
 """FastAPI application factory and ASGI application for the control plane."""
 
+import asyncio
+import logging
 import sqlite3
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -15,6 +17,7 @@ from pydantic import BaseModel
 from .admin_api import register_admin_routes
 from .auth import AuthError, AuthService
 from .audit import events_csv, record_event, search_events, verify_chain
+from .agent_activity import sweep_inactive_agents
 from .bootstrap import ensure_initial_admin
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .database import Database
@@ -23,16 +26,54 @@ from .device_api import register_device_routes
 from .http_common import authenticated_user as _authenticated_user
 from .http_common import bearer_token as _bearer_token
 from .license import LicenseError, LicenseService
+from .managed_api import register_managed_routes
+from .notifications_api import register_notification_routes
+from .policy_api import register_policy_routes
+from .profiles import ProfileLifecycle
+from .registry_api import register_registry_routes
 from .quota import quota_status
-from .rbac import has_permission, user_role_names
+from .rbac import has_permission, user_permissions, user_role_names
 from .reports import report_csv, usage_report
-from .sessions import refresh_session, revoke_session, verify_session
+from .sessions import (
+    list_user_sessions,
+    refresh_session,
+    revoke_session,
+    revoke_session_by_id,
+    verify_session,
+)
+from .tenant_runtime_api import register_runtime_routes
+from .trial import sweep_expired_trials, trial_info
+from .trial_api import register_trial_routes
+from .rate_limit import allow
+from .user_keys import (
+    DEFAULT_TTL_SECONDS as _KEY_DEFAULT_TTL,
+    UserKeyError,
+    issue_user_key,
+    list_user_keys,
+    revoke_user_key,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class LocalLoginRequest(BaseModel):
     org: str
     username: str
     password: str
+
+
+class UserKeyCreate(BaseModel):
+    """W25: self-service API key issuance (TTL defaults to 30 days)."""
+
+    name: str
+    ttl_seconds: int = _KEY_DEFAULT_TTL
+
+
+class PasswordChange(BaseModel):
+    """W31: self-service password change (old proof + new secret)."""
+
+    current_password: str
+    new_password: str
 
 
 def _health_payload(
@@ -81,6 +122,52 @@ def _default_range(start: str | None, end: str | None) -> tuple[str, str]:
     return start or today.replace(day=1).isoformat(), end or today.isoformat()
 
 
+def _sweep_trials_once(database: Database, lifecycle: ProfileLifecycle) -> None:
+    """One expiry pass; each failure is logged and never kills the sweeper."""
+
+    try:
+        with database.connect() as conn, conn:
+            expired = sweep_expired_trials(conn, lifecycle)
+        if expired:
+            logger.info("expired %d trial account(s)", len(expired))
+    except (sqlite3.Error, OSError, RuntimeError):
+        logger.exception("trial expiry sweep failed; it will retry on the next interval")
+
+
+async def _trial_sweeper(
+    database: Database, settings: ControlPlaneConfig, lifecycle: ProfileLifecycle
+) -> None:
+    """Close overdue trials at startup and then on a fixed interval."""
+
+    while True:
+        await asyncio.to_thread(_sweep_trials_once, database, lifecycle)
+        await asyncio.sleep(settings.trial_sweep_interval_seconds)
+
+
+def _sweep_agents_once(database: Database, settings: ControlPlaneConfig) -> None:
+    """One inactivity pass; a failure never kills the loop (A2-2)."""
+
+    try:
+        with database.connect() as conn, conn:
+            sweep_inactive_agents(
+                conn,
+                warn_days=settings.agent_inactive_warn_days,
+                suspend_days=settings.agent_inactive_suspend_days,
+            )
+    except (sqlite3.Error, OSError, RuntimeError):
+        logger.exception("agent inactivity sweep failed; it will retry on the next interval")
+
+
+async def _agent_activity_sweeper(
+    database: Database, settings: ControlPlaneConfig
+) -> None:
+    """Suspend stale agents at startup and then on a fixed interval."""
+
+    while True:
+        await asyncio.to_thread(_sweep_agents_once, database, settings)
+        await asyncio.sleep(settings.agent_sweep_interval_seconds)
+
+
 def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
     """Build an application without opening the database until startup."""
 
@@ -99,7 +186,20 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
         database.initialize()
         with database.connect() as conn, conn:
             ensure_initial_admin(conn)
-        yield
+        sweeper = asyncio.create_task(
+            _trial_sweeper(database, settings, ProfileLifecycle())
+        )
+        agent_sweeper = asyncio.create_task(_agent_activity_sweeper(database, settings))
+        try:
+            yield
+        finally:
+            sweeper.cancel()
+            agent_sweeper.cancel()
+            try:
+                await sweeper
+                await agent_sweeper
+            except asyncio.CancelledError:
+                pass
 
     application = FastAPI(
         title=PRODUCT_NAME,
@@ -122,6 +222,12 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
     register_admin_routes(application, database, settings)
     register_directory_routes(application, database, settings)
     register_device_routes(application, database)
+    register_trial_routes(application, database, settings)
+    register_runtime_routes(application, database, settings)
+    register_registry_routes(application, database, settings)
+    register_policy_routes(application, database, settings)
+    register_managed_routes(application, database, settings)
+    register_notification_routes(application, database, settings)
 
     @application.get("/health", response_model=None)
     def health() -> JSONResponse:
@@ -147,6 +253,57 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
             except (AuthError, LicenseError) as exc:
                 raise _as_http_error(exc) from exc
             return _session_payload(issued)
+
+    @application.post("/auth/password")
+    def change_password(
+        body: PasswordChange,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, bool]:
+        """W31: self-service password change (session or `usr_` key)."""
+
+        with database.connect() as conn, conn:
+            actor = _authenticated_user(conn, authorization)
+            try:
+                auth.change_password(
+                    conn,
+                    user_id=actor[1],
+                    current_password=body.current_password,
+                    new_password=body.new_password,
+                )
+            except AuthError as exc:
+                raise _as_http_error(exc) from exc
+            return {"changed": True}
+
+    @application.get("/auth/sessions")
+    def my_sessions(
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        """W33: the caller's own live sessions (ids only, never tokens)."""
+
+        with database.connect() as conn:
+            actor = _authenticated_user(conn, authorization)
+            return {"sessions": list_user_sessions(conn, actor[1])}
+
+    @application.post("/auth/sessions/{session_id}/revoke")
+    def revoke_my_session(
+        session_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        """W33: kick one of the caller's own sessions (immediate).
+
+        Revoking the CURRENT session is allowed — it is a logout; the
+        client reacts by routing to the login page. A session that belongs
+        to somebody else is a 404, not a 403.
+        """
+
+        with database.connect() as conn, conn:
+            actor = _authenticated_user(conn, authorization)
+            revoked = revoke_session_by_id(conn, session_id, actor[1])
+            if not revoked:
+                raise HTTPException(
+                    status_code=404, detail="session not found among your sessions"
+                )
+            return {"revoked": True}
 
     @application.get("/auth/oidc/login")
     def oidc_login() -> dict[str, str]:
@@ -192,11 +349,10 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
 
     @application.get("/auth/me")
     def me(authorization: str | None = Header(default=None)) -> dict[str, object]:
-        token = _bearer_token(authorization)
         with database.connect() as conn:
-            row = verify_session(conn, token)
-            if row is None:
-                raise HTTPException(status_code=401, detail="unknown or expired session")
+            # Sessions and user API keys (W25) answer alike here — the row
+            # shape is shared, only the idp marker differs.
+            row = _authenticated_user(conn, authorization)
             return {
                 "session_id": row[0],
                 "user_id": row[1],
@@ -204,7 +360,67 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
                 "org_id": row[5],
                 "username": row[6],
                 "roles": user_role_names(conn, row[1]),
+                "permissions": sorted(user_permissions(conn, row[1])),
+                "trial": trial_info(conn, row[1]),
             }
+
+    @application.post("/auth/keys", status_code=201)
+    def issue_key_api(
+        body: UserKeyCreate,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        """Issue a self-service API key (W25). The plaintext appears once."""
+
+        with database.connect() as conn, conn:
+            actor = _authenticated_user(conn, authorization)
+            # W36: issuance quota per actor — same guard as agent tokens.
+            if not allow(f"issue-key:{actor[1]}"):
+                raise HTTPException(
+                    status_code=429,
+                    detail="too many keys issued; retry in about a minute",
+                )
+            try:
+                issued = issue_user_key(
+                    conn,
+                    org_id=actor[5],
+                    user_id=actor[1],
+                    name=body.name,
+                    ttl_seconds=body.ttl_seconds,
+                )
+            except UserKeyError as exc:
+                raise HTTPException(
+                    status_code=exc.status_code, detail=str(exc)
+                ) from exc
+            return {
+                "id": issued.key_id,
+                "name": issued.name,
+                "token": issued.token,  # the ONLY plaintext copy
+                "expires_at": issued.expires_at.isoformat(),
+            }
+
+    @application.get("/auth/keys")
+    def list_keys_api(
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn:
+            actor = _authenticated_user(conn, authorization)
+            return {"keys": list_user_keys(conn, org_id=actor[5], user_id=actor[1])}
+
+    @application.post("/auth/keys/{key_id}/revoke")
+    def revoke_key_api(
+        key_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        with database.connect() as conn, conn:
+            actor = _authenticated_user(conn, authorization)
+            revoked = revoke_user_key(
+                conn, org_id=actor[5], user_id=actor[1], key_id=key_id
+            )
+            if not revoked:
+                raise HTTPException(
+                    status_code=404, detail="key not found or already revoked"
+                )
+            return {"revoked": True}
 
     @application.get("/usage/report")
     def usage_report_api(
@@ -267,6 +483,8 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
         action: str | None = None,
         start: str | None = None,
         end: str | None = None,
+        initiator_type: str | None = None,
+        agent_id: str | None = None,
         format: str = "json",
         authorization: str | None = Header(default=None),
     ):
@@ -286,6 +504,8 @@ def create_app(config: ControlPlaneConfig | None = None) -> FastAPI:
                 action=action,
                 start=start,
                 end=end,
+                initiator_type=initiator_type,
+                agent_id=agent_id,
             )
         if format == "csv":
             return PlainTextResponse(

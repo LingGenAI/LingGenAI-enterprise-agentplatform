@@ -1,10 +1,14 @@
 """Usage and billing reports over daily rollups, with CSV export (R5.5).
 
-Dimensions: organization, team, user, model. Amounts come from operator-set
-``model_rates``; models without a rate are listed in ``unrated_models`` instead
-of being silently priced at zero. Estimated usage is reported separately in the
-summary meta so it is never blended into exact billing figures. No payment
-gateway is involved in V1.
+Dimensions: organization, team, user, model — over the daily rollups — plus
+``agent`` and ``cost_center`` (A2-3/A2-4), which aggregate the usage detail
+rows that carry an ``agent_id`` (W6 gateway metering) joined against the
+agent registry, so agent-side billing covers exactly the delegated/machine
+traffic. Amounts come from operator-set ``model_rates``; models without a
+rate are listed in ``unrated_models`` instead of being silently priced at
+zero. Estimated usage is reported separately in the summary meta so it is
+never blended into exact billing figures. No payment gateway is involved
+in V1.
 """
 
 from __future__ import annotations
@@ -15,7 +19,10 @@ import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
 
-_SCOPES = ("org", "team", "user", "model")
+_SCOPES = ("org", "team", "user", "model", "agent", "cost_center")
+
+#: Detail-row dimensions (usage_records.agent_id, joined to the registry).
+_DETAIL_SCOPES = ("agent", "cost_center")
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +83,14 @@ def _scope_sql(scope: str) -> tuple[str, str]:
     return "COALESCE(u.team_id, '')", "COALESCE(u.team_id, '')"
 
 
+def _detail_scope_sql(scope: str) -> str:
+    """Group key over usage detail rows joined to the agent registry."""
+
+    if scope == "agent":
+        return "m.agent_id"
+    return "COALESCE(a.cost_center, '')"
+
+
 def _validate_range(start: str, end: str) -> None:
     start_day, end_day = date.fromisoformat(start), date.fromisoformat(end)
     if start_day > end_day:
@@ -94,6 +109,10 @@ def usage_report(
     if scope not in _SCOPES:
         raise ValueError(f"scope must be one of {_SCOPES}")
     _validate_range(start, end)
+    if scope in _DETAIL_SCOPES:
+        return _detail_usage_report(
+            conn, scope=scope, start=start, end=end, org_id=org_id
+        )
     key_sql, group_sql = _scope_sql(scope)
     filters = ["d.day BETWEEN ? AND ?"]
     params: list[str] = [start, end]
@@ -165,9 +184,80 @@ def usage_report(
     )
 
 
+def _detail_usage_report(
+    conn: sqlite3.Connection,
+    *,
+    scope: str,
+    start: str,
+    end: str,
+    org_id: str | None = None,
+) -> UsageReport:
+    """Agent-side billing over usage detail rows that carry an agent_id."""
+
+    group_sql = _detail_scope_sql(scope)
+    filters = ["substr(m.ts, 1, 10) BETWEEN ? AND ?", "m.agent_id IS NOT NULL"]
+    params: list[str] = [start, end]
+    if org_id is not None:
+        filters.append("a.org_id = ?")
+        params.append(org_id)
+    where = " AND ".join(filters)
+    rows = conn.execute(
+        f"""
+        SELECT {group_sql} AS key,
+               SUM(m.input_tokens), SUM(m.output_tokens), SUM(m.requests), SUM(m.tool_calls),
+               SUM(CASE WHEN r.model IS NOT NULL
+                        THEN (m.input_tokens * r.input_price_per_1k
+                              + m.output_tokens * r.output_price_per_1k) / 1000.0
+                        ELSE 0 END),
+               COUNT(DISTINCT CASE WHEN r.model IS NULL THEN m.model END)
+        FROM usage_records m
+        JOIN agents a ON a.id = m.agent_id
+        LEFT JOIN model_rates r ON r.model = m.model
+        WHERE {where}
+        GROUP BY {group_sql}
+        ORDER BY key
+        """,
+        params,
+    ).fetchall()
+    unrated = [
+        row[0]
+        for row in conn.execute(
+            f"""
+            SELECT DISTINCT m.model FROM usage_records m
+            JOIN agents a ON a.id = m.agent_id
+            LEFT JOIN model_rates r ON r.model = m.model
+            WHERE {where} AND r.model IS NULL
+            """,
+            params,
+        ).fetchall()
+    ]
+    report_rows = [
+        ReportRow(
+            key=row[0],
+            label=_label_for(conn, scope, row[0]),
+            input_tokens=int(row[1] or 0),
+            output_tokens=int(row[2] or 0),
+            requests=int(row[3] or 0),
+            tool_calls=int(row[4] or 0),
+            cost=None if row[6] else round(float(row[5] or 0), 4),
+        )
+        for row in rows
+    ]
+    return UsageReport(
+        scope=scope,
+        start=start,
+        end=end,
+        rows=report_rows,
+        unrated_models=sorted(unrated),
+    )
+
+
 def _label_for(conn: sqlite3.Connection, scope: str, key: str) -> str:
     if not key:
-        return "(未分配部门)"
+        return "(未设置成本中心)" if scope == "cost_center" else "(未分配部门)"
+    if scope == "agent":
+        row = conn.execute("SELECT name FROM agents WHERE id = ?", (key,)).fetchone()
+        return row[0] if row else key
     table = {"org": "organizations", "team": "teams", "user": "users"}.get(scope)
     if table is None:
         return key

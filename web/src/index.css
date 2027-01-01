@@ -265,3 +265,103 @@ html[dir="rtl"] {
   direction: rtl;
 }
 
+/* ------------------------------------------------------------------ */
+/* Motion (OpenBot-inspired, self-authored)                            */
+/*                                                                     */
+/* `<html data-motion="on|off">` is set by `lib/motion-preference.ts`  */
+/* (system `prefers-reduced-motion` always wins). Every decorative     */
+/* animation below is gated on it so one attribute turns them all off. */
+/* ------------------------------------------------------------------ */
+
+@keyframes nav-icon-pop {
+  0% { transform: scale(1) rotate(0deg); }
+  45% { transform: scale(1.14) rotate(-8deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+@keyframes nav-icon-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+@keyframes brand-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes brand-loader {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(320%); }
+}
+@keyframes route-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.nav-icon-anim {
+  transform-origin: center;
+  will-change: transform;
+}
+
+/* Hover/focus on any `.group/nav` row nudges its glyph. */
+html[data-motion="on"] .group\/nav:hover .nav-icon-anim,
+html[data-motion="on"] .group\/nav:focus-visible .nav-icon-anim {
+  animation: nav-icon-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* The active row's glyph keeps a slow attention pulse. */
+html[data-motion="on"] .nav-icon-anim[data-active="true"] {
+  animation: nav-icon-pulse 2.6s ease-in-out infinite;
+}
+html[data-motion="on"] .brand-mark-anim {
+  animation: brand-float 3.2s ease-in-out infinite;
+}
+html[data-motion="on"] .route-fade-in {
+  animation: route-fade-in 0.22s ease-out;
+}
+
+/* Indeterminate bar used by the login/route loading state. */
+.brand-loader {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--midground-base) 18%, transparent);
+}
+.brand-loader-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  background: var(--midground-base);
+  transform: translateX(-120%);
+}
+html[data-motion="on"] .brand-loader-bar {
+  animation: brand-loader 1.15s ease-in-out infinite;
+}
+
+/* Reduced-motion users get static icons even if HTML data-motion is stale. */
+@media (prefers-reduced-motion: reduce) {
+  .nav-icon-anim,
+  .brand-mark-anim,
+  .brand-loader-bar,
+  .route-fade-in {
+    animation: none !important;
+  }
+}
+
+/* Theme switch cross-fade (Track W): animates palette variables for ~300ms.
+   Only paints when motion is enabled; reduced-motion users switch instantly. */
+html[data-motion="on"].theme-transition,
+html[data-motion="on"].theme-transition *,
+html[data-motion="on"].theme-transition *::before,
+html[data-motion="on"].theme-transition *::after {
+  transition:
+    background-color 300ms ease,
+    border-color 300ms ease,
+    color 300ms ease,
+    fill 300ms ease,
+    stroke 300ms ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.theme-transition *,
+  html.theme-transition *::before,
+  html.theme-transition *::after {
+    transition: none !important;
+  }
+}

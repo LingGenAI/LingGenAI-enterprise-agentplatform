@@ -24,6 +24,8 @@
   "reserved_terms": [
     "Hermes Agent",
     "Nous Portal",
+    "Nous Research",
+    "Nous-reviewed",
     "Connect with Nous",
     "nous-girl"
   ],
@@ -42,6 +44,31 @@
       "path": "apps/desktop/src/lib/error-surface.ts",
       "term": "Nous Portal",
       "reason": "Regex matches the backend's literal error text ('not logged into nous portal'); the match must keep working even though the surface is gated off."
+    },
+    {
+      "path": "apps/desktop/electron-builder.config.cjs",
+      "term": "Nous Research",
+      "reason": "Windows MSIX out-of-store publisher identity is registered under this publisher display name; changing it breaks the packaging identity."
+    },
+    {
+      "path": "apps/desktop/product-identity.cjs",
+      "term": "Nous Research",
+      "reason": "MSIX publisher identity is registered under this publisher display name (see product-identity decisions)."
+    },
+    {
+      "path": "apps/desktop/electron/main.ts",
+      "term": "Nous Research",
+      "reason": "MIT copyright attribution in the About panel; the licence requires retaining the copyright notice."
+    },
+    {
+      "path": "apps/desktop/package.json",
+      "term": "Nous Research",
+      "reason": "Upstream npm author metadata retained for licence attribution; not user-visible copy."
+    },
+    {
+      "path": "apps/desktop/src/i18n/en_catalog.ts",
+      "term": "Nous Research",
+      "reason": "Upstream plugin-catalog tier copy; desktop branding is tracked outside the web refactor (Track W)."
     }
   ]
 }

@@ -268,7 +268,7 @@ describe('message.complete auth error surface enrichment', () => {
       code: 'auth_permanent',
       layer: 'auth',
       provider: 'nous',
-      providerLabel: 'Nous Portal'
+      providerLabel: 'LingGenAI Console'
     })
   })
 })

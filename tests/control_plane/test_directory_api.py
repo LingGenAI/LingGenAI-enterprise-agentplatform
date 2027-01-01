@@ -69,7 +69,7 @@ def test_user_provisioning_freeze_and_cross_org_guard(api) -> None:
     with TestClient(create_app(config)) as client:
         created = client.post(
             "/users",
-            json={"username": "alice", "password": "s3cret"},
+            json={"username": "alice", "password": "s3cret-pass-2026"},
             headers=_auth(tokens, "admin"),
         )
         assert created.status_code == 201
@@ -80,7 +80,7 @@ def test_user_provisioning_freeze_and_cross_org_guard(api) -> None:
             stored = conn.execute(
                 "SELECT password_hash, status FROM users WHERE id = ?", (user_id,)
             ).fetchone()
-            assert "s3cret" not in stored[0]
+            assert "s3cret-pass-2026" not in stored[0]
 
         # Cross-org freeze is refused as not-found, not executed.
         cross = client.post(

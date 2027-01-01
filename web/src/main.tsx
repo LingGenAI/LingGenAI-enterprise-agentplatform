@@ -13,6 +13,11 @@ import { LaunchLinkRequired } from "./components/LaunchLinkRequired";
 import { EnterpriseGate } from "./components/EnterpriseGate";
 import { InstallPrompt } from "./components/InstallPrompt";
 import { startChunkLoadRecovery } from "./lib/chunk-load-recovery";
+import { initMotionPreference } from "./lib/motion-preference";
+
+// Apply the stored Motion preference (and follow live OS reduced-motion
+// changes) before first paint so animated icons/loading bars start gated.
+initMotionPreference();
 
 // Before the first render, so the first lazy route is covered too. The dev
 // server has no hashed build to go stale.

@@ -5,10 +5,25 @@
 # Pinned by the multi-arch index digest: uv and node already come from pm's
 # sha-verified lock, and a tag alone would let the base drift under them.
 
+# Optional mirror override for networks where deb.debian.org is slow. Empty by
+# default, so the published build keeps using the upstream sources; a local
+# build can pass e.g. --build-arg DEBIAN_MIRROR=https://mirrors.tuna.tsinghua.edu.cn
+ARG DEBIAN_MIRROR=""
+
 FROM debian:trixie-20261020@sha256:4c25275446ca371766b8b093c696782eabce06263fccacb8d5d813b3dc44b308 AS sqlite_build
+ARG DEBIAN_MIRROR
 ARG SQLITE_AUTOCONF_VERSION=3530400
 ARG SQLITE_SHA256=0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c
-RUN apt-get -o Acquire::Retries=3 update && \
+RUN if [ -n "$DEBIAN_MIRROR" ]; then \
+        for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources; do \
+            [ -f "$f" ] || continue; \
+            sed -i -e "s|http://deb.debian.org/debian-security|${DEBIAN_MIRROR%/}/debian-security|g" \
+                   -e "s|http://deb.debian.org/debian|${DEBIAN_MIRROR%/}/debian|g" \
+                   -e "s|https://deb.debian.org/debian-security|${DEBIAN_MIRROR%/}/debian-security|g" \
+                   -e "s|https://deb.debian.org/debian|${DEBIAN_MIRROR%/}/debian|g" "$f"; \
+        done; \
+    fi && \
+    apt-get -o Acquire::Retries=3 update && \
     apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
         build-essential ca-certificates curl && \
     rm -rf /var/lib/apt/lists/* && \
@@ -76,7 +91,17 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/hermes/tools
 # names (see .hermes/plans/termux-removal-commit-spec.md).
 # tmux backs the hermes-agent skill's interactive spawning recipe; the runtime
 # user cannot apt-get it later (no root, and the root fs resets on restart).
-RUN apt-get -o Acquire::Retries=3 update && \
+ARG DEBIAN_MIRROR
+RUN if [ -n "$DEBIAN_MIRROR" ]; then \
+        for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources; do \
+            [ -f "$f" ] || continue; \
+            sed -i -e "s|http://deb.debian.org/debian-security|${DEBIAN_MIRROR%/}/debian-security|g" \
+                   -e "s|http://deb.debian.org/debian|${DEBIAN_MIRROR%/}/debian|g" \
+                   -e "s|https://deb.debian.org/debian-security|${DEBIAN_MIRROR%/}/debian-security|g" \
+                   -e "s|https://deb.debian.org/debian|${DEBIAN_MIRROR%/}/debian|g" "$f"; \
+        done; \
+    fi && \
+    apt-get -o Acquire::Retries=3 update && \
     apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
     ca-certificates curl iputils-ping python3 python-is-python3 gcc g++ make cmake python3-dev python3-venv libffi-dev libolm-dev libatomic1 procps git openssh-client docker-cli xz-utils tmux \
     libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libgbm1 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 && \
@@ -239,6 +264,11 @@ ENV HERMES_PYTHON=/usr/local/bin/python3
 ENV CC=gcc CXX=g++
 
 FROM runtime_base AS python_deps
+# Optional package-index override for slow networks. The default keeps PyPI;
+# a local build can pass --build-arg UV_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+# (the build only syncs the committed uv.lock, so no release-age re-resolution).
+ARG UV_INDEX_URL="https://pypi.org/simple"
+ENV UV_INDEX_URL=${UV_INDEX_URL}
 # ---------- Layer-cached Python dependency install ----------
 # Copy only pyproject.toml + uv.lock so the Python dep resolve + wheel
 # download + native-extension compile layer is cached unless those inputs

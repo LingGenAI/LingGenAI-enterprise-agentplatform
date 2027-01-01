@@ -39,7 +39,16 @@ from .credentials import (
 from .database import Database
 from .http_common import authenticated_user
 from .quota import upsert_policy
+from .notifications import NotificationError, broadcast_notification
 from .rbac import has_permission
+from .user_keys import list_org_user_keys, revoke_org_user_key
+
+
+class AnnouncementCreate(BaseModel):
+    """W32: an org-wide announcement (title is the subject line)."""
+
+    title: str
+    detail: str | None = None
 
 
 class FlowDefinition(BaseModel):
@@ -133,6 +142,60 @@ def register_admin_routes(
     database: Database,
     settings: ControlPlaneConfig,
 ) -> None:
+    @application.get("/admin/user-keys")
+    def org_user_keys(
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        """Every user key in the caller's org (W26 governance view)."""
+
+        with database.connect() as conn:
+            actor = authenticated_user(conn, authorization)
+            _require(conn, actor[1], "users.manage")
+            return {"keys": list_org_user_keys(conn, org_id=actor[5])}
+
+    @application.post("/admin/user-keys/{key_id}/revoke")
+    def org_user_key_revoke(
+        key_id: str,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        """Revoke any org key on an admin's behalf (immediate, audited)."""
+
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require(conn, actor[1], "users.manage")
+            owner = revoke_org_user_key(
+                conn, org_id=actor[5], key_id=key_id, actor_id=actor[1]
+            )
+            if owner is None:
+                raise HTTPException(
+                    status_code=404, detail="key not found in this organization"
+                )
+            return {"revoked": True, "owner_id": owner}
+
+    @application.post("/admin/announcements", status_code=201)
+    def send_announcement(
+        body: AnnouncementCreate,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        """W32: one announcement to every active user of the caller's org."""
+
+        with database.connect() as conn, conn:
+            actor = authenticated_user(conn, authorization)
+            _require(conn, actor[1], "users.manage")
+            try:
+                recipients = broadcast_notification(
+                    conn,
+                    org_id=actor[5],
+                    actor_id=actor[1],
+                    title=body.title,
+                    detail={"body": body.detail} if body.detail else None,
+                )
+            except NotificationError as exc:
+                raise HTTPException(
+                    status_code=exc.status_code, detail=str(exc)
+                ) from exc
+            return {"sent": True, "recipients": len(recipients)}
+
     @application.post("/approvals/flows")
     def create_flow(
         body: FlowDefinition,

@@ -13,6 +13,11 @@ DEFAULT_DATABASE_PATH = Path("control_plane.db")
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 DEFAULT_SESSION_TTL_SECONDS = 8 * 3600
+DEFAULT_TRIAL_DAYS = 14
+DEFAULT_TRIAL_SWEEP_INTERVAL_SECONDS = 3600
+DEFAULT_AGENT_INACTIVE_WARN_DAYS = 30
+DEFAULT_AGENT_INACTIVE_SUSPEND_DAYS = 90
+DEFAULT_AGENT_SWEEP_INTERVAL_SECONDS = 3600
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +73,12 @@ class ControlPlaneConfig:
     oidc: OIDCConfig | None = None
     credential_encryption_key: str | None = None
     license_public_key_path: str | None = None
+    trial_days: int = DEFAULT_TRIAL_DAYS
+    trial_sweep_interval_seconds: int = DEFAULT_TRIAL_SWEEP_INTERVAL_SECONDS
+    trial_registration_enabled: bool = True
+    agent_inactive_warn_days: int = DEFAULT_AGENT_INACTIVE_WARN_DAYS
+    agent_inactive_suspend_days: int = DEFAULT_AGENT_INACTIVE_SUSPEND_DAYS
+    agent_sweep_interval_seconds: int = DEFAULT_AGENT_SWEEP_INTERVAL_SECONDS
 
     def __post_init__(self) -> None:
         if not str(self.database_path).strip():
@@ -86,6 +97,18 @@ class ControlPlaneConfig:
             raise ValueError("session_ttl_seconds must be positive")
         if self.credential_encryption_key is not None and not self.credential_encryption_key.strip():
             raise ValueError("credential_encryption_key must not be empty when set")
+        for name in (
+            "trial_days",
+            "trial_sweep_interval_seconds",
+            "agent_inactive_warn_days",
+            "agent_inactive_suspend_days",
+            "agent_sweep_interval_seconds",
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError(f"{name} must be an integer")
+            if value <= 0:
+                raise ValueError(f"{name} must be positive")
 
         object.__setattr__(self, "database_path", Path(self.database_path))
         object.__setattr__(self, "host", self.host.strip())
@@ -123,14 +146,46 @@ class ControlPlaneConfig:
             oidc=oidc,
             credential_encryption_key=os.environ.get("EAP_CREDENTIAL_ENCRYPTION_KEY"),
             license_public_key_path=os.environ.get("EAP_LICENSE_PUBLIC_KEY_PATH"),
+            trial_days=int(os.environ.get("EAP_TRIAL_DAYS", DEFAULT_TRIAL_DAYS)),
+            trial_sweep_interval_seconds=int(
+                os.environ.get(
+                    "EAP_TRIAL_SWEEP_INTERVAL_SECONDS", DEFAULT_TRIAL_SWEEP_INTERVAL_SECONDS
+                )
+            ),
+            trial_registration_enabled=os.environ.get(
+                "EAP_TRIAL_REGISTRATION_ENABLED", "true"
+            ).lower()
+            not in ("0", "false", "no"),
+            agent_inactive_warn_days=int(
+                os.environ.get(
+                    "EAP_AGENT_INACTIVE_WARN_DAYS", DEFAULT_AGENT_INACTIVE_WARN_DAYS
+                )
+            ),
+            agent_inactive_suspend_days=int(
+                os.environ.get(
+                    "EAP_AGENT_INACTIVE_SUSPEND_DAYS",
+                    DEFAULT_AGENT_INACTIVE_SUSPEND_DAYS,
+                )
+            ),
+            agent_sweep_interval_seconds=int(
+                os.environ.get(
+                    "EAP_AGENT_SWEEP_INTERVAL_SECONDS",
+                    DEFAULT_AGENT_SWEEP_INTERVAL_SECONDS,
+                )
+            ),
         )
 
 
 __all__ = [
+    "DEFAULT_AGENT_INACTIVE_SUSPEND_DAYS",
+    "DEFAULT_AGENT_INACTIVE_WARN_DAYS",
+    "DEFAULT_AGENT_SWEEP_INTERVAL_SECONDS",
     "DEFAULT_DATABASE_PATH",
     "DEFAULT_HOST",
     "DEFAULT_PORT",
     "DEFAULT_SESSION_TTL_SECONDS",
+    "DEFAULT_TRIAL_DAYS",
+    "DEFAULT_TRIAL_SWEEP_INTERVAL_SECONDS",
     "PRODUCT_NAME",
     "VERSION",
     "ControlPlaneConfig",

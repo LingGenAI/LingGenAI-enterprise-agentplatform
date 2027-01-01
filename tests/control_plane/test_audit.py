@@ -159,3 +159,44 @@ def test_audit_api_requires_audit_view_and_enforces_org_boundary(
             "/audit/integrity", headers={"Authorization": f"Bearer {auditor_token}"}
         )
         assert integrity.status_code == 200 and integrity.json()["ok"] is True
+
+
+def test_initiator_fields_land_in_detail_and_chain_stays_verifiable(
+    database: Database,
+) -> None:
+    with database.connect() as conn, conn:
+        record_event(
+            conn,
+            action="agent.action.legacy",
+            actor_id="user-1",
+            org_id="org-1",
+        )  # no initiator fields: old event shape must not change
+        record_event(
+            conn,
+            action="agent.action.gated",
+            actor_id="user-1",
+            org_id="org-1",
+            target="agent_x",
+            detail={"action": "tool.exec"},
+            initiator_type="agent",
+            initiator_id="agent_x",
+            on_behalf_of="agent_x",
+            agent_chain=["agent_x"],
+            rule_hit="rule_1",
+        )
+
+    with database.connect() as conn:
+        assert verify_chain(conn).ok
+        legacy = search_events(conn, action="agent.action.legacy")[0]
+        assert "initiator_type" not in legacy["detail"]
+        gated = search_events(conn, action="agent.action.gated")[0]
+        assert gated["detail"]["initiator_type"] == "agent"
+        assert gated["detail"]["initiator_id"] == "agent_x"
+        assert gated["detail"]["on_behalf_of"] == "agent_x"
+        assert gated["detail"]["agent_chain"] == ["agent_x"]
+        assert gated["detail"]["rule_hit"] == "rule_1"
+
+        # The new filters slice by initiator type and by agent.
+        assert search_events(conn, initiator_type="agent") == [gated]
+        assert search_events(conn, agent_id="agent_x") == [gated]
+        assert search_events(conn, initiator_type="user") == []

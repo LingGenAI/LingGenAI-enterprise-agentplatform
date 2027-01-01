@@ -29,12 +29,21 @@ ADMIN_SURFACES = [
     ("GET", "/audit/integrity", "audit.view", False),
     ("GET", "/credentials", "credentials.manage", False),
     ("GET", "/approvals?box=inbox", "approvals.handle", False),
+    ("POST", "/agents", "agents.manage", False),
+    ("GET", "/context/candidates?box=inbox", "context.review", False),
+    ("POST", "/agents/agent-missing/tokens", "agents.manage", False),
+    ("POST", "/policy/rules", "policy.manage", False),
+    ("PUT", "/managed-settings", "policy.manage", False),
 ]
 
 _BODIES = {
     ("POST", "/orgs"): {"name": "X"},
     ("POST", "/roles"): {"name": "x", "permissions": ["agent.use"]},
     ("POST", "/quota/policies"): {"scope": "user", "scope_id": "nobody", "period": "day"},
+    ("POST", "/agents"): {"name": "X"},
+    ("POST", "/agents/agent-missing/tokens"): {},
+    ("POST", "/policy/rules"): {"name": "x", "action": "tool.*", "effect": "allow"},
+    ("PUT", "/managed-settings"): {"agent_token_max_ttl": 600},
 }
 
 
@@ -107,7 +116,9 @@ def test_org_admin_passes_but_not_platform_only(api) -> None:
             if platform:
                 assert response.status_code == 403, f"{method} {path} must stay platform-admin only"
             else:
-                assert response.status_code in (200, 201, 400), f"{method} {path} should allow org_admin"
+                # 404 marks a path-parameter surface (agent-missing) whose
+                # authorization gate was passed; the domain simply found nothing.
+                assert response.status_code in (200, 201, 400, 404), f"{method} {path} should allow org_admin"
 
 
 def test_unauthenticated_is_401(api) -> None:

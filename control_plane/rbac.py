@@ -21,6 +21,10 @@ PERMISSIONS: dict[str, str] = {
     "approvals.handle": "审批处理：处理审批请求",
     "license.manage": "License 管理：激活与查看许可",
     "agent.use": "智能体使用：会话、工具与技能调用",
+    "agents.manage": "智能体注册表管理：登记与修改智能体",
+    "agents.approve": "智能体审批：审批与生命周期流转",
+    "context.review": "上下文候选评审：处理 ECL 候选队列",
+    "policy.manage": "策略管理：维护智能体动作策略规则",
 }
 
 ALL_PERMISSIONS = frozenset(PERMISSIONS)
@@ -39,6 +43,10 @@ BUILTIN_ROLES: dict[str, frozenset[str]] = {
             "audit.view",
             "approvals.handle",
             "agent.use",
+            "agents.manage",
+            "agents.approve",
+            "context.review",
+            "policy.manage",
         }
     ),
     "auditor": frozenset({"audit.view"}),

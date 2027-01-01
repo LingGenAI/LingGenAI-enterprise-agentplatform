@@ -1,14 +1,27 @@
 /** LingGenAI 关键路径 E2E（任务 8.1）：真实控制面 + 管理台 + 厂商签发工具。 */
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
 
-const ROOT = "/Users/zhoujiarong/Documents/hermes/wspace-semiconductor/develop projects/EAP-enterprise agent platform/base-hermes";
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const require = createRequire(`${ROOT}/package.json`);
 const { chromium } = require(`${ROOT}/node_modules/.pnpm/playwright@1.65.0/node_modules/playwright`);
 
 const results = [];
 const errors = [];
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+// 浏览器通道：优先 playwright 自管 chromium（`playwright install chromium`
+// 下载的 headless shell）；本机无 Chrome 时不再依赖 Hermes.app Electron
+// 内核（其 createBrowserContext 协议不兼容），EAP_E2E_EXECUTABLE 仍可显式指定。
+const hasSystemChrome = existsSync(
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+);
+const executablePath = process.env.EAP_E2E_EXECUTABLE || undefined;
+const browser = await chromium.launch({
+  channel: executablePath || !hasSystemChrome ? undefined : process.env.EAP_E2E_CHANNEL || "chrome",
+  executablePath,
+  headless: true,
+});
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.on("pageerror", (error) => errors.push(String(error)));
 
@@ -25,12 +38,29 @@ try {
   await page.waitForURL("**/orgs", { timeout: 15000 });
   step("login");
 
-  // 2. 开通用户
+  // 2. 开通用户（bob 带密码：职责分离下的第二审批人）
   await page.goto("http://localhost:5174/users", { waitUntil: "networkidle" });
   await page.fill('input.input', "bob");
+  await page.fill('input[type="password"]', "bob-pass-123");
   await page.click('button[type="submit"]');
   await page.waitForSelector("td:text('bob')", { timeout: 10000 });
   step("provision-user bob");
+
+  // bob 升为 org_admin：A1-4 职责分离后申请人（admin）不能自批自己的请求
+  await page.evaluate(async () => {
+    const token = localStorage.getItem("eap-console-token");
+    const users = await (await fetch("http://127.0.0.1:8000/users", {
+      headers: { Authorization: `Bearer ${token}` },
+    })).json();
+    const bob = users.users.find((u) => u.username === "bob");
+    const res = await fetch(`http://127.0.0.1:8000/users/${bob.id}/roles`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ role: "org_admin", action: "assign" }),
+    });
+    if (!res.ok) throw new Error(`role assign failed: ${res.status}`);
+  });
+  step("bob-becomes-approver");
 
   // 3. 配额策略（user 级，对象=bootstrap admin 用户 ID 由 API 取得）
   const adminId = await page.evaluate(async () => {
@@ -60,8 +90,31 @@ try {
   await page.waitForSelector("text=已提交签发审批", { timeout: 10000 });
   step("credential-pending");
 
+  // 批准人必须是第二个人：bob（org_admin）通过 API 决策，申请人 admin 执行
+  await page.evaluate(async () => {
+    const adminToken = localStorage.getItem("eap-console-token");
+    const login = await fetch("http://127.0.0.1:8000/auth/local/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ org: "Acme", username: "bob", password: "bob-pass-123" }),
+    });
+    if (!login.ok) throw new Error(`bob login failed: ${login.status}`);
+    const bobToken = (await login.json()).token;
+    const mine = await (await fetch(
+      "http://127.0.0.1:8000/approvals?box=mine&status=pending",
+      { headers: { Authorization: `Bearer ${adminToken}` } },
+    )).json();
+    const decision = await fetch(
+      `http://127.0.0.1:8000/approvals/${mine.requests[0].id}/decision`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${bobToken}` },
+        body: JSON.stringify({ approved: true }),
+      },
+    );
+    if (!decision.ok) throw new Error(`decision failed: ${decision.status}`);
+  });
   await page.goto("http://localhost:5174/approvals", { waitUntil: "networkidle" });
-  await page.click("button:text('批准')");
   await page.waitForSelector("text=approved", { timeout: 10000 });
   await page.click("button:text('我的申请')");
   await page.click("button:text('执行')");

@@ -10,8 +10,9 @@ describe("console permission model", () => {
   });
 
   it("filters navigation by role and platform-only entries", () => {
+    // user holds agent.use, so the notifications inbox is its one entry.
     const userNav = visibleNav(["user"]);
-    expect(userNav).toHaveLength(0);
+    expect(userNav.map((entry) => entry.path)).toEqual(["/notifications"]);
 
     const auditorNav = visibleNav(["auditor"]);
     expect(auditorNav.map((entry) => entry.path)).toEqual(["/audit"]);
@@ -35,5 +36,39 @@ describe("console permission model", () => {
   it("recognizes platform admins", () => {
     expect(isPlatformAdmin(["platform_admin"])).toBe(true);
     expect(isPlatformAdmin(["org_admin"])).toBe(false);
+  });
+
+  it("models the agent/context permissions granted to admins only", () => {
+    for (const permission of ["agents.manage", "agents.approve", "context.review"] as const) {
+      expect(hasPermission(["org_admin"], permission)).toBe(true);
+      expect(hasPermission(["platform_admin"], permission)).toBe(true);
+      expect(hasPermission(["user"], permission)).toBe(false);
+      expect(hasPermission(["auditor"], permission)).toBe(false);
+    }
+  });
+
+  it("shows and gates the agents roster and candidate review pages", () => {
+    const orgAdminNav = visibleNav(["org_admin"]).map((entry) => entry.path);
+    expect(orgAdminNav).toContain("/agents");
+    expect(orgAdminNav).toContain("/candidates");
+    expect(visibleNav(["auditor"]).map((entry) => entry.path)).not.toContain("/agents");
+    expect(visibleNav(["user"]).map((entry) => entry.path)).not.toContain("/candidates");
+
+    expect(canVisit(["org_admin"], "/agents")).toBe(true);
+    expect(canVisit(["org_admin"], "/candidates")).toBe(true);
+    expect(canVisit(["user"], "/agents")).toBe(false);
+    expect(canVisit(["auditor"], "/candidates")).toBe(false);
+  });
+
+  it("models policy.manage and gates the policy rules page", () => {
+    expect(hasPermission(["org_admin"], "policy.manage")).toBe(true);
+    expect(hasPermission(["platform_admin"], "policy.manage")).toBe(true);
+    expect(hasPermission(["user"], "policy.manage")).toBe(false);
+    expect(hasPermission(["auditor"], "policy.manage")).toBe(false);
+
+    expect(visibleNav(["org_admin"]).map((entry) => entry.path)).toContain("/policy");
+    expect(visibleNav(["user"]).map((entry) => entry.path)).not.toContain("/policy");
+    expect(canVisit(["org_admin"], "/policy")).toBe(true);
+    expect(canVisit(["user"], "/policy")).toBe(false);
   });
 });

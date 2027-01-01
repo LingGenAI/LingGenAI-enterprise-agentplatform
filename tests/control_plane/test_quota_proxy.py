@@ -9,6 +9,8 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from control_plane import ControlPlaneConfig, Database
+from control_plane.agent_tokens import issue_agent_token, revoke_agent_token
+from control_plane.agents import register_agent, transition_agent
 from control_plane.credentials import CredentialCipher, add_credential
 from control_plane.quota import begin_request, check_concurrency, upsert_policy
 from control_plane.quota_proxy import create_proxy_app
@@ -135,13 +137,38 @@ def test_auth_validation_rejects_missing_and_unknown_tokens(
         assert no_model.status_code == 401
 
 
-def test_streaming_is_refused_explicitly(
+def test_streaming_uses_the_stream_transport_not_the_buffered_one(
     config: ControlPlaneConfig, database: Database
 ) -> None:
+    """Streaming is proxied as SSE, never silently buffered by ``transport``."""
+
     _org_id, _user_id, token = _seed_user(database, config)
-    with _client(config, lambda url, payload, headers: _response()) as client:
-        response = _post(client, token, stream=True)
-    assert response.status_code == 501
+
+    def forbidden_buffered_transport(url, payload, headers):
+        raise AssertionError("a streaming request must not use the buffered transport")
+
+    def stream_transport(url, payload, headers):
+        yield 'data: {"choices": [{"delta": {"content": "hi"}}], "usage": {"prompt_tokens": 3, "completion_tokens": 1}}\n\n'
+        yield "data: [DONE]\n\n"
+
+    with TestClient(
+        create_proxy_app(
+            config,
+            upstream_url="https://llm.example.com/v1/chat/completions",
+            transport=forbidden_buffered_transport,
+            stream_transport=stream_transport,
+        )
+    ) as client:
+        response = _post(client, token, request_id="req-stream-contract", stream=True)
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/event-stream")
+        assert "[DONE]" in response.text
+
+    with database.connect() as conn:
+        row = conn.execute(
+            "SELECT input_tokens, output_tokens, usage_source FROM usage_records"
+        ).fetchone()
+        assert row == (3, 1, "provider")
 
 
 def test_concurrency_gate_returns_429_with_usage_link(
@@ -248,3 +275,70 @@ def test_missing_usage_is_marked_estimated_not_exact(
             "SELECT usage_source, estimated, input_tokens, output_tokens FROM usage_records"
         ).fetchone()
     assert row == ("estimated", 1, 0, 0)
+
+
+def _seed_agent_token(database: Database, config: ControlPlaneConfig) -> tuple[str, str, str]:
+    """Org + owner + active agent with a live token; returns (org, owner, token)."""
+
+    cipher = CredentialCipher(config.credential_encryption_key)
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme")
+        owner_id = create_user(conn, org_id, "owner")
+        approver_id = create_user(conn, org_id, "gatekeeper")
+        add_credential(
+            conn, cipher, org_id=org_id, provider="openai", label="key-0", secret="sk-pool-0000"
+        )
+        agent = register_agent(conn, org_id=org_id, name="Ops Bot", owner_id=owner_id)
+        for to_state, actor in (
+            ("registered", owner_id),
+            ("approved", approver_id),  # separation of duties: not the owner
+            ("active", owner_id),
+        ):
+            transition_agent(
+                conn, agent.id, org_id=org_id, to_state=to_state, actor_id=actor
+            )
+        issued = issue_agent_token(
+            conn, org_id=org_id, agent_id=agent.id, issued_by=owner_id
+        )
+    return org_id, owner_id, issued.token
+
+
+def test_agent_token_admits_and_meters_with_agent_id(
+    config: ControlPlaneConfig, database: Database
+) -> None:
+    org_id, owner_id, token = _seed_agent_token(database, config)
+
+    with _client(config, lambda url, payload, headers: _response()) as client:
+        assert _post(client, token, request_id="req-agent").status_code == 200
+
+    with database.connect() as conn:
+        row = conn.execute(
+            "SELECT user_id, org_id, agent_id FROM usage_records WHERE request_id = 'req-agent'"
+        ).fetchone()
+        assert row[0] == owner_id  # quotas judge the accountable owner
+        assert row[1] == org_id
+        assert row[2] is not None  # usage carries the agent dimension
+        agent_row = conn.execute("SELECT id FROM agents").fetchone()
+        assert row[2] == agent_row[0]
+
+
+def test_revoked_and_bogus_agent_tokens_are_rejected(
+    config: ControlPlaneConfig, database: Database
+) -> None:
+    _org, _owner, token = _seed_agent_token(database, config)
+    with database.connect() as conn, conn:
+        revoke_agent_token(
+            conn,
+            org_id=_org,
+            token_id=conn.execute(
+                "SELECT id FROM agent_tokens LIMIT 1"
+            ).fetchone()[0],
+        )
+
+    with _client(config, lambda url, payload, headers: _response()) as client:
+        assert _post(client, "agt_totally-made-up").status_code == 401
+        revoked = _post(client, token, request_id="req-agent-revoked")
+        assert revoked.status_code == 401
+    with database.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM usage_records").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM inflight_requests").fetchone()[0] == 0

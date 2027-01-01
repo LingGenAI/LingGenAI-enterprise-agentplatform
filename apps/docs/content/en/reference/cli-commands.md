@@ -76,6 +76,7 @@ The install also ships `hermes-agent`, a minimal runner that sends one query and
 | `hermes doctor` | Diagnose config and dependency issues. |
 | `hermes security audit` | On-demand supply-chain audit (OSV.dev) for the venv, plugin requirements, and pinned MCP servers. |
 | `hermes approvals` | Approval-prompt tools — mine approval history into allowlist proposals. |
+| `hermes agents` | Discover local agents (Hermes profiles, Claude Code, Codex, OpenCode, WorkBuddy) and register the missing ones in the LingGenAI control plane (`/agents`). |
 | `hermes dump` | Copy-pasteable setup summary for support/debugging. |
 | `hermes prompt-size` | Show a byte breakdown of the system prompt + tool schemas (skills index, memory, profile). Runs offline. |
 | `hermes debug` | Debug tools — upload logs and system info for support. |
@@ -680,6 +681,69 @@ Run a local OpenAI-compatible HTTP server that forwards requests to an OAuth-aut
 | `status` | Show which proxy upstreams are ready (credentials present, OAuth valid). |
 | `providers` | List available proxy upstream providers. |
 
+
+## `hermes agents`
+
+```bash
+hermes agents discover [--json]
+hermes agents register [--control-plane <URL>] [--token <TOKEN>] [--cost-center <CC>]
+                       [--risk-tier low|medium|high] [--dry-run] [--json]
+hermes agents heartbeat [--control-plane <URL>] [--agent-token <TOKEN>] [--model <MODEL>] [--json]
+hermes agents run --agent claude --prompt <TEXT> [--model <MODEL>] [--tool <TOOL>]
+                  [--control-plane <URL>] [--agent-token <TOKEN>] [--json]
+```
+
+Local discovery and registration for the enterprise agent registry (Track A A0).
+`discover` scans this host only (filesystem — no network, no config parsing):
+Hermes profiles under the default Hermes home plus Claude Code (`~/.claude`,
+`~/.claude.json`), Codex (`~/.codex`, `~/.config/codex`), OpenCode
+(`~/.config/opencode`, `~/.opencode`) and WorkBuddy installs. Blueprints use
+home-relative paths (`~/.claude`), never a username.
+
+`register` reads the current roster (`GET /agents`) and creates every missing
+agent (`POST /agents`) — idempotent by agent name, owner defaults to the token's
+user, and every created agent starts in `draft`.
+
+`heartbeat` sends one runtime liveness ping (`POST /agents/self/heartbeat`) with
+this agent's machine credential — the same call `hermes_cli.policy_client`
+runtimes make on their loop. A `401` means the credential is gone (expired,
+revoked, or the agent was suspended/retired) and the runtime should stand down.
+
+`run` (A3-1) executes one non-interactive, policy-gated turn of an external
+CLI agent — `--agent claude` (Claude Code), `--agent hermes` (Hermes itself)
+or `--agent acp` (Hermes' ACP server). For claude, each candidate tool is
+checked against the control plane (`POST /policy/evaluate`, action
+`tool.<ToolName>` — rules must use the CLI's native tool names, e.g.
+`tool.Bash`); `allow` becomes `--allowedTools`, and `ask` (unapproved) or
+`block` become `--disallowedTools` — fail-closed. For hermes, the gate
+evaluates toolsets (action `tool.<toolset>`, e.g. `tool.safe`,
+`tool.debugging`) and the survivors become the `-t` whitelist of
+`hermes -z --usage-file`. For acp, the session answers the agent's LIVE
+`session/request_permission` calls with the org policy (action
+`tool.<toolCall.kind>`): allow → `allow_once`, ask/block → deny — the
+permission answer IS the policy, evaluated mid-run. With credentials present
+but the control plane unreachable the run is REFUSED; without credentials it
+runs in local mode (ungated, with a note). When the run carries usage
+(`usage` payload for claude, the `--usage-file` report for hermes) and
+credentials are present, tokens are reported automatically
+(`POST /agents/self/usage`, estimated billing on the agent's owner, idempotent
+by `request_id`) so agent and cost-center reports cover CLI-side traffic too.
+
+| Option | Description |
+|--------|-------------|
+| `--control-plane <URL>` | Control plane base URL (default: `$EAP_CONTROL_PLANE_URL`). |
+| `--token <TOKEN>` | Session token holding `agents.manage` (default: `$EAP_CONTROL_PLANE_TOKEN`). |
+| `--cost-center <CC>` | Cost center recorded on newly registered agents. |
+| `--risk-tier <tier>` | `low`, `medium` (default) or `high`. |
+| `--dry-run` | List what would be registered without posting. |
+| `--agent-token <TOKEN>` | The agent's machine credential (default: `$EAP_AGENT_TOKEN`). |
+| `--model <MODEL>` | Model id reported as a runtime capability (repeatable). |
+| `--agent <runtime>` | Which runtime to drive (v1: `claude`). |
+| `--prompt <TEXT>` | The single prompt to send (required for `run`). |
+| `--tool <TOOL>` | Candidate tool to gate (repeatable; default: the common set). |
+| `--json` | Machine-readable output. |
+
+Exit codes: `0` ok, `1` control-plane error or partial failure, `2` usage error.
 
 ## `hermes security`
 

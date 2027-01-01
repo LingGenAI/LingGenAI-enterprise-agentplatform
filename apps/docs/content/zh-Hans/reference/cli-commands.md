@@ -56,6 +56,7 @@ hermes [global-options] <command> [subcommand/options]
 | `hermes webhook` | 管理用于事件驱动激活的动态 webhook 订阅。 |
 | `hermes hooks` | 检查、审批或删除 `config.yaml` 中声明的 shell 脚本 hook。 |
 | `hermes doctor` | 诊断配置和依赖问题。 |
+| `hermes agents` | 发现本机 Agent（Hermes profiles、Claude Code、Codex、OpenCode、WorkBuddy）并把缺失的登记到企业控制面；`heartbeat` 子命令用 agent 机器凭证上报运行时存活与能力（`401` 即凭证已失效应下线）；`run` 子命令在企业策略门控下运行 CLI agent（`--agent claude` 逐工具 enforce 翻译为 `--allowedTools`/`--disallowedTools`；`--agent hermes` 按 toolset 门控翻译为 `-t` 白名单经 `-z --usage-file` 取用量；`--agent acp` 对 `session/request_permission` **实时**按策略应答——allow 选 allow_once、ask/block 一律 deny），`allow` 放行、控制面不可达即拒绝运行，运行后自动上报 token 用量（estimated 口径归 owner、幂等，进智能体/成本中心报表）。 |
 | `hermes security audit` | 对 venv、plugin 依赖和固定 MCP 服务器进行按需供应链审计（OSV.dev）。 |
 | `hermes dump` | 可直接复制粘贴的设置摘要，用于支持/调试。 |
 | `hermes debug` | 调试工具——上传日志和系统信息以获取支持。 |
