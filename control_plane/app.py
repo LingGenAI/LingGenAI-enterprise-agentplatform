@@ -116,16 +116,14 @@ class PasswordChange(BaseModel):
     new_password: str
 
 
-def _health_payload(
-    status: str,
-    database_status: str,
-    config: ControlPlaneConfig,
-) -> dict[str, object]:
+def _health_payload(status: str, database_status: str) -> dict[str, object]:
+    # No filesystem path: /health is reachable pre-auth and must not leak the
+    # deployment layout.
     return {
         "status": status,
         "product": PRODUCT_NAME,
         "version": VERSION,
-        "database": {"status": database_status, "path": str(config.database_path)},
+        "database": {"status": database_status},
     }
 
 
@@ -386,9 +384,9 @@ def create_app(
         except sqlite3.Error:
             return JSONResponse(
                 status_code=503,
-                content=_health_payload("unavailable", "unavailable", settings),
+                content=_health_payload("unavailable", "unavailable"),
             )
-        return JSONResponse(content=_health_payload("ok", "ok", settings))
+        return JSONResponse(content=_health_payload("ok", "ok"))
 
     if settings.metrics_enabled:
         @application.get("/metrics", response_model=None)
@@ -450,16 +448,22 @@ def create_app(
         body: PasswordChange,
         authorization: str | None = Header(default=None),
     ) -> dict[str, bool]:
-        """W31: self-service password change (session or `usr_` key)."""
+        """W31: self-service password change (session or `usr_` key).
+
+        A session credential survives its own rotation (`keep_session_id`);
+        a `usr_` API key has no session to keep, so rotation revokes them all.
+        """
 
         with database.connect() as conn, conn:
             actor = _authenticated_user(conn, authorization)
+            keep_session_id = None if actor[3] == "api_key" else actor[0]
             try:
                 auth.change_password(
                     conn,
                     user_id=actor[1],
                     current_password=body.current_password,
                     new_password=body.new_password,
+                    keep_session_id=keep_session_id,
                 )
             except AuthError as exc:
                 raise _as_http_error(exc) from exc

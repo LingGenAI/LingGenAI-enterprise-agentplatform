@@ -79,7 +79,10 @@ def test_initialize_enables_wal_and_busy_timeout(tmp_path: Path) -> None:
         foreign_keys = connection.execute("PRAGMA foreign_keys").fetchone()[0]
 
     assert str(journal_mode).lower() == "wal"
-    assert busy_timeout == 5000
+    # The bridge line kept the EAP line's hardening: a 30 s wait so short
+    # writer/writer overlaps (HTTP request vs. background sweeper) queue
+    # instead of surfacing a spurious "database is locked".
+    assert busy_timeout == 30000
     assert foreign_keys == 1
 
 

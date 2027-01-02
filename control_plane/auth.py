@@ -34,19 +34,15 @@ from .oidc import (
 from .profiles import ProfileLifecycle
 from .rbac import assign_role
 from .security import hash_password, validate_password_strength, verify_password
+from .sessions import IssuedSession, issue_session
+from .trial import TrialError, enforce_trial_on_login
 
-#: W30 login lockout: five misses buys a fifteen-minute lock.
-LOGIN_FAILURE_THRESHOLD = 5
-LOGIN_LOCKOUT_SECONDS = 900
+_OIDC_REQUEST_TTL = timedelta(minutes=10)
 
 
 def _parse_ts(raw: str) -> datetime:
     moment = datetime.fromisoformat(raw)
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
-from .sessions import IssuedSession, issue_session
-from .trial import TrialError, enforce_trial_on_login
-
-_OIDC_REQUEST_TTL = timedelta(minutes=10)
 
 
 def _record_login_failure(
@@ -125,6 +121,7 @@ class AuthService:
                 "local password login is disabled by the administrator",
                 status_code=403,
             )
+        moment = now or datetime.now(UTC)
         self._license.enforce_login(conn)
         user = conn.execute(
             """
@@ -135,15 +132,7 @@ class AuthService:
             """,
             (org, username),
         ).fetchone()
-        moment = datetime.now(UTC)
-        if user is not None and user[5]:
-            locked_until = _parse_ts(user[5])
-            if locked_until > moment:
-                minutes = max(1, int((locked_until - moment).total_seconds() // 60) + 1)
-                raise AuthError(
-                    f"account is locked; try again in about {minutes} minute(s)",
-                    status_code=401,
-                )
+        self._reject_if_locked_out(conn, user, org=org, username=username, moment=moment)
         if user is None or not verify_password(password, user[1]):
             self._count_login_failure(conn, user, org, username, moment)
             raise AuthError("invalid organization, username or password", status_code=401)
@@ -158,6 +147,7 @@ class AuthService:
             "UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = ?",
             (user[0],),
         )
+        _clear_login_failures(conn, org=org, username=username)
         conn.commit()
         issued = self._issue(conn, user[0], idp="local")
         record_event(
@@ -169,6 +159,41 @@ class AuthService:
         )
         return issued
 
+    def _reject_if_locked_out(
+        self,
+        conn: sqlite3.Connection,
+        user: tuple | None,
+        *,
+        org: str,
+        username: str,
+        moment: datetime,
+    ) -> None:
+        """Refuse when the lockout holds: persisted window for known users,
+        the ``login_failures`` window for unknown principals (no row to count)."""
+
+        if user is not None:
+            if not user[5]:
+                return
+            locked_until = _parse_ts(user[5])
+            if locked_until > moment:
+                minutes = max(1, int((locked_until - moment).total_seconds() // 60) + 1)
+                raise AuthError(
+                    f"account is locked; try again in about {minutes} minute(s)",
+                    status_code=429,
+                )
+            return
+        if self._config.login_lockout_threshold <= 0:
+            return
+        failures = _recent_login_failures(
+            conn,
+            org=org,
+            username=username,
+            window_seconds=self._config.login_lockout_window_seconds,
+            now=moment,
+        )
+        if failures >= self._config.login_lockout_threshold:
+            raise AuthError("account is locked; try again later", status_code=429)
+
     def _count_login_failure(
         self,
         conn: sqlite3.Connection,
@@ -177,16 +202,19 @@ class AuthService:
         username: str,
         moment: datetime,
     ) -> None:
-        """W30: count the miss; the 5th strike locks the account 15 minutes.
+        """Count the miss; crossing the threshold locks the account for the
+        configured window (``login_lockout_threshold`` / ``..._window_seconds``,
+        default 5 misses / 900 s).
 
         Committed HERE, not by the caller: the caller's ``with conn`` rolls
         back on the AuthError this miss produces, and a failure counter that
         rolls back with the request is no counter at all.
         """
 
+        _record_login_failure(conn, org=org, username=username, now=moment)
         if user is None:
             # An unknown principal gets no row to count against — but the
-            # miss is still auditable.
+            # miss is still auditable (and counted in login_failures).
             record_event(
                 conn, action="auth.login_failed", org_id=None,
                 detail={"idp": "local", "org": org, "username": username},
@@ -194,8 +222,10 @@ class AuthService:
             conn.commit()
             return
         count = (user[4] or 0) + 1
-        if count >= LOGIN_FAILURE_THRESHOLD:
-            locked_until = moment + timedelta(seconds=LOGIN_LOCKOUT_SECONDS)
+        threshold = self._config.login_lockout_threshold
+        if threshold > 0 and count >= threshold:
+            window = self._config.login_lockout_window_seconds
+            locked_until = moment + timedelta(seconds=window)
             conn.execute(
                 "UPDATE users SET failed_login_count = ?, locked_until = ? WHERE id = ?",
                 (count, locked_until.isoformat(), user[0]),
@@ -205,7 +235,7 @@ class AuthService:
                 action="auth.lockout",
                 actor_id=user[0],
                 org_id=user[3],
-                detail={"failures": count, "locked_minutes": LOGIN_LOCKOUT_SECONDS // 60},
+                detail={"failures": count, "locked_minutes": window // 60},
             )
         else:
             conn.execute(

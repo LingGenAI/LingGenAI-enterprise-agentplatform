@@ -153,7 +153,7 @@ def test_bootstrap_admin_must_rotate_password_before_business_api(
     boot_value = "boot" + "-secret"
     wrong_value = "not" + "-the" + "-boot" + "-secret"
     weak_value = "short"
-    rotated_value = "rotated" + "-strong" + "-value"
+    rotated_value = "rotated" + "-strong" + "-value7"
     monkeypatch.setenv("EAP_BOOTSTRAP_ADMIN_PASSWORD", boot_value)
     app = create_app(ControlPlaneConfig(database_path=tmp_path / "cp.db"))
 
