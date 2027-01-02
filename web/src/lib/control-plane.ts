@@ -4,10 +4,21 @@
  * 控制面地址来自 `VITE_CONTROL_PLANE_URL`（部署期注入）或 localStorage 覆盖；
  * 未配置时用户台保持上游 dashboard 原生行为。会话 token 仅用于控制面 API，
  * 与 Hermes dashboard 自身的 session token 是两套独立凭证。
+ *
+ * 单次登录：dashboard 以企业账号（eap-local provider）签入后，`adoptEnterpriseSession`
+ * 从 `/api/auth/me` 领受控制面 token 存入本地，无需再过用户台自己的登录页。
  */
+
+import { fetchJSON, HERMES_BASE_PATH } from "@/lib/api";
 
 const TOKEN_KEY = "eap-control-plane-token";
 const URL_KEY = "eap-control-plane-url";
+
+declare global {
+  interface Window {
+    __LINGGEN_CONTROL_PLANE_URL__?: string;
+  }
+}
 
 export interface SessionInfo {
   user_id: string;
@@ -65,6 +76,8 @@ export interface QuotaStatus {
 export function controlPlaneUrl(): string {
   const injected = (import.meta.env?.VITE_CONTROL_PLANE_URL ?? "") as string;
   if (injected) return injected.replace(/\/$/, "");
+  const runtime = typeof window !== "undefined" ? window.__LINGGEN_CONTROL_PLANE_URL__ ?? "" : "";
+  if (runtime) return runtime.replace(/\/$/, "");
   try {
     return (localStorage.getItem(URL_KEY) ?? "").replace(/\/$/, "");
   } catch {
@@ -89,6 +102,27 @@ export function setControlPlaneSession(token: string): void {
     localStorage.setItem(TOKEN_KEY, token);
   } catch {
     /* 隐私模式下 localStorage 不可写：退化为内存态由调用方处理 */
+  }
+}
+
+/**
+ * dashboard 以企业账号（eap-local）签入后领受控制面会话：`/api/auth/me` 会携带
+ * provider 附加的 `eap_control_plane_token`。每次应用启动都调用（顺带刷新本地旧
+ * token）；返回是否领受到了企业会话。
+ */
+export async function adoptEnterpriseSession(): Promise<boolean> {
+  if (!isControlPlaneConfigured()) return false;
+  try {
+    const me = await fetchJSON<Record<string, unknown>>("/api/auth/me", undefined, {
+      allowUnauthorized: true,
+    });
+    if (me?.provider !== "eap-local") return false;
+    const token = typeof me.eap_control_plane_token === "string" ? me.eap_control_plane_token : "";
+    if (!token) return false;
+    setControlPlaneSession(token);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -149,6 +183,42 @@ export function localLogin(
   fetchImpl?: FetchLike,
 ): Promise<{ token: string; expires_at: string; user_id: string }> {
   return request("POST", "/auth/local/login", { org, username, password }, fetchImpl);
+}
+
+/**
+ * Sign in through the dashboard's eap-local provider. This is the one-door path: the
+ * dashboard sets its HttpOnly session cookies and returns the control-plane token for the
+ * user console to adopt. The direct control-plane login above remains for standalone/dev use.
+ */
+export async function dashboardLocalLogin(
+  org: string,
+  username: string,
+  password: string,
+  fetchImpl?: FetchLike,
+): Promise<{ eap_control_plane_token: string }> {
+  const doFetch = fetchImpl ?? fetch;
+  let response: Response;
+  try {
+    response = await doFetch(`${HERMES_BASE_PATH}/auth/password-login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ provider: "eap-local", org, username, password, next: "/" }),
+    });
+  } catch {
+    throw new ControlPlaneError(0, "用户台服务不可达，请检查网络或联系管理员");
+  }
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    const message =
+      (detail?.detail && typeof detail.detail === "string" && detail.detail) ||
+      `登录失败（${response.status}）`;
+    throw new ControlPlaneError(response.status, message);
+  }
+  const body = (await response.json()) as { eap_control_plane_token?: unknown };
+  const token = typeof body.eap_control_plane_token === "string" ? body.eap_control_plane_token : "";
+  if (!token) throw new ControlPlaneError(502, "用户台未返回企业会话，请联系管理员");
+  return { eap_control_plane_token: token };
 }
 
 export function oidcLoginUrl(fetchImpl?: FetchLike): Promise<{ authorization_url: string }> {

@@ -1,0 +1,26 @@
+id: semiconductor-eap-mqw
+name: 半导体 EAP / MQW 工艺智能助手
+version: 0.1.0
+tier: official
+industry: 半导体制造
+roles: [工艺工程师, 设备工程师, 质量工程师]
+description: 面向外延/EAP 场景的 MQW 工艺分析助手，组合工艺知识库、SOP 技能与长期记忆。
+requires_linggen: ">=0.2.3"
+permissions:
+  - files:read
+  - terminal:run
+  - connector:eap
+  - connector:mes
+data_boundary: customer-private
+components:
+  skills:
+    - name: eap-mqw-analysis
+      category: semiconductor
+    - name: spc-anomaly-triage
+      category: quality
+  market_skills: [llm-wiki]
+  plugins: [graphiti]
+  connectors: [eap, mes]
+  agents: [process-engineer, quality-engineer]
+eval_cases: 3
+prompt_file: prompt.md

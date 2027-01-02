@@ -21,7 +21,6 @@ Create meme PNGs from templates with Pillow text overlay.
 | License | MIT |
 | Platforms | linux, macos, windows |
 | Tags | `creative`, `memes`, `humor`, `images` |
-| Related skills | [`ascii-art`](../../optional/creative/creative-ascii-art.md) |
 
 ## Reference: full SKILL.md
 

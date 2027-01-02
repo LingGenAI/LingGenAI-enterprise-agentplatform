@@ -19,7 +19,7 @@ def test_build_check_rejects_pending_text_without_writing(tmp_path):
         json.dumps({
             "replacements": [{
                 "old": "Hermes Agent",
-                "new": "LingGenAI-enterprise-agent-platform",
+                "new": "LingGen Agent",
                 "paths": ["apps/desktop/src/app/discovery/first-time-copy.ts"],
             }]
         }),

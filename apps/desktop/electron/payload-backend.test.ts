@@ -91,13 +91,13 @@ test('the ticket bridge caches bytecode where the POSIX bin launchers do, outsid
   const prefix = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform = 'darwin') =>
     payloadTicketRuntime(payload, env, platform).ticketEnv.PYTHONPYCACHEPREFIX
 
-  assert.equal(prefix({ HOME: '/Users/u' }), '/Users/u/.cache/hermes-pycache')
-  assert.equal(prefix({ HOME: '/home/u' }, 'linux'), '/home/u/.cache/hermes-pycache')
-  assert.equal(prefix({ HOME: '/Users/u', XDG_CACHE_HOME: '/Users/u/xdg' }), '/Users/u/xdg/hermes-pycache')
+  assert.equal(prefix({ HOME: '/Users/u' }), '/Users/u/.cache/linggen-agent-pycache')
+  assert.equal(prefix({ HOME: '/home/u' }, 'linux'), '/home/u/.cache/linggen-agent-pycache')
+  assert.equal(prefix({ HOME: '/Users/u', XDG_CACHE_HOME: '/Users/u/xdg' }), '/Users/u/xdg/linggen-agent-pycache')
   assert.equal(prefix({ HOME: '/Users/u', PYTHONPYCACHEPREFIX: '/Users/u/mine' }), '/Users/u/mine')
   assert.equal(
     prefix({ HOME: '/Users/u', PYTHONPYCACHEPREFIX: '', XDG_CACHE_HOME: '' }),
-    '/Users/u/.cache/hermes-pycache'
+    '/Users/u/.cache/linggen-agent-pycache'
   )
   // A baked Windows payload reads its own pycs from a read-only tree, as its launcher does.
   assert.equal(prefix({ LOCALAPPDATA: 'C:\\Users\\u\\AppData\\Local' }, 'win32'), undefined)

@@ -4,7 +4,29 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'vitest'
 
-import beforePack, { cleanStaleAppOutDir, preserveRollbackBackup } from '../scripts/before-pack.mjs'
+import beforePack, { cleanStaleAppOutDir, preserveRollbackBackup, verifyLingGenBuild } from '../scripts/before-pack.mjs'
+
+test('LingGen refuses a cross-product, stale or unversioned desktop before packaging', () => {
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'linggen-pack-'))
+  try {
+    fs.mkdirSync(path.join(app, 'build'))
+    fs.mkdirSync(path.join(app, 'dist'))
+    const stamp = { payload: 'bundled', builtAt: 'first', displayVersion: '0.3.1', runtime: { commands: { hermes: 'bin/linggen' } } }
+    const file = path.join(app, 'build/install-stamp.json')
+    fs.writeFileSync(file, JSON.stringify(stamp))
+    fs.writeFileSync(path.join(app, 'dist/hermes-build.json'), JSON.stringify({ product: 'desktop', stampClock: 'first' }))
+    verifyLingGenBuild(app, '0.3.1', '.linggen-agent')
+    assert.throws(() => verifyLingGenBuild(app, '0.3.1', undefined), /isolation/)
+    assert.throws(() => verifyLingGenBuild(app, '0.0.0', '.linggen-agent'), /version/)
+    fs.writeFileSync(file, JSON.stringify({ ...stamp, payload: 'bootstrap' }))
+    assert.throws(() => verifyLingGenBuild(app, '0.3.1', '.linggen-agent'), /isolation/)
+    fs.writeFileSync(file, JSON.stringify({ ...stamp, builtAt: 'second' }))
+    assert.throws(() => verifyLingGenBuild(app, '0.3.1', '.linggen-agent'), /Stale/)
+  } finally {
+    fs.rmSync(app, { recursive: true, force: true })
+  }
+})
+
 
 test('cleanStaleAppOutDir removes a populated unpacked directory', () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-before-pack-'))

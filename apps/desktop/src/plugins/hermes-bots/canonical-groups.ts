@@ -204,7 +204,7 @@ function connectionSuffix(member: GroupMember, rivals: GroupMember[]) {
 
 /** A Bot's own name: its title, else its name (a default profile reads "Hermes"). */
 const botLabel = (member: GroupMember) => String(member.title || member.display_name || '').trim() ||
-  (member.name.trim().toLowerCase() === 'default' ? 'Hermes' : member.name)
+  (member.name.trim().toLowerCase() === 'default' ? 'LingGen' : member.name)
 
 /** A peer's name in the room: its own, then the connection it runs on, so two computers' default
  *  Bots never read alike. */
@@ -224,7 +224,7 @@ function rosterEntry(member: GroupMember, members: GroupMember[], pin: Canonical
   if (!pin) {
     const profile = member.route?.targetProfile ?? member.targetProfile ?? member.name
     // Saved on the gateway and read from any computer: "This device" would be wrong elsewhere.
-    const display = member.display_name || (mixed && profile === 'default' && base !== 'hermes' ? botLabel(member) : undefined)
+    const display = member.display_name || (mixed && profile === 'default' && base !== 'linggen' ? botLabel(member) : undefined)
 
     return { member_id: profile, profile, handle: base, target: { kind: 'local', profile },
       ...(display ? { display_name: display } : {}) }

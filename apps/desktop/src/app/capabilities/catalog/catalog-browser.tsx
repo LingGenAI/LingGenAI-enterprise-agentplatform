@@ -52,6 +52,7 @@ import { CatalogDetailDialog } from './catalog-detail-dialog'
 import { CatalogDiscovery } from './catalog-discovery'
 import { type CatalogDrilldown, CatalogDrilldownHead, useCatalogDrilldown } from './catalog-drilldown'
 import { CatalogFilterBar, CatalogToolbar } from './catalog-filter-bar'
+import type { FacetRow } from './catalog-filters'
 import { CatalogListRow } from './catalog-list-row'
 import { CATALOG_POINTER_ENABLED, trackCatalogPointer } from './catalog-pointer'
 import {
@@ -63,7 +64,6 @@ import {
   catalogSortOptions,
   catalogSortValues,
   catalogSources,
-  catalogTags,
   checkedCatalogSort,
   filterCatalog,
   rankCatalogMatches,
@@ -159,8 +159,6 @@ function useDeferredCatalog(kind: CatalogKind, installedEntries: CatalogEntry[] 
 
 /** Related entries listed under a detail. */
 const RELATED_COUNT = 3
-// The skills hub carries ~10k distinct tags; the rail is for browsing, search covers the tail.
-const TAG_LIMIT = 16
 /** On: masonry lanes. Off: fallback grid whose rows share one height (`.catalog-grid`). */
 const CATALOG_MASONRY = true
 
@@ -243,9 +241,9 @@ const catalogResults = memoArgs(
 const memoCatalogById = memoArgs((visible: CatalogEntry[]) => new Map(visible.map(entry => [entry.id, entry])))
 const memoCatalogCategories = memoArgs((visible: CatalogEntry[]) => catalogCategories(visible))
 const memoCatalogSources = memoArgs((visible: CatalogEntry[], kind: CatalogKind) => catalogSources(visible, kind))
-const memoCatalogTags = memoArgs((visible: CatalogEntry[], selected: string[], limit: number) =>
-  catalogTags(visible, selected, limit)
-)
+/** The bundled Market lists a curated set, so it has no tag rail: a tag a card carries still
+ *  filters (the constraint chip shows it), the rail itself was for a ~100k feed. */
+const NO_TAGS: FacetRow[] = []
 function CatalogEntryInstall({
   entry,
   installed,
@@ -1381,7 +1379,7 @@ export const CatalogBrowser = memo(function CatalogBrowser({
   const visibleById = memoCatalogById(visible)
   const categories = memoCatalogCategories(visible)
   const sources = memoCatalogSources(visible, kind)
-  const tags = memoCatalogTags(visible, facets.tags, TAG_LIMIT)
+  const tags = NO_TAGS
   // A merged skills category folds several raw feed keys; drilling it selects all of them so
   // the menu checkbox, drill trail and one-click clear describe the same canonical category.
   const grouping = useMemo(

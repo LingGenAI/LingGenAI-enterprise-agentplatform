@@ -48,7 +48,7 @@ export function PortalVoiceOptionsMenu({ autoSpeak, disabled, onToggleAutoSpeak,
   const wake = useStore($wakeWord)
   const activeProfile = useStore($activeGatewayProfile)
   const connectionId = useStore($activeConnectionId)
-  const phrase = wake.phrase || 'hey hermes'
+  const phrase = wake.phrase || 'hey linggen'
   const wakeOn = wake.listening || wake.enabled
 
   return (

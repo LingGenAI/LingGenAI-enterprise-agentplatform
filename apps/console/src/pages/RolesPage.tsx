@@ -1,25 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { createRole, listRoles, type Role } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader } from "@/components/common";
+import { roleName } from "@/lib/permissions";
 import { useAuthError } from "./use-auth-error";
 
-const ALL_PERMISSIONS = [
-  "users.manage",
-  "roles.manage",
-  "quota.manage",
-  "credentials.manage",
-  "audit.view",
-  "approvals.handle",
-  "license.manage",
-  "agent.use",
-];
+const permissions: Record<string, string> = {
+  "users.manage": "管理用户", "roles.manage": "管理角色", "quota.manage": "管理配额",
+  "credentials.manage": "管理凭证", "audit.view": "查看审计", "approvals.handle": "处理审批",
+  "license.manage": "管理许可", "agent.use": "使用智能体",
+};
 
 /** 角色权限：内置角色只读，自定义角色创建与权限点维护。 */
 export default function RolesPage() {
   const [roles, setRoles] = useState<Role[]>([]);
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<string[]>(["agent.use"]);
-  const { error, run } = useAuthError();
+  const { error, run, loading } = useAuthError();
 
   const reload = useCallback(() => run(() => listRoles().then((data) => setRoles(data.roles))), [run]);
   useEffect(() => {
@@ -45,10 +41,10 @@ export default function RolesPage() {
           <Field label="角色名称">
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
           </Field>
-          <Field label="权限点">
+          <fieldset><legend>权限点</legend>
             <div className="actions" style={{ flexWrap: "wrap" }}>
-              {ALL_PERMISSIONS.map((permission) => (
-                <label key={permission} className="badge" style={{ cursor: "pointer" }}>
+              {Object.entries(permissions).map(([permission, name]) => (
+                <label key={permission} title={permission} className="badge" style={{ cursor: "pointer" }}>
                   <input
                     type="checkbox"
                     checked={selected.includes(permission)}
@@ -58,23 +54,23 @@ export default function RolesPage() {
                       )
                     }
                   />{" "}
-                  {permission}
+                  {name}
                 </label>
               ))}
             </div>
-          </Field>
+          </fieldset>
           <button className="btn" type="submit">
             创建角色
           </button>
         </form>
       </div>
 
-      <DataTable headers={["角色", "类型", "权限"]}>
+      <DataTable loading={loading} empty={error ? "数据加载失败，请重试" : undefined} headers={["角色", "类型", "权限"]}>
         {roles.map((role) => (
           <tr key={role.id}>
-            <td>{role.name}</td>
+            <td title={role.name}>{roleName(role.name)}</td>
             <td>{role.builtin ? "内置" : "自定义"}</td>
-            <td className="muted">{role.permissions.join("、")}</td>
+            <td className="muted" title={role.permissions.join(", ")}>{role.permissions.map(id => permissions[id] ?? id).join("、")}</td>
           </tr>
         ))}
       </DataTable>

@@ -29,8 +29,16 @@ const localSkin = ipcRenderer.sendSync('hermes:skin:local')
 // This machine's UI preferences store (#145213), read before the first paint so
 // a preference set in another window or in this machine's Webapp paints at once.
 const uiPreferencesSnapshot = ipcRenderer.sendSync('hermes:ui-preferences:snapshot')
+const appIdentity = ipcRenderer.sendSync('hermes:app:identity')
 
 contextBridge.exposeInMainWorld('hermesDesktop', {
+  productDisplayName: typeof appIdentity?.displayName === 'string' ? appIdentity.displayName : undefined,
+  brandUiResetVersion: typeof appIdentity?.brandUiResetVersion === 'number' ? appIdentity.brandUiResetVersion : 0,
+  enterpriseAuth: {
+    status: () => ipcRenderer.invoke('hermes:enterprise-auth:status'),
+    login: payload => ipcRenderer.invoke('hermes:enterprise-auth:login', payload),
+    logout: () => ipcRenderer.invoke('hermes:enterprise-auth:logout')
+  },
   glassSupported: translucencySupport?.glass === true,
   translucencySupported: translucencySupport?.translucency === true,
   // Launch-flag fact: the app was started with --local, so the renderer may

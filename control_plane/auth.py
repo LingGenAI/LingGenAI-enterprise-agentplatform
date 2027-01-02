@@ -14,8 +14,11 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 
-from .config import ControlPlaneConfig, OIDCConfig
+from . import totp
+from .config import ControlPlaneConfig, LDAPConfig, OIDCConfig
 from .audit import record_event
+from .credentials import CredentialCipher
+from .ldap_client import LDAPBindRejected, LDAPError, authenticate as ldap_authenticate
 from .license import LicenseService
 from .oidc import (
     HttpGet,
@@ -46,6 +49,46 @@ from .trial import TrialError, enforce_trial_on_login
 _OIDC_REQUEST_TTL = timedelta(minutes=10)
 
 
+def _record_login_failure(
+    conn: sqlite3.Connection, *, org: str, username: str, now: datetime
+) -> None:
+    """Append one failure row and drop rows older than a day (the lockout window is minutes)."""
+
+    conn.execute(
+        "INSERT INTO login_failures (org_name, username, attempted_at) VALUES (?, ?, ?)",
+        (org, username, now.isoformat()),
+    )
+    conn.execute(
+        "DELETE FROM login_failures WHERE attempted_at < ?",
+        ((now - timedelta(days=1)).isoformat(),),
+    )
+
+
+def _recent_login_failures(
+    conn: sqlite3.Connection,
+    *,
+    org: str,
+    username: str,
+    window_seconds: int,
+    now: datetime,
+) -> int:
+    since = (now - timedelta(seconds=window_seconds)).isoformat()
+    return conn.execute(
+        """
+        SELECT COUNT(*) FROM login_failures
+        WHERE org_name = ? AND username = ? AND attempted_at >= ?
+        """,
+        (org, username, since),
+    ).fetchone()[0]
+
+
+def _clear_login_failures(conn: sqlite3.Connection, *, org: str, username: str) -> None:
+    conn.execute(
+        "DELETE FROM login_failures WHERE org_name = ? AND username = ?",
+        (org, username),
+    )
+
+
 class AuthError(Exception):
     """An authentication/authorization refusal safe to surface to the client."""
 
@@ -64,7 +107,6 @@ class AuthService:
         self._config = config
         self._lifecycle = lifecycle or ProfileLifecycle()
         self._license = license_service or LicenseService(None)
-        self._license = license_service or LicenseService(None)
 
     # --- Local fallback (R4.3) ----------------------------------------------
 
@@ -75,6 +117,8 @@ class AuthService:
         org: str,
         username: str,
         password: str,
+        otp: str | None = None,
+        now: datetime | None = None,
     ) -> IssuedSession:
         if not self._config.local_login_enabled:
             raise AuthError(
@@ -106,11 +150,15 @@ class AuthService:
         self._enforce_trial(conn, user[0])
         if user[2] != "active":
             raise AuthError("user is not active", status_code=403)
+        self._verify_second_factor(
+            conn, user_id=user[0], otp=otp, moment=moment, org=org, username=username
+        )
         # W30: a successful login wipes the failure slate clean.
         conn.execute(
             "UPDATE users SET failed_login_count = 0, locked_until = NULL WHERE id = ?",
             (user[0],),
         )
+        conn.commit()
         issued = self._issue(conn, user[0], idp="local")
         record_event(
             conn,
@@ -180,12 +228,15 @@ class AuthService:
         user_id: str,
         current_password: str,
         new_password: str,
+        keep_session_id: str | None = None,
     ) -> None:
         """Self-service password change (W31), on the W30 policy rails.
 
         A wrong CURRENT password is a credential attempt like any other: it
         feeds the same failure counter and lockout. The caller commits on
         success; the failure path commits itself (W30's rollback lesson).
+        A successful rotation also clears the must-change flag and revokes
+        every OTHER session (the current one survives via keep_session_id).
         """
 
         row = conn.execute(
@@ -209,9 +260,16 @@ class AuthService:
             raise AuthError(weak, status_code=400)
         conn.execute(
             "UPDATE users SET password_hash = ?, failed_login_count = 0, "
-            "locked_until = NULL WHERE id = ?",
+            "locked_until = NULL, must_change_password = 0 WHERE id = ?",
             (hash_password(new_password), user_id),
         )
+        if keep_session_id is not None:
+            conn.execute(
+                "DELETE FROM sessions WHERE user_id = ? AND id != ?",
+                (user_id, keep_session_id),
+            )
+        else:
+            conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
         record_event(
             conn,
             action="auth.password_changed",
@@ -219,6 +277,174 @@ class AuthService:
             org_id=row[1],
             detail={"idp": "local"},
         )
+
+    # --- LDAP/AD directory login (V1.1 B4) -----------------------------------
+
+    def ldap_login(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        org: str = "",
+        username: str,
+        password: str,
+        otp: str | None = None,
+        now: datetime | None = None,
+    ) -> IssuedSession:
+        """Authenticate against the enterprise directory, provisioning JIT on first login."""
+
+        ldap = self._config.ldap
+        if ldap is None:
+            raise AuthError("LDAP login is not configured", status_code=404)
+        moment = now or datetime.now(UTC)
+        requested = (username or "").strip()
+        org_name = (org or "").strip() or ldap.default_org
+        if not org_name:
+            org_name = requested  # keeps the lockout key stable without revealing why
+        if self._config.login_lockout_threshold > 0:
+            failures = _recent_login_failures(
+                conn,
+                org=org_name,
+                username=requested,
+                window_seconds=self._config.login_lockout_window_seconds,
+                now=moment,
+            )
+            if failures >= self._config.login_lockout_threshold:
+                raise AuthError("登录失败次数过多，账号已临时锁定，请稍后再试", status_code=429)
+        self._license.enforce_login(conn)
+        if not requested or not password:
+            with conn:
+                _record_login_failure(conn, org=org_name, username=requested, now=moment)
+            raise AuthError("invalid organization, username or password", status_code=401)
+        try:
+            identity = ldap_authenticate(ldap, requested, password)
+        except LDAPBindRejected:
+            with conn:
+                _record_login_failure(conn, org=org_name, username=requested, now=moment)
+            raise AuthError("invalid organization, username or password", status_code=401) from None
+        except LDAPError as exc:
+            raise AuthError(
+                "企业目录服务暂不可用，请稍后重试或联系管理员", status_code=503
+            ) from exc
+        organization = conn.execute(
+            "SELECT id, status FROM organizations WHERE name = ?",
+            (org_name,),
+        ).fetchone()
+        if organization is None or organization[1] != "active":
+            with conn:
+                _record_login_failure(conn, org=org_name, username=requested, now=moment)
+            raise AuthError("invalid organization, username or password", status_code=401)
+        org_id = organization[0]
+        account = None
+        for candidate in dict.fromkeys((identity.username, requested)):
+            account = conn.execute(
+                """
+                SELECT id, status, profile_id, password_hash, subject
+                FROM users WHERE org_id = ? AND lower(username) = lower(?)
+                """,
+                (org_id, candidate),
+            ).fetchone()
+            if account is not None:
+                break
+        mapped_roles = self._ldap_mapped_roles(ldap, identity.groups)
+        subject = f"ldap:{identity.dn.lower()}"
+        if account is None:
+            if not identity.username or len(identity.username) > 150:
+                raise AuthError("directory returned an unusable username", status_code=403)
+            self._license.enforce_provision(conn)
+            user_id = self._lifecycle.provision_user(
+                conn, org_id, identity.username, subject=subject
+            )
+            record_event(
+                conn,
+                action="user.provision",
+                actor_id=user_id,
+                org_id=org_id,
+                target=user_id,
+                detail={"source": "ldap-jit", "ldap_dn": identity.dn},
+            )
+            for role_name in sorted(mapped_roles or {ldap.default_role}):
+                self._assign_named_role(conn, user_id, org_id, role_name)
+        else:
+            user_id, status, profile_id, password_hash, existing_subject = account
+            self._enforce_trial(conn, user_id)
+            if status != "active":
+                raise AuthError("user is not active", status_code=403)
+            if password_hash is not None:
+                raise AuthError(
+                    "该用户名已存在本地密码账号，不能使用企业目录登录，请联系管理员", status_code=403
+                )
+            if existing_subject is not None and not existing_subject.lower().startswith("ldap:"):
+                raise AuthError(
+                    "该账号已绑定其它身份提供方，不能使用企业目录登录", status_code=403
+                )
+            if existing_subject is None:
+                conn.execute(
+                    "UPDATE users SET subject = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (subject, user_id),
+                )
+            if profile_id is None:
+                self._lifecycle.ensure_profile(conn, user_id)
+            for role_name in sorted(mapped_roles):
+                self._assign_named_role(conn, user_id, org_id, role_name)
+        self._verify_second_factor(
+            conn, user_id=user_id, otp=otp, moment=moment, org=org_name, username=requested
+        )
+        _clear_login_failures(conn, org=org_name, username=requested)
+        issued = self._issue(conn, user_id, idp="ldap")
+        record_event(
+            conn,
+            action="auth.login",
+            actor_id=user_id,
+            org_id=org_id,
+            detail={"idp": "ldap", "ldap_dn": identity.dn},
+        )
+        return issued
+
+    @staticmethod
+    def _ldap_mapped_roles(ldap: LDAPConfig, groups: tuple[str, ...]) -> set[str]:
+        mapping = {key.lower(): value for key, value in ldap.role_map.items()}
+        return {
+            mapping[group.lower()]
+            for group in groups
+            if group.lower() in mapping
+        }
+
+    # --- TOTP second factor (V1.1 B4) ---------------------------------------
+
+    def totp_cipher(self) -> CredentialCipher:
+        try:
+            return CredentialCipher.from_config(self._config.credential_encryption_key)
+        except ValueError as exc:
+            raise AuthError(
+                "两步验证需要配置 EAP_CREDENTIAL_ENCRYPTION_KEY", status_code=503
+            ) from exc
+
+    def _verify_second_factor(
+        self,
+        conn: sqlite3.Connection,
+        *,
+        user_id: str,
+        otp: str | None,
+        moment: datetime,
+        org: str,
+        username: str,
+    ) -> None:
+        """When the user has an active TOTP enrollment, demand a fresh code."""
+
+        record = totp.totp_status(conn, user_id)
+        if record is None or record.status != "active":
+            return
+        if totp.verify_code(
+            conn,
+            cipher=self.totp_cipher(),
+            user_id=user_id,
+            code=otp or "",
+            now=moment.timestamp(),
+        ):
+            return
+        with conn:
+            _record_login_failure(conn, org=org, username=username, now=moment)
+        raise AuthError("invalid or missing TOTP code", status_code=401)
 
     # --- OIDC SSO (R4.1, R4.4) ----------------------------------------------
 
@@ -349,7 +575,7 @@ class AuthService:
         assign_role(conn, user_id, role[0])
 
     def _enforce_trial(self, conn: sqlite3.Connection, user_id: str) -> None:
-        """Lazy expiry sweep: an overdue trial can never obtain a new session."""
+        """Lazy expiry sweep: an overdue or expired trial can never obtain a new session."""
 
         try:
             enforce_trial_on_login(conn, user_id, self._lifecycle)

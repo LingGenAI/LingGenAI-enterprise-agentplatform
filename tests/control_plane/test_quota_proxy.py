@@ -14,6 +14,7 @@ from control_plane.agents import register_agent, transition_agent
 from control_plane.credentials import CredentialCipher, add_credential
 from control_plane.quota import begin_request, check_concurrency, upsert_policy
 from control_plane.quota_proxy import create_proxy_app
+from control_plane.license import LicenseService
 from control_plane.rbac import create_organization, create_user
 from control_plane.sessions import issue_session
 
@@ -342,3 +343,31 @@ def test_revoked_and_bogus_agent_tokens_are_rejected(
     with database.connect() as conn:
         assert conn.execute("SELECT COUNT(*) FROM usage_records").fetchone()[0] == 0
         assert conn.execute("SELECT COUNT(*) FROM inflight_requests").fetchone()[0] == 0
+
+
+def test_expired_license_is_refused_before_forwarding(
+    config: ControlPlaneConfig, database: Database
+) -> None:
+    _org_id, _user_id, token = _seed_user(database, config)
+    calls: list[str] = []
+
+    def transport(url: str, payload: dict, headers: dict) -> dict:
+        calls.append(url)
+        return _response()
+
+    expired = LicenseService(None, trial_days=-1)
+    with TestClient(
+        create_proxy_app(
+            config,
+            upstream_url="https://llm.example.com/v1/chat/completions",
+            transport=transport,
+            license_service=expired,
+        )
+    ) as client:
+        response = _post(client, token)
+    assert response.status_code == 403
+    assert "许可不可用" in response.json()["detail"]
+    assert calls == []
+    with database.connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM inflight_requests").fetchone()[0] == 0
+        assert conn.execute("SELECT COUNT(*) FROM usage_records").fetchone()[0] == 0

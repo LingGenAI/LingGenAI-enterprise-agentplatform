@@ -42,6 +42,7 @@ from .quota import upsert_policy
 from .notifications import NotificationError, broadcast_notification
 from .rbac import has_permission
 from .user_keys import list_org_user_keys, revoke_org_user_key
+from .resource_grants import can_manage
 
 
 class AnnouncementCreate(BaseModel):
@@ -82,6 +83,15 @@ def _require(conn, user_id: str, permission: str) -> None:
         raise HTTPException(status_code=403, detail=f"{permission} is required")
 
 
+def _require_manage_credential(conn, user_id: str, org_id: str, credential_id: str) -> None:
+    """Module permission or a delegated manage grant for this credential (V1.1 B8)."""
+
+    if not can_manage(
+        conn, org_id=org_id, resource_type="credential", resource_id=credential_id, actor_id=user_id
+    ):
+        raise HTTPException(status_code=403, detail="credentials.manage is required")
+
+
 def _cipher(settings: ControlPlaneConfig) -> CredentialCipher:
     try:
         return CredentialCipher.from_config(settings.credential_encryption_key)
@@ -98,6 +108,7 @@ def _execute_credential_issue(settings: ControlPlaneConfig, conn, org_id: str, p
         provider=payload["provider"],
         label=payload["label"],
         secret=cipher.decrypt(payload["secret_ciphertext"]),
+        created_by=payload.get("created_by"),
     )
     record_event(conn, action="credential.issue", org_id=org_id, target=credential_id)
     return {"credential_id": credential_id}
@@ -341,6 +352,7 @@ def register_admin_routes(
                         "provider": body.provider,
                         "label": body.label,
                         "secret_ciphertext": cipher.encrypt(body.secret),
+                        "created_by": actor[1],
                     },
                 )
                 return JSONResponse(status_code=202, content=asdict(request))
@@ -351,6 +363,7 @@ def register_admin_routes(
                 provider=body.provider,
                 label=body.label,
                 secret=body.secret,
+                created_by=actor[1],
             )
             record_event(
                 conn, action="credential.issue", actor_id=actor[1],
@@ -385,7 +398,7 @@ def register_admin_routes(
     ) -> dict[str, str]:
         with database.connect() as conn, conn:
             actor = authenticated_user(conn, authorization)
-            _require(conn, actor[1], "credentials.manage")
+            _require_manage_credential(conn, actor[1], actor[5], credential_id)
             try:
                 set_credential_status(conn, credential_id, body.status)
             except ValueError as exc:

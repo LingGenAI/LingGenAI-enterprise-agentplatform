@@ -28,6 +28,8 @@ ADMIN_SURFACES = [
     ("GET", "/audit/search", "audit.view", False),
     ("GET", "/audit/integrity", "audit.view", False),
     ("GET", "/credentials", "credentials.manage", False),
+    ("GET", "/models", "models.manage", False),
+    ("POST", "/models", "models.manage", False),
     ("GET", "/approvals?box=inbox", "approvals.handle", False),
     ("POST", "/agents", "agents.manage", False),
     ("GET", "/context/candidates?box=inbox", "context.review", False),
@@ -44,6 +46,11 @@ _BODIES = {
     ("POST", "/agents/agent-missing/tokens"): {},
     ("POST", "/policy/rules"): {"name": "x", "action": "tool.*", "effect": "allow"},
     ("PUT", "/managed-settings"): {"agent_token_max_ttl": 600},
+    ("POST", "/models"): {
+        "name": "perm-model",
+        "provider": "deepseek",
+        "upstream_url": "https://llm.example.com/v1/chat/completions",
+    },
 }
 
 

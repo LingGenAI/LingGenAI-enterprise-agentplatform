@@ -374,7 +374,12 @@ COPY scripts/build/*.mjs scripts/build/
 COPY scripts/generate-icons.mjs scripts/generate_icons.py scripts/
 COPY assets/ assets/
 COPY --from=icons /tmp/hermes-icons /tmp/hermes-icons
+# The user console's enterprise gate (web/src/components/EnterpriseGate.tsx) stays
+# dormant unless Vite sees VITE_CONTROL_PLANE_URL at build time; empty keeps the
+# upstream dashboard behaviour, so the default build is unchanged.
+ARG VITE_CONTROL_PLANE_URL=""
 RUN node scripts/build/tui.mjs --source /opt/hermes --out /opt/products/tui && \
+    VITE_CONTROL_PLANE_URL="${VITE_CONTROL_PLANE_URL}" \
     node scripts/build/web.mjs --source /opt/hermes --icons /tmp/hermes-icons --out /opt/products/web
 
 # The Webapp (the browser-hosted Desktop) builds through its source recipe,
@@ -392,6 +397,8 @@ COPY scripts/build/*.mjs scripts/build/
 # change reuses this layer and the build below reuses its install.
 RUN node apps/desktop/scripts/build-webapp.mjs --deps-only
 COPY apps/ apps/
+# The renderer imports the bundled LingGen market catalogue (market/catalog/*.json).
+COPY market/catalog/ market/catalog/
 RUN node apps/desktop/scripts/build-webapp.mjs
 
 FROM python_deps AS runtime

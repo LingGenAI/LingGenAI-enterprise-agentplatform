@@ -11,6 +11,8 @@
 import { browserApi, browserBootstrap } from '@/lib/browser-transport'
 import { setBrowserUiPreferencesBootSnapshot } from '@/lib/browser-ui-preferences'
 
+import { resetBrandRendererStorage } from '../../../../shared/src/brand-ui-reset'
+
 import { captureOwnPreferences, hydrateFromSnapshot, type UiPreferencesSnapshot } from './sync'
 
 const BROWSER_FIRST_READ_MS = 1500
@@ -64,6 +66,10 @@ async function browserSnapshot(): Promise<null | UiPreferencesSnapshot> {
 /** Hydrate this window's shared preferences, then load the app. */
 export async function bootRenderer<T>(loadApp: () => Promise<T>): Promise<T> {
   if (typeof window !== 'undefined') {
+    const brandResetVersion = window.hermesDesktop?.brandUiResetVersion ?? 0
+    if (brandResetVersion > 0) {
+      resetBrandRendererStorage(window.localStorage, brandResetVersion)
+    }
     captureOwnPreferences()
     setBrowserUiPreferencesBootSnapshot(null)
     const nativeSnapshot = window.hermesDesktop?.uiPreferences?.snapshot

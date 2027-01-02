@@ -9,9 +9,9 @@ import { $installGatewayService, startInstall } from '../store'
 
 // Same words as the desktop's `gatewayAutostart` copy (apps/desktop/src/i18n/en_gateway_autostart.ts);
 // the desktop this installs opens in the redesigned shell, where the switch lives under System → Startup.
-const AUTOSTART_TITLE = 'Run Hermes in the background at login'
+const AUTOSTART_TITLE = 'Run LingGen in the background at login'
 const AUTOSTART_TOOLTIP =
-  'Routines and phone connections work without opening the app. If this is off, open Hermes after you log in to use them. You can change this anytime in Settings → System → Startup.'
+  'Routines and phone connections work without opening the app. If this is off, open LingGen after you log in to use them. You can change this anytime in Settings → System → Startup.'
 
 /*
  * Welcome screen.
@@ -70,7 +70,7 @@ export default function Welcome() {
           <Tooltip.Root>
             <Tooltip.Trigger asChild>
               <button
-                aria-label="About running Hermes in the background"
+                aria-label="About running LingGen in the background"
                 className="inline-flex size-4 shrink-0 cursor-help items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary/60"
                 type="button"
               >

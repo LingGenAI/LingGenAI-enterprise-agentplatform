@@ -1,0 +1,17 @@
+name: workbuddy-summarize
+repo: https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform
+sha: 47810dca831c0e159bad1d650f4fa80be12b6bd5
+subdir: market/plugins/workbuddy-summarize
+description: "内容摘要：长文本、文档与网页的要点提炼与关键词提取（对标 WorkBuddy 生态 Summarize 能力的补位插件）。"
+maintainer: LingGenAI
+tier: community
+category: tools
+readme: false
+docs_url: https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform
+version: "1.0.0"
+platforms: [linux, macos, windows]
+capabilities:
+  provides_tools: []
+  provides_hooks: []
+  provides_middleware: []
+  requires_env: []

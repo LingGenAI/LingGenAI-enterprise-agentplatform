@@ -1,4 +1,12 @@
-"""SQLite connections and idempotent schema migrations."""
+"""SQLite schema migrations for the enterprise control plane.
+
+The unified chain: v1-v26 are the EAP governance line (agent roster, policy,
+delegations, keys, lockout); v27-v43 are the product line (model catalog,
+knowledge base, service accounts, MCP, client governance) renumbered from the
+remote's v12-v28 so both families apply cleanly on any prior baseline.
+"""
+
+from __future__ import annotations
 
 import sqlite3
 from collections.abc import Iterator
@@ -31,6 +39,7 @@ MIGRATIONS = (
             """,
         ),
     ),
+
     Migration(
         version=2,
         name="create_rbac",
@@ -106,6 +115,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_role_permissions_perm ON role_permissions (permission_code)",
         ),
     ),
+
     Migration(
         version=3,
         name="bind_profiles_and_revoke_sessions",
@@ -127,6 +137,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_sessions_user ON sessions (user_id)",
         ),
     ),
+
     Migration(
         version=4,
         name="oidc_login_requests",
@@ -141,6 +152,7 @@ MIGRATIONS = (
             """,
         ),
     ),
+
     Migration(
         version=5,
         name="quota_proxy_and_credential_pool",
@@ -210,6 +222,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_inflight_org ON inflight_requests (org_id)",
         ),
     ),
+
     Migration(
         version=6,
         name="usage_daily_aggregation",
@@ -231,6 +244,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_usage_daily_user_day ON usage_daily (user_id, day)",
         ),
     ),
+
     Migration(
         version=7,
         name="model_billing_rates",
@@ -245,6 +259,7 @@ MIGRATIONS = (
             """,
         ),
     ),
+
     Migration(
         version=8,
         name="append_only_audit_events",
@@ -277,6 +292,7 @@ MIGRATIONS = (
             """,
         ),
     ),
+
     Migration(
         version=9,
         name="approval_workflows",
@@ -313,6 +329,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_approval_requests_requester ON approval_requests (requester_id)",
         ),
     ),
+
     Migration(
         version=10,
         name="offline_licenses",
@@ -339,6 +356,7 @@ MIGRATIONS = (
             """,
         ),
     ),
+
     Migration(
         version=11,
         name="device_access_pairing",
@@ -381,6 +399,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_device_tasks_pending ON device_tasks (device_id, status)",
         ),
     ),
+
     Migration(
         version=12,
         name="trial_lifecycle",
@@ -406,6 +425,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_users_trial_expiry ON users (trial_expires_at)",
         ),
     ),
+
     Migration(
         version=13,
         name="tenant_runtime_policies",
@@ -429,6 +449,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_tenant_runtime_org ON tenant_runtime_policies (scope, scope_id)",
         ),
     ),
+
     Migration(
         version=14,
         name="agent_registry_and_context_candidates",
@@ -484,6 +505,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_context_candidates_org ON context_candidates (org_id, status)",
         ),
     ),
+
     Migration(
         version=15,
         name="agent_tokens_and_policy_rules",
@@ -525,6 +547,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_policy_rules_org ON policy_rules (org_id, enabled)",
         ),
     ),
+
     Migration(
         version=16,
         name="agent_action_approvals_and_usage_agent",
@@ -540,6 +563,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_usage_records_agent ON usage_records (agent_id)",
         ),
     ),
+
     Migration(
         version=17,
         name="agent_delegations",
@@ -566,6 +590,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_agent_delegations_to ON agent_delegations (to_agent_id, revoked_at)",
         ),
     ),
+
     Migration(
         version=18,
         name="managed_settings",
@@ -581,6 +606,7 @@ MIGRATIONS = (
             """,
         ),
     ),
+
     Migration(
         version=19,
         name="agent_heartbeat",
@@ -589,6 +615,7 @@ MIGRATIONS = (
             "ALTER TABLE agents ADD COLUMN runtime_capabilities TEXT NOT NULL DEFAULT ''",
         ),
     ),
+
     Migration(
         version=20,
         name="notifications",
@@ -610,6 +637,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_notifications_org ON notifications (org_id, kind)",
         ),
     ),
+
     Migration(
         version=21,
         name="managed_locked_tools",
@@ -617,6 +645,7 @@ MIGRATIONS = (
             "ALTER TABLE managed_settings ADD COLUMN locked_tools TEXT NOT NULL DEFAULT ''",
         ),
     ),
+
     Migration(
         version=22,
         name="delegation_chains",
@@ -626,6 +655,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_delegations_parent ON agent_delegations (parent_delegation_id)",
         ),
     ),
+
     Migration(
         version=23,
         name="agent_scoped_policy_rules",
@@ -635,6 +665,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_policy_rules_agent ON policy_rules (org_id, agent_id)",
         ),
     ),
+
     Migration(
         version=24,
         name="user_api_keys",
@@ -657,6 +688,7 @@ MIGRATIONS = (
             "CREATE INDEX idx_user_api_keys_user ON user_api_keys (user_id, revoked_at)",
         ),
     ),
+
     Migration(
         version=25,
         name="managed_max_runtime_mode",
@@ -665,6 +697,7 @@ MIGRATIONS = (
             "NOT NULL DEFAULT ''",
         ),
     ),
+
     Migration(
         version=26,
         name="login_lockout",
@@ -673,6 +706,478 @@ MIGRATIONS = (
             "ALTER TABLE users ADD COLUMN locked_until TEXT",
         ),
     ),
+    Migration(
+        version=27,
+        name="login_hardening",
+        statements=(
+            """
+            ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0
+            """,
+            """
+            CREATE TABLE login_failures (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                org_name TEXT NOT NULL,
+                username TEXT NOT NULL,
+                attempted_at TEXT NOT NULL
+            )
+            """,
+            "CREATE INDEX idx_login_failures_key ON login_failures (org_name, username, attempted_at)",
+        ),
+    ),
+
+    Migration(
+        version=28,
+        name="create_model_catalog",
+        statements=(
+            """
+            CREATE TABLE models (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+                name TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                upstream_url TEXT NOT NULL,
+                upstream_model TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_models_org_status ON models (org_id, status)",
+        ),
+    ),
+
+    Migration(
+        version=29,
+        name="model_visibility_and_pricing",
+        statements=(
+            "ALTER TABLE models ADD COLUMN input_price_per_1k REAL",
+            "ALTER TABLE models ADD COLUMN output_price_per_1k REAL",
+            """
+            CREATE TABLE model_roles (
+                model_id TEXT NOT NULL REFERENCES models(id) ON DELETE CASCADE,
+                role_id TEXT NOT NULL,
+                PRIMARY KEY (model_id, role_id)
+            )
+            """,
+        ),
+    ),
+
+    Migration(
+        version=30,
+        name="personal_access_tokens_and_user_credentials",
+        statements=(
+            """
+            CREATE TABLE personal_access_tokens (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                scopes TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                last_used_at TEXT,
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (user_id, name)
+            )
+            """,
+            "CREATE INDEX idx_pat_user ON personal_access_tokens (user_id)",
+            """
+            CREATE TABLE user_credentials (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                org_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                label TEXT NOT NULL,
+                secret_ciphertext TEXT NOT NULL,
+                key_hint TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                use_count INTEGER NOT NULL DEFAULT 0,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (user_id, provider, label)
+            )
+            """,
+            "CREATE INDEX idx_user_credentials_user ON user_credentials (user_id, provider)",
+            # usage_records.credential_id must now accept either credentials(id) or
+            # user_credentials(id); SQLite cannot retarget an FK, so rebuild the
+            # table without that constraint (nothing references usage_records).
+            """
+            CREATE TABLE usage_records_v15 (
+                id TEXT PRIMARY KEY,
+                ts TEXT NOT NULL,
+                org_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                model TEXT NOT NULL,
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                requests INTEGER NOT NULL DEFAULT 1,
+                tool_calls INTEGER NOT NULL DEFAULT 0,
+                request_id TEXT NOT NULL UNIQUE,
+                usage_source TEXT NOT NULL,
+                estimated INTEGER NOT NULL DEFAULT 0,
+                credential_id TEXT,
+                agent_id TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            """
+            INSERT INTO usage_records_v15 (
+                id, ts, org_id, user_id, model, input_tokens, output_tokens, requests,
+                tool_calls, request_id, usage_source, estimated, credential_id, created_at,
+                agent_id
+            )
+            SELECT id, ts, org_id, user_id, model, input_tokens, output_tokens, requests,
+                   tool_calls, request_id, usage_source, estimated, credential_id, created_at,
+                   agent_id
+            FROM usage_records
+            """,
+            "DROP TABLE usage_records",
+            "ALTER TABLE usage_records_v15 RENAME TO usage_records",
+            "CREATE INDEX idx_usage_user_ts ON usage_records (user_id, ts)",
+            "CREATE INDEX idx_usage_org_ts ON usage_records (org_id, ts)",
+        ),
+    ),
+
+    Migration(
+        version=31,
+        name="context_sources_and_mcp_servers",
+        statements=(
+            """
+            CREATE TABLE context_sources (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                endpoint_url TEXT NOT NULL,
+                secret_ciphertext TEXT,
+                key_hint TEXT NOT NULL DEFAULT '',
+                options TEXT NOT NULL DEFAULT '{}',
+                visible_roles TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                use_count INTEGER NOT NULL DEFAULT 0,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_context_sources_org ON context_sources (org_id)",
+            """
+            CREATE TABLE mcp_servers (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                transport TEXT NOT NULL,
+                endpoint TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                visible_roles TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_mcp_servers_org ON mcp_servers (org_id)",
+        ),
+    ),
+
+    Migration(
+        version=32,
+        name="agent_presets_and_assignments",
+        statements=(
+            """
+            CREATE TABLE agent_presets (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                system_prompt TEXT NOT NULL DEFAULT '',
+                model TEXT NOT NULL DEFAULT '',
+                skills TEXT NOT NULL DEFAULT '[]',
+                tools TEXT NOT NULL DEFAULT '[]',
+                quota_policy_id TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_agent_presets_org ON agent_presets (org_id)",
+            """
+            CREATE TABLE agent_preset_assignments (
+                org_id TEXT NOT NULL,
+                target_type TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                preset_id TEXT NOT NULL REFERENCES agent_presets(id) ON DELETE CASCADE,
+                assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (org_id, target_type, target_id)
+            )
+            """,
+            "CREATE INDEX idx_agent_preset_assignments_preset ON agent_preset_assignments (preset_id)",
+        ),
+    ),
+
+    Migration(
+        version=33,
+        name="skill_packages_versions_and_assignments",
+        statements=(
+            """
+            CREATE TABLE skill_packages (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                current_version_id TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            "CREATE INDEX idx_skill_packages_org ON skill_packages (org_id)",
+            """
+            CREATE TABLE skill_versions (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                package_id TEXT NOT NULL REFERENCES skill_packages(id) ON DELETE CASCADE,
+                version TEXT NOT NULL,
+                sha256 TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                file_count INTEGER NOT NULL,
+                manifest_json TEXT NOT NULL DEFAULT '{}',
+                archive BLOB NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (package_id, version)
+            )
+            """,
+            "CREATE INDEX idx_skill_versions_package ON skill_versions (package_id)",
+            """
+            CREATE TABLE skill_assignments (
+                org_id TEXT NOT NULL,
+                skill_id TEXT NOT NULL REFERENCES skill_packages(id) ON DELETE CASCADE,
+                user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (org_id, skill_id, user_id)
+            )
+            """,
+            "CREATE INDEX idx_skill_assignments_user ON skill_assignments (org_id, user_id)",
+        ),
+    ),
+
+    Migration(
+        version=34,
+        name="user_totp",
+        statements=(
+            """
+            CREATE TABLE user_totp (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                org_id TEXT NOT NULL,
+                secret_ciphertext TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                last_used_step INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                confirmed_at TEXT
+            )
+            """,
+        ),
+    ),
+
+    Migration(
+        version=35,
+        name="client_release_governance",
+        statements=(
+            "ALTER TABLE devices ADD COLUMN client_version TEXT",
+            "ALTER TABLE devices ADD COLUMN client_version_seen_at TEXT",
+            """
+            CREATE TABLE client_releases (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                version TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'draft',
+                canary_percent INTEGER NOT NULL DEFAULT 0,
+                notes TEXT NOT NULL DEFAULT '',
+                download_url TEXT NOT NULL DEFAULT '',
+                sha256 TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, version)
+            )
+            """,
+            """
+            CREATE TABLE client_version_policies (
+                org_id TEXT PRIMARY KEY,
+                min_supported_version TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """,
+            "CREATE INDEX idx_client_releases_org ON client_releases (org_id, status)",
+            "CREATE INDEX idx_devices_org_version ON devices (org_id, client_version)",
+        ),
+    ),
+
+    Migration(
+        version=36,
+        name="mcp_proxy",
+        statements=(
+            "ALTER TABLE mcp_servers ADD COLUMN proxy_mode TEXT NOT NULL DEFAULT 'off'",
+            "ALTER TABLE mcp_servers ADD COLUMN secret_ciphertext TEXT",
+            "ALTER TABLE mcp_servers ADD COLUMN key_hint TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE mcp_servers ADD COLUMN read_only_tools TEXT NOT NULL DEFAULT '[]'",
+            "ALTER TABLE mcp_servers ADD COLUMN use_count INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE mcp_servers ADD COLUMN last_used_at TEXT",
+        ),
+    ),
+
+    Migration(
+        version=37,
+        name="service_accounts",
+        statements=(
+            """
+            CREATE TABLE service_accounts (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                created_by TEXT,
+                last_used_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, name)
+            )
+            """,
+            """
+            CREATE TABLE service_account_roles (
+                service_account_id TEXT NOT NULL,
+                role_id TEXT NOT NULL,
+                PRIMARY KEY (service_account_id, role_id)
+            )
+            """,
+            """
+            CREATE TABLE service_tokens (
+                id TEXT PRIMARY KEY,
+                service_account_id TEXT NOT NULL,
+                org_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                scopes TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                last_used_at TEXT,
+                status TEXT NOT NULL DEFAULT 'active',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (service_account_id, name)
+            )
+            """,
+            "CREATE INDEX idx_service_accounts_org ON service_accounts (org_id)",
+            "CREATE INDEX idx_service_tokens_sa ON service_tokens (service_account_id)",
+        ),
+    ),
+
+    Migration(
+        version=38,
+        name="resource_grants",
+        statements=(
+            """
+            CREATE TABLE resource_grants (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                resource_type TEXT NOT NULL,
+                resource_id TEXT NOT NULL,
+                principal_type TEXT NOT NULL,
+                principal_id TEXT NOT NULL,
+                level TEXT NOT NULL DEFAULT 'access',
+                granted_by TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (resource_type, resource_id, principal_type, principal_id)
+            )
+            """,
+            "CREATE INDEX idx_resource_grants_resource ON resource_grants (org_id, resource_type, resource_id)",
+            "CREATE INDEX idx_resource_grants_principal ON resource_grants (org_id, principal_type, principal_id)",
+        ),
+    ),
+
+    Migration(
+        version=39,
+        name="builtin_knowledge_base_and_preset_context_sources",
+        statements=(
+            """
+            CREATE TABLE kb_documents (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                char_count INTEGER NOT NULL,
+                chunk_count INTEGER NOT NULL,
+                created_by TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (org_id, source_id, title)
+            )
+            """,
+            "CREATE INDEX idx_kb_documents_source ON kb_documents (org_id, source_id)",
+            """
+            CREATE TABLE kb_chunks (
+                id TEXT PRIMARY KEY,
+                org_id TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                document_id TEXT NOT NULL,
+                chunk_index INTEGER NOT NULL,
+                text TEXT NOT NULL,
+                embedding BLOB NOT NULL,
+                dim INTEGER NOT NULL
+            )
+            """,
+            "CREATE INDEX idx_kb_chunks_source ON kb_chunks (org_id, source_id, document_id)",
+            "ALTER TABLE agent_presets ADD COLUMN context_sources TEXT NOT NULL DEFAULT '[]'",
+        ),
+    ),
+
+    Migration(
+        version=40,
+        name="embedding_models_and_semantic_kb_chunks",
+        statements=(
+            "ALTER TABLE models ADD COLUMN kind TEXT NOT NULL DEFAULT 'chat'",
+            "CREATE INDEX idx_models_org_kind ON models (org_id, kind, status)",
+            "ALTER TABLE kb_chunks ADD COLUMN semantic_embedding BLOB",
+            "ALTER TABLE kb_chunks ADD COLUMN semantic_dim INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE kb_chunks ADD COLUMN semantic_model TEXT",
+        ),
+    ),
+
+    Migration(
+        version=41,
+        name="preset_mcp_servers",
+        statements=(
+            "ALTER TABLE agent_presets ADD COLUMN mcp_servers TEXT NOT NULL DEFAULT '[]'",
+        ),
+    ),
+
+    Migration(
+        version=42,
+        name="resource_grants_expiry_and_resource_owner",
+        statements=(
+            "ALTER TABLE resource_grants ADD COLUMN expires_at TEXT",
+            "CREATE INDEX idx_resource_grants_expires ON resource_grants (org_id, expires_at)",
+            "ALTER TABLE agent_presets ADD COLUMN created_by TEXT",
+            "ALTER TABLE skill_packages ADD COLUMN created_by TEXT",
+            "ALTER TABLE context_sources ADD COLUMN created_by TEXT",
+            "ALTER TABLE mcp_servers ADD COLUMN created_by TEXT",
+            "ALTER TABLE models ADD COLUMN created_by TEXT",
+            "ALTER TABLE credentials ADD COLUMN created_by TEXT",
+        ),
+    ),
+
+    Migration(
+        version=43,
+        name="kb_document_content",
+        statements=(
+            "ALTER TABLE kb_documents ADD COLUMN content TEXT NOT NULL DEFAULT ''",
+        ),
+    ),
+
 )
 
 _SCHEMA_MIGRATIONS_DDL = """

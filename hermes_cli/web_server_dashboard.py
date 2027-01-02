@@ -226,6 +226,8 @@ def mount_spa(application: FastAPI):
         # none, so a tab on any other profile names that profile on every request.
         from hermes_cli.web_server_profiles import serving_profile_name as _serving_profile_name
         serving_profile_js = json.dumps(_serving_profile_name()).replace("</", "<\\/")
+        control_plane_url = os.environ.get("LINGGEN_CONTROL_PLANE_URL", "").strip().rstrip("/")
+        control_plane_js = f"window.__LINGGEN_CONTROL_PLANE_URL__={json.dumps(control_plane_url)};"
         bootstrap_script = (
             f"<script>{token_js}"
             f"window.__HERMES_DASHBOARD_EMBEDDED_CHAT__={chat_js};"
@@ -234,6 +236,7 @@ def mount_spa(application: FastAPI):
             f"window.__HERMES_INITIAL_PROFILE__={initial_profile_js};"
             f"{surface_js}"
             f"window.__HERMES_DASHBOARD_PROFILE__={serving_profile_js};"
+            f"{control_plane_js}"
             f"</script>"
         )
         if prefix:

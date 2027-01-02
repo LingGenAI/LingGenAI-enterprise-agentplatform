@@ -1,0 +1,46 @@
+# LingGenAI enterprise server — control plane (V1, private single node).
+#
+# Slim product image: FastAPI control plane + SQLite only. No desktop runtime,
+# no Chromium, no Hermes gateway. Build context is the repository root so the
+# console image can copy apps/console/dist in its own Dockerfile.
+
+FROM python:3.12-slim
+
+# Optional pypi mirror for offline/intranet builds (e.g. tsinghua); empty = pypi.org.
+ARG PIP_INDEX_URL=""
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    EAP_DATABASE_PATH=/var/lib/linggen/control_plane.db \
+    EAP_HOST=0.0.0.0 \
+    EAP_PORT=8000
+
+WORKDIR /app
+
+COPY control_plane /app/control_plane
+# The license verifier lives in the vendor tree; ship only that package so the
+# slim image stays free of the full Hermes runtime (tools/ is otherwise absent).
+COPY tools/license_issuer /app/tools/license_issuer
+COPY deploy/server/backup.py /app/backup.py
+
+RUN pip install --no-cache-dir ${PIP_INDEX_URL:+-i "$PIP_INDEX_URL"} \
+        "fastapi>=0.115,<1" \
+        "uvicorn[standard]>=0.30,<1" \
+        "pydantic>=2.7,<3" \
+        "PyJWT>=2.8,<3" \
+        "cryptography>=42,<46" \
+        "httpx>=0.27,<1" \
+    && useradd --system --create-home --uid 10001 linggen \
+    && mkdir -p /var/lib/linggen \
+    && chown linggen:linggen /var/lib/linggen /app/backup.py
+
+VOLUME /var/lib/linggen
+
+USER linggen
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).status == 200 else 1)"]
+
+CMD ["uvicorn", "control_plane.app:app", "--host", "0.0.0.0", "--port", "8000"]

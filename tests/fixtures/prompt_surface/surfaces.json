@@ -2,8 +2,8 @@
   "cli-code.claude": {
     "prompt_tokens": {
       "context": 134,
-      "stable": 1836,
-      "volatile": 1268
+      "stable": 1862,
+      "volatile": 693
     },
     "tool_tokens": 10343,
     "tools": [
@@ -34,8 +34,8 @@
   "cli.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1225,
-      "volatile": 1268
+      "stable": 1251,
+      "volatile": 693
     },
     "tool_tokens": 10343,
     "tools": [
@@ -66,8 +66,8 @@
   "cli.gemini": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1646,
-      "volatile": 1266
+      "stable": 1673,
+      "volatile": 692
     },
     "tool_tokens": 10343,
     "tools": [
@@ -98,8 +98,8 @@
   "cli.gpt": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 2420,
-      "volatile": 1264
+      "stable": 2446,
+      "volatile": 689
     },
     "tool_tokens": 10423,
     "tools": [
@@ -130,8 +130,8 @@
   "cli.hermes": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1225,
-      "volatile": 1268
+      "stable": 1251,
+      "volatile": 693
     },
     "tool_tokens": 10343,
     "tools": [
@@ -162,8 +162,8 @@
   "cron.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1018,
-      "volatile": 1268
+      "stable": 1044,
+      "volatile": 693
     },
     "tool_tokens": 10343,
     "tools": [
@@ -194,8 +194,8 @@
   "desktop.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1552,
-      "volatile": 1269
+      "stable": 1574,
+      "volatile": 694
     },
     "tool_tokens": 10999,
     "tools": [
@@ -227,8 +227,8 @@
   "discord.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1244,
-      "volatile": 1269
+      "stable": 1270,
+      "volatile": 694
     },
     "tool_tokens": 10343,
     "tools": [
@@ -259,8 +259,8 @@
   "telegram.claude": {
     "prompt_tokens": {
       "context": 0,
-      "stable": 1330,
-      "volatile": 1269
+      "stable": 1357,
+      "volatile": 694
     },
     "tool_tokens": 10343,
     "tools": [

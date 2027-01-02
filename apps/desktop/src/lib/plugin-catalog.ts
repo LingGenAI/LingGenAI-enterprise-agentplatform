@@ -1,18 +1,14 @@
 /**
- * The curated Hermes plugin catalog as the Desktop sees it.
+ * The LingGen Market catalog as the Desktop sees it.
  *
- * `PLUGIN_CATALOG_URL` (`/docs/api/plugins.json`, generated from the repo's
- * `plugin-catalog/` directory at site build) is the catalog the Capabilities →
- * Plugins card catalog browses. A `hermes://plugin/install?catalog=<name>`
- * deep link resolves against the SAME document so a link and an in-app pick
- * always agree on the repo, subdir and reviewed pin for a name.
+ * The Market page lists the catalog bundled at build time (market/catalog/*.json, read
+ * by catalog-data.ts). A `hermes://plugin/install?catalog=<name>` deep link resolves
+ * against the SAME catalog through the backend (`plugins.catalog.lookup`), which reads
+ * the in-tree `plugin-catalog/` the bundled feed was built from: a link and an in-app
+ * pick always agree on the repo, subdir and reviewed pin for a name.
  *
- * The lookup asks the backend (`plugins.catalog.lookup`), which reads the live
- * catalog with its cache, kill list and in-tree fallback: the same catalog the
- * install resolves its pin from. A renderer fetch of the JSON also depends on
- * the docs host's cross-origin redirect carrying a CORS header, which it did
- * not until 2026-10-13 (hermes-agent 136483). Only a backend that predates the
- * method falls back to the direct fetch.
+ * Only a backend that predates the method falls back to a renderer fetch of
+ * PLUGIN_CATALOG_URL.
  *
  * Everything here only classifies — nothing installs. Callers open the Install
  * Plugin dialog, which still requires the user's explicit confirmation.
@@ -27,11 +23,13 @@ import { requestGatewayForActiveRoute } from '@/store/active-route-request'
 import { activeGatewayProfileKey } from '@/store/gateway'
 import { $gatewayState } from '@/store/session'
 
-export const CATALOG_ORIGIN = 'https://hermes-agent.nousresearch.com'
-export const PLUGIN_CATALOG_URL = `${CATALOG_ORIGIN}/docs/api/plugins.json`
-export const PLUGIN_CATALOG_DOCS_URL = `${CATALOG_ORIGIN}/docs/user-guide/features/plugin-catalog`
-export const SKILLS_DOCS_URL = `${CATALOG_ORIGIN}/docs/user-guide/features/skills`
-export const SUBMIT_MOD_URL = 'https://github.com/NousResearch/hermes-agent/compare'
+/** The public LingGen repository the Market's docs and contribution links point at. */
+export const LINGGEN_REPO_URL = 'https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform'
+/** The published Market feed (LingGenAI/linggen-market on GitHub Pages); only a backend that predates the lookup RPC fetches it. */
+export const PLUGIN_CATALOG_URL = 'https://linggenai.github.io/linggen-market/plugins.json'
+export const PLUGIN_CATALOG_DOCS_URL = `${LINGGEN_REPO_URL}/blob/main/apps/docs/content/en/user-guide/features/plugin-catalog.md`
+export const SKILLS_DOCS_URL = `${LINGGEN_REPO_URL}/blob/main/apps/docs/content/en/user-guide/features/skills.md`
+export const SUBMIT_MOD_URL = `${LINGGEN_REPO_URL}/compare`
 
 const FETCH_TIMEOUT_MS = 15_000
 const LOOKUP_TIMEOUT_MS = 20_000
@@ -138,7 +136,7 @@ export function sendWhenGatewayOpen<T>(
     })
   })
 
-  return withTimeout(opened, timeoutMs, 'Hermes backend did not connect', () => stop()).then(send)
+  return withTimeout(opened, timeoutMs, 'LingGen backend did not connect', () => stop()).then(send)
 }
 
 // The route lookup inside requestGatewayForActiveRoute has no deadline of its own, so the

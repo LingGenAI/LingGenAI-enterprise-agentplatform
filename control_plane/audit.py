@@ -185,6 +185,45 @@ def search_events(
     ]
 
 
+def export_events(
+    conn: sqlite3.Connection,
+    *,
+    actor_id: str | None = None,
+    org_id: str | None = None,
+    action: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    max_rows: int = 1000,
+) -> list[dict]:
+    """Chain-ordered export rows including ``prev_hash``/``hash`` (V1.2 C5).
+
+    Unlike ``search_events`` this walks insertion (chain) order so an exported
+    NDJSON stream can be re-verified link by link, and returns the parsed
+    ``detail`` object plus both chain fields per row. Same hard result cap.
+    """
+
+    filters, params = [], []
+    for column, value in (("actor_id", actor_id), ("org_id", org_id), ("action", action)):
+        if value is not None:
+            filters.append(f"{column} = ?")
+            params.append(value)
+    if start is not None:
+        filters.append("ts >= ?")
+        params.append(start)
+    if end is not None:
+        filters.append("ts <= ?")
+        params.append(end)
+    where = f"WHERE {' AND '.join(filters)}" if filters else ""
+    rows = conn.execute(
+        f"""
+        SELECT id, ts, actor_id, org_id, action, target, detail_json, prev_hash, hash
+        FROM audit_events {where} ORDER BY rowid ASC LIMIT ?
+        """,
+        (*params, min(max_rows, 10000)),
+    ).fetchall()
+    return [{**_row_fields(row), "prev_hash": row[7], "hash": row[8]} for row in rows]
+
+
 def events_csv(events: list[dict]) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
@@ -208,6 +247,7 @@ def events_csv(events: list[dict]) -> str:
 __all__ = [
     "ChainVerification",
     "events_csv",
+    "export_events",
     "record_event",
     "search_events",
     "verify_chain",

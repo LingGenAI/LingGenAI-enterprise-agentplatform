@@ -23,7 +23,7 @@ export default function QuotaPage() {
   const [policies, setPolicies] = useState<QuotaPolicy[]>([]);
   const [form, setForm] = useState<QuotaPolicy>(EMPTY);
   const [limits, setLimits] = useState({ token: "", request: "", concurrency: "" });
-  const { error, run } = useAuthError();
+  const { error, run, loading } = useAuthError();
 
   const reload = useCallback(() => run(() => listPolicies().then((data) => setPolicies(data.policies))), [run]);
   useEffect(() => {
@@ -37,7 +37,7 @@ export default function QuotaPage() {
       <PageHeader title="配额策略" />
       <ErrorNote message={error} />
       <div className="card">
-        <h2>设置策略（同维度同周期自动覆盖）</h2>
+        <h2>设置策略</h2>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -105,17 +105,17 @@ export default function QuotaPage() {
         </form>
       </div>
 
-      <DataTable headers={["作用域", "对象", "周期", "Token", "请求数", "并发", "超限动作"]}>
+      <DataTable loading={loading} empty={error ? "数据加载失败，请重试" : undefined} headers={["作用域", "对象", "周期", "Token", "请求数", "并发", "超限动作"]}>
         {policies.map((policy) => (
           <tr key={`${policy.scope}-${policy.scope_id}-${policy.period}`}>
-            <td>{policy.scope}</td>
+            <td>{{user: "用户", org: "组织", role: "角色"}[policy.scope] ?? policy.scope}</td>
             <td className="muted">{policy.scope_id}</td>
-            <td>{policy.period}</td>
+            <td>{{day: "每日", month: "每月", concurrent: "并发"}[policy.period] ?? policy.period}</td>
             <td>{policy.token_limit ?? "不限"}</td>
             <td>{policy.request_limit ?? "不限"}</td>
             <td>{policy.concurrency_limit ?? "不限"}</td>
             <td>
-              {policy.overflow_action}
+              {{block: "阻断", degrade: "降级模型"}[policy.overflow_action] ?? policy.overflow_action}
               {policy.degrade_model ? ` → ${policy.degrade_model}` : ""}
             </td>
           </tr>

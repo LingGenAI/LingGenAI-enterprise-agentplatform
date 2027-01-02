@@ -887,7 +887,7 @@ export default function ChatPage({ isActive = true }: { isActive?: boolean }) {
         webglAddon = webgl;
       } catch (err) {
         console.warn(
-          "[hermes-chat] WebGL renderer unavailable; falling back to default",
+          "[linggen-chat] WebGL renderer unavailable; falling back to default",
           err,
         );
       }

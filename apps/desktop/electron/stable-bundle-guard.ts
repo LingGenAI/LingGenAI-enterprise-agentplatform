@@ -52,7 +52,7 @@ const EXCLUDED_STAMP_SOURCES = new Set<NonNullable<InstallStamp['source']>>([
   'fallback'
 ])
 
-const STABLE_CLI_NAME_RE = /^hermes(?:\.exe)?$/i
+const STABLE_CLI_NAME_RE = /^(?:hermes|linggen)(?:\.exe)?$/i
 const STABLE_RELEASE_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 
 function cliNameIsStable(

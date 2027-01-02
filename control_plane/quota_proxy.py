@@ -18,6 +18,7 @@ import sqlite3
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import Body, FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
@@ -27,6 +28,7 @@ from .agent_tokens import verify_agent_token
 from .config import PRODUCT_NAME, VERSION, ControlPlaneConfig
 from .credentials import CredentialCipher, PoolEmptyError, acquire_credential
 from .database import Database
+from .license import LicenseError, LicenseService
 from .quota import (
     begin_request,
     check_concurrency,
@@ -79,6 +81,7 @@ class QuotaProxy:
         provider: str,
         transport: Transport,
         stream_transport: StreamTransport | None = None,
+        license_service: LicenseService | None = None,
     ) -> None:
         self._database = database
         self._cipher = cipher
@@ -86,6 +89,7 @@ class QuotaProxy:
         self._provider = provider
         self._transport = transport
         self._stream_transport = stream_transport or urllib_stream_transport
+        self._license = license_service or LicenseService(None)
 
     def handle(self, *, token: str, payload: dict, request_id: str) -> dict:
         user_id, org_id, model, credential_id, secret, agent_id = self._admit(
@@ -190,6 +194,10 @@ class QuotaProxy:
                     )
                 agent_id = None
                 user_id, org_id = row[1], row[5]
+            try:
+                self._license.enforce_login(conn)
+            except LicenseError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
             model = payload.get("model")
             if not isinstance(model, str) or not model:
                 raise HTTPException(status_code=400, detail="model is required")
@@ -322,11 +330,20 @@ def create_proxy_app(
     provider: str = "openai",
     transport: Transport = urllib_transport,
     stream_transport: StreamTransport | None = None,
+    license_service: LicenseService | None = None,
 ) -> FastAPI:
     """Build the proxy without touching the database until startup."""
 
     database = Database(config.database_path)
     cipher = CredentialCipher.from_config(config.credential_encryption_key)
+    if license_service is None:
+        key_path = config.license_public_key_path
+        key_pem = (
+            Path(key_path).read_bytes()
+            if key_path and Path(key_path).is_file()
+            else None
+        )
+        license_service = LicenseService(key_pem)
     proxy = QuotaProxy(
         database,
         cipher,
@@ -334,6 +351,7 @@ def create_proxy_app(
         provider=provider,
         transport=transport,
         stream_transport=stream_transport,
+        license_service=license_service,
     )
 
     @asynccontextmanager

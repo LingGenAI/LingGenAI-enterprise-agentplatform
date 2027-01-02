@@ -1,0 +1,17 @@
+name: workbuddy-sheetagent
+repo: https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform
+sha: 47810dca831c0e159bad1d650f4fa80be12b6bd5
+subdir: market/plugins/workbuddy-sheetagent
+description: "表格建模与数据分析：转化漏斗、项目管理表、盈亏平衡表（对标 WorkBuddy 内置插件 workbuddy-sheetagent）。"
+maintainer: LingGenAI
+tier: community
+category: tools
+readme: false
+docs_url: https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform
+version: "1.0.0"
+platforms: [linux, macos, windows]
+capabilities:
+  provides_tools: []
+  provides_hooks: []
+  provides_middleware: []
+  requires_env: []

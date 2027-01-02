@@ -71,7 +71,7 @@ export function formatOrbShape(index: number, inverted = false): string {
 export function defaultAvatarIndexFor(profile: null | string | undefined): number {
   const key = normalizeProfileKey(profile)
 
-  if (key === 'default' || key === 'hermes') {
+  if (key === 'default' || key === 'linggen') {
     return DEFAULT_AGENT_AVATAR_INDEX
   }
 

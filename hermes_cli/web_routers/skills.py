@@ -18,7 +18,7 @@ from hermes_cli.web_read_coalescing import coalesced_read
 from hermes_cli.web_deps import late
 from hermes_cli.web_server_profiles import _hub_action_name, _installed_hub_identifiers
 from hermes_cli.web_models import (
-    SkillContentUpdate, SkillCreate, SkillInstallRequest, SkillLock, SkillToggle,
+    ScenarioInstall, SkillContentUpdate, SkillCreate, SkillInstallRequest, SkillLock, SkillToggle,
     SkillUninstallRequest, SkillsUpdateRequest)
 from hermes_cli.web_routers._common import (
     _profile_scope, config_write_scope, http_failure, log as _log,
@@ -361,6 +361,37 @@ async def scan_skill_hub(identifier: str = "", profile: Optional[str] = None):
         }
 
     return await _hub_lookup(_run, ident, "skills hub scan failed", "Hub scan failed")
+
+
+@router.get("/api/scenarios")
+async def get_scenarios(profile: Optional[str] = None):
+    """Bundled LingGen Market scenario packs + this profile's install state."""
+
+    def _run():
+        with _profile_scope(profile):
+            from hermes_cli.scenario_packs import list_scenarios
+            return {"scenarios": list_scenarios()}
+
+    return await asyncio.to_thread(_run)
+
+
+@router.post("/api/scenarios/install")
+async def install_scenario(body: ScenarioInstall, profile: Optional[str] = None):
+    """Install one bundled scenario pack into the target profile."""
+
+    def _run():
+        with config_write_scope(body.profile or profile):
+            from hermes_cli.scenario_packs import install_scenario as install_pack
+            from hermes_constants import get_hermes_home
+
+            return install_pack(body.scenario_id, get_hermes_home())
+
+    try:
+        result = await asyncio.to_thread(_run)
+        _clear_skills_prompt_cache()
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get("/api/skills")

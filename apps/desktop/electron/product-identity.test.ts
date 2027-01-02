@@ -119,7 +119,7 @@ test('nonstable runtime pins userData before the app name can change', async ():
 
 test.each([
   [undefined, 'Hermes', 'hermes', 'latest', 'canary'],
-  ['bundled', 'LingGenAI-enterprise-agent-platform', 'hermes', 'latest', 'canary'],
+  ['bundled', 'LingGen Agent', 'linggen', 'latest', 'canary'],
   ['light', 'Hermes Light', 'hermes-light', 'light', 'light-canary']
 ] as const)(
   '%s separates stable, canary and independent commits',
@@ -211,10 +211,10 @@ test('packaging isolates boot metadata and executable names without renaming rel
   const stable: PackagingConfiguration = load()
   // Release filenames carry the product prefix without touching boot metadata:
   // `artifactNamePascal` still drives appId/userData/MSIX identity.
-  assert.equal(stableIdentity.artifactNamePascal, 'LingGenBundled')
-  assert.equal(stableIdentity.releaseArtifactPascal, 'LingGenAI-EAP-Bundled')
-  assert.equal(stable.artifactName?.startsWith('LingGenAI-EAP-Bundled-'), true)
-  assert.equal(stable.extraMetadata.productName || pkg.productName, pkg.productName)
+  assert.equal(stableIdentity.artifactNamePascal, 'LingGenAgent')
+  assert.equal(stableIdentity.releaseArtifactPascal, 'LingGen-Agent')
+  assert.equal(stable.artifactName?.startsWith('LingGen-Agent-'), true)
+  assert.equal(stable.extraMetadata.productName, stableIdentity.displayName)
 
   process.env.HERMES_PAYLOAD_TAG = 'v0.28.0'
   process.env.HERMES_PAYLOAD_VERSION = '0.28.0+canary.20260818T000000Z'
@@ -253,7 +253,7 @@ test('packaging isolates boot metadata and executable names without renaming rel
     assert.equal(
       config.artifactName,
       build === 'canary'
-        ? 'LingGenAI-EAP-Bundled-0.28.0_canary.20260818T000000Z-${os}-${arch}.${ext}'
+        ? 'LingGen-Agent-0.28.0_canary.20260818T000000Z-${os}-${arch}.${ext}'
         : stable.artifactName
     )
     assert.equal(config.msix.customManifestPath, 'build/msix-manifest.xml')
@@ -280,7 +280,7 @@ test('packaging isolates boot metadata and executable names without renaming rel
   process.env.HERMES_PAYLOAD_TAG = 'commit.20260818T000000Z-v0.28.0'
   process.env.HERMES_BUILD_COMMIT = 'abcdef1234567890abcdef1234567890abcdef12'
   process.env.HERMES_PAYLOAD_VERSION = '0.28.0+commit.20260818T000000Z'
-  assert.equal(load().artifactName, 'LingGenAI-EAP-Bundled-0.28.0_commit.20260818T000000Z-${os}-${arch}.${ext}')
+  assert.equal(load().artifactName, 'LingGen-Agent-0.28.0_commit.20260818T000000Z-${os}-${arch}.${ext}')
 })
 
 test('store inherits the bundled app identity (shared userData) but swaps the MSIX packaging identity', async (): Promise<void> => {
@@ -324,5 +324,126 @@ test('store carries the Partner Center MSIX identity and no other variant does',
 
   for (const v of [undefined, 'bundled', 'light'] as const) {
     assert.equal((await identityForVariant(v)).storeMsix, undefined, `variant ${v} must carry no storeMsix`)
+  }
+})
+
+test('bundled builds pin their own Hermes home away from the shared ~/.hermes', async (): Promise<void> => {
+  const full: ProductIdentity = await identityForVariant(undefined)
+  assert.equal(full.hermesHomeDir, undefined)
+  const bundled: ProductIdentity = await identityForVariant('bundled')
+  assert.equal(bundled.hermesHomeDir, '.linggen-agent')
+  const runtime = await import('./product-identity')
+  const linuxEnv: NodeJS.ProcessEnv = {}
+  assert.equal(
+    runtime.applyProductHermesHomeIsolation(linuxEnv, '/home/tester', 'linux'),
+    '/home/tester/.linggen-agent'
+  )
+  assert.equal(linuxEnv.HERMES_HOME, '/home/tester/.linggen-agent')
+  const windowsEnv: NodeJS.ProcessEnv = { LOCALAPPDATA: 'C:\\Users\\tester\\AppData\\Local' }
+  assert.equal(
+    runtime.applyProductHermesHomeIsolation(windowsEnv, 'C:\\Users\\tester', 'win32'),
+    'C:\\Users\\tester\\AppData\\Local\\LingGenAgent'
+  )
+  assert.equal(windowsEnv.HERMES_HOME, 'C:\\Users\\tester\\AppData\\Local\\LingGenAgent')
+})
+
+test('bundled builds drop environment state inherited from a host Hermes session', async (): Promise<void> => {
+  await identityForVariant('bundled')
+  const runtime = await import('./product-identity')
+  const home: string = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-host-env-'))
+  try {
+    fs.mkdirSync(path.join(home, '.hermes'), { recursive: true })
+    fs.writeFileSync(
+      path.join(home, '.hermes', '.env'),
+      'WIKI_PATH=/host/wiki\nYUNWU_API_KEY=secret\n',
+      'utf8'
+    )
+    const env: NodeJS.ProcessEnv = {
+      HERMES_HOME: path.join(home, '.hermes', 'profiles', 'zhanlu'),
+      HERMES_GATEWAY_PROFILE_PIN: '1',
+      HERMES_CODEX_TTFB_TIMEOUT_SECONDS: '180',
+      PYTHONPYCACHEPREFIX: '/host/.cache/hermes-pycache',
+      PYTHONPATH: '/host/hermes-agent',
+      PYTHONHOME: '/host/python',
+      VIRTUAL_ENV: '/host/venv',
+      HERMES_DESKTOP_VARIANT: 'bundled',
+      HERMES_DESKTOP_IS_PACKAGED: '1',
+      TERMINAL_TIMEOUT: '180',
+      AUXILIARY_VISION_PROVIDER: 'custom',
+      paste_collapse_char_threshold: '2000',
+      WIKI_PATH: '/host/wiki',
+      YUNWU_API_KEY: 'secret',
+      PATH: '/usr/bin'
+    }
+    runtime.applyProductHermesHomeIsolation(env, home, 'linux')
+    assert.equal(env.HERMES_HOME, path.join(home, '.linggen-agent'))
+    assert.equal(env.PYTHONPYCACHEPREFIX, path.join(home, '.cache', 'linggen-agent-pycache'))
+    assert.equal(env.PYTHONPATH, undefined)
+    assert.equal(env.PYTHONHOME, undefined)
+    assert.equal(env.VIRTUAL_ENV, undefined)
+    assert.equal(env.HERMES_GATEWAY_PROFILE_PIN, undefined)
+    assert.equal(env.HERMES_CODEX_TTFB_TIMEOUT_SECONDS, undefined)
+    assert.equal(env.TERMINAL_TIMEOUT, undefined)
+    assert.equal(env.AUXILIARY_VISION_PROVIDER, undefined)
+    assert.equal(env.paste_collapse_char_threshold, undefined)
+    assert.equal(env.WIKI_PATH, undefined)
+    assert.equal(env.YUNWU_API_KEY, undefined)
+    assert.equal(env.HERMES_DESKTOP_VARIANT, 'bundled')
+    assert.equal(env.HERMES_DESKTOP_IS_PACKAGED, '1')
+    assert.equal(env.PATH, '/usr/bin')
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('bundled builds selectively reset stale host UI state once before reading preferences', async (): Promise<void> => {
+  const bundled: ProductIdentity = await identityForVariant('bundled')
+  const runtime = await import('./product-identity')
+  const root: string = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-brand-reset-'))
+  try {
+    const userDataDir: string = path.join(root, 'LingGen Agent')
+    const hermesHome: string = path.join(root, '.linggen-agent')
+    const localStorage: string = path.join(userDataDir, 'Local Storage')
+    const sessionStorage: string = path.join(userDataDir, 'Session Storage')
+    const preferencesFile: string = path.join(hermesHome, 'ui-preferences.json')
+    fs.mkdirSync(localStorage, { recursive: true })
+    fs.mkdirSync(sessionStorage, { recursive: true })
+    fs.mkdirSync(hermesHome, { recursive: true })
+    // v1 already ran on affected installs; v2 must still perform its selective cleanup.
+    fs.writeFileSync(path.join(userDataDir, '.brand-ui-reset-v1'), 'done', 'utf8')
+    fs.writeFileSync(path.join(localStorage, 'draft.ldb'), 'keep', 'utf8')
+    fs.writeFileSync(
+      preferencesFile,
+      JSON.stringify({
+        version: 1,
+        generation: 'host-generation',
+        revision: 24,
+        values: {
+          'hermes-desktop-theme-v2': 'portal',
+          'hermes.desktop.profileColors': '{"zhanlu":"gold"}',
+          'hermes.desktop.visible-models': '["host-model"]',
+          'hermes.desktop.known-models': '["host-model"]',
+          'hermes.desktop.model-presets': '{"host-model":{}}'
+        }
+      }),
+      'utf8'
+    )
+
+    assert.equal(runtime.resetBrandUserDataOnce({ userDataDir, hermesHome, home: root, identity: bundled }), true)
+    assert.equal(fs.readFileSync(path.join(localStorage, 'draft.ldb'), 'utf8'), 'keep')
+    assert.equal(fs.existsSync(sessionStorage), true)
+    assert.deepEqual(JSON.parse(fs.readFileSync(preferencesFile, 'utf8')).values, {
+      'hermes-desktop-theme-v2': 'portal'
+    })
+    assert.equal(fs.existsSync(path.join(userDataDir, runtime.BRAND_USER_DATA_RESET_MARKER)), true)
+
+    // A later launch keeps whatever the user has since stored.
+    const current = JSON.parse(fs.readFileSync(preferencesFile, 'utf8'))
+    current.values['hermes.desktop.profileColors'] = '{"default":"violet"}'
+    fs.writeFileSync(preferencesFile, JSON.stringify(current), 'utf8')
+    assert.equal(runtime.resetBrandUserDataOnce({ userDataDir, hermesHome, home: root, identity: bundled }), false)
+    assert.equal(JSON.parse(fs.readFileSync(preferencesFile, 'utf8')).values['hermes.desktop.profileColors'], '{"default":"violet"}')
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
   }
 })

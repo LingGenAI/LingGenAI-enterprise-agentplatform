@@ -22,7 +22,7 @@ function summary(allowed: boolean): DesktopUninstallSummary {
     code_removal_allowed: allowed,
     native_removal_instructions: allowed
       ? null
-      : 'Quit the app and drag LingGenAI-enterprise-agent-platform.app from /Applications to the Trash.',
+      : 'Quit the app and drag LingGen Agent.app from /Applications to the Trash.',
     hermes_home: '/test/home',
     agent_installed: true,
     gui_installed: true,

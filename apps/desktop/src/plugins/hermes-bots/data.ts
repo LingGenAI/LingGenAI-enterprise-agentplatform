@@ -1351,18 +1351,18 @@ export function mergeMultiSourceRoster(
  *  'default' — so the word 'default' never surfaces in the UI, unless a real
  *  `hermes` profile on the same source holds that handle (`claimDefaultHandles`). */
 export function botHandle(name: string, bot?: Partial<RosterRow> | null): string {
-  if (bot?.handle && bot.handle !== name && !(bot.hermesHandleTaken && bot.handle === 'hermes')) {
+  if (bot?.handle && bot.handle !== name && !(bot.hermesHandleTaken && bot.handle === 'linggen')) {
     return bot.handle
   }
 
-  return (name || '').trim().toLowerCase() === 'default' && !bot?.hermesHandleTaken ? 'hermes' : name
+  return (name || '').trim().toLowerCase() === 'default' && !bot?.hermesHandleTaken ? 'linggen' : name
 }
 
 /** The row's own `handle` as a mention form, lowercased. A stale 'hermes'
  *  handle on a default row whose source has a real 'hermes' profile is that
  *  profile's tag, not this row's (same rule as `botHandle`). */
 function claimableRowHandle(bot: Partial<RosterRow>): string {
-  return bot.handle && !(bot.hermesHandleTaken && bot.handle === 'hermes') ? String(bot.handle).toLowerCase() : ''
+  return bot.handle && !(bot.hermesHandleTaken && bot.handle === 'linggen') ? String(bot.handle).toLowerCase() : ''
 }
 
 /** Mark each default row whose source also lists a real `hermes` profile, so
@@ -1371,7 +1371,7 @@ function claimableRowHandle(bot: Partial<RosterRow>): string {
  *  connection; rows without one are the active source. */
 export function claimDefaultHandles<T extends Partial<RosterRow>>(rows: T[]): T[] {
   const taken = new Set(
-    rows.filter(row => String(row?.name || '').trim() === 'hermes').map(row => String(row?.connectionId || ''))
+    rows.filter(row => String(row?.name || '').trim() === 'linggen').map(row => String(row?.connectionId || ''))
   )
 
   return rows.map(row =>
@@ -1400,7 +1400,7 @@ export function mentionNameForms(value: null | string | undefined): string[] {
   const collapsed = name.replace(/[^a-z0-9_-]+/g, '')
 
   return [...new Set([slug, collapsed])].filter(
-    form => /^[a-z0-9][a-z0-9_-]*$/.test(form) && !['all', 'everyone', 'user', 'default', 'hermes'].includes(form)
+    form => /^[a-z0-9][a-z0-9_-]*$/.test(form) && !['all', 'everyone', 'user', 'default', 'linggen'].includes(form)
   )
 }
 
@@ -1503,7 +1503,7 @@ export function newBotChat(bot: RosterRow) {
     host.notify?.({
       kind: 'error',
       message:
-        getPluginCtx()?.i18n?.t('bot.openAnotherChatUnsupported') ?? 'Update Hermes Desktop to open another bot chat.'
+        getPluginCtx()?.i18n?.t('bot.openAnotherChatUnsupported') ?? 'Update LingGen Desktop to open another bot chat.'
     })
 
     return
@@ -1515,7 +1515,7 @@ export function newBotChat(bot: RosterRow) {
     host.notify?.({
       kind: 'error',
       message:
-        getPluginCtx()?.i18n?.t('bot.openAnotherChatUnsupported') ?? 'Update Hermes Desktop to open another bot chat.'
+        getPluginCtx()?.i18n?.t('bot.openAnotherChatUnsupported') ?? 'Update LingGen Desktop to open another bot chat.'
     })
 
     return
@@ -1620,8 +1620,8 @@ export function resolveRosterMentions(
     let token = match[2].toLowerCase()
     const connection = (match[3] || '').toLowerCase()
 
-    if (token === 'hermes') {
-      token = byForm.has('hermes') ? 'hermes' : token
+    if (token === 'linggen') {
+      token = byForm.has('linggen') ? 'linggen' : token
     }
 
     const bot = connection

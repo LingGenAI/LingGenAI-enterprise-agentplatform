@@ -489,6 +489,10 @@ class SkillInstallRequest(BaseModel):
     identifier: str
     profile: Optional[str] = None
 
+class ScenarioInstall(BaseModel):
+    scenario_id: str
+    profile: Optional[str] = None
+
 class SkillUninstallRequest(BaseModel):
     name: str
     profile: Optional[str] = None

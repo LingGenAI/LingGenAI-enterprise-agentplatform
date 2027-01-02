@@ -24,7 +24,7 @@ import { CLOUD_AGENT_TOKEN_PROVIDER } from './portal-oauth'
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
-const CLOUD_SIGNED_OUT_MESSAGE = 'You signed out of Hermes Cloud while connecting. Sign in again to connect.'
+const CLOUD_SIGNED_OUT_MESSAGE = 'You signed out of LingGen Cloud while connecting. Sign in again to connect.'
 
 /**
  * Hermes Cloud dashboards are https. Plain http is allowed only on loopback,
@@ -260,7 +260,7 @@ export interface DiscoveryTicket {
 }
 
 export const CLOUD_AGENT_NOT_FOUND_MESSAGE =
-  'Could not find this agent in your Hermes Cloud account. Refresh the agent list in Settings → Gateway and pick it again.'
+  'Could not find this agent in your LingGen Cloud account. Refresh the agent list in Settings → Gateway and pick it again.'
 
 export function createCloudAgentAuth(deps: CloudAgentAuthDeps) {
   const log = deps.log ?? (() => undefined)
@@ -479,7 +479,7 @@ export function createCloudAgentAuth(deps: CloudAgentAuthDeps) {
     const previous = deps.registry.orgId()
 
     if (previous !== orgId && (previous !== null || deps.registry.urls().length > 0 || agentTokenUrls().length > 0)) {
-      log("[cloud] Hermes Cloud session is pinned to a different org; dropping the previous org's agents")
+      log("[cloud] LingGen Cloud session is pinned to a different org; dropping the previous org's agents")
       forgetAgents()
     }
 
@@ -495,7 +495,7 @@ export function createCloudAgentAuth(deps: CloudAgentAuthDeps) {
    */
   async function signIn(dashboardUrl: string, agentIdHint?: null | string) {
     if (!cloudDashboardUrlAllowed(dashboardUrl)) {
-      throw new Error('Hermes Cloud agents are only reachable over https.')
+      throw new Error('LingGen Cloud agents are only reachable over https.')
     }
 
     const baseUrl = deps.normalizeBaseUrl(dashboardUrl)

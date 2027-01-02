@@ -92,7 +92,7 @@ test.skipIf(process.platform === 'win32')('the ticket helper caches bytecode out
   try {
     expect(await mint()).toBe('bundled-grant')
     expect(await fs.readdir(payload.sitePackages)).toEqual(['sitecustomize.py'])
-    const cached = await fs.readdir(path.join(userHome, '.cache', 'hermes-pycache'), { recursive: true })
+    const cached = await fs.readdir(path.join(userHome, '.cache', 'linggen-agent-pycache'), { recursive: true })
     expect(cached.filter(name => path.basename(String(name)).startsWith('sitecustomize.'))).toHaveLength(1)
   } finally {
     vi.unstubAllEnvs()

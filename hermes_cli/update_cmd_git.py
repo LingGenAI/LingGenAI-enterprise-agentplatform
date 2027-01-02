@@ -272,12 +272,12 @@ def _print_parked_branch_kept_notice(current_branch: str, target_branch: str, un
 
 
 OFFICIAL_REPO_URLS = {
-    "https://github.com/NousResearch/hermes-agent.git",
-    "git@github.com:NousResearch/hermes-agent.git",
-    "https://github.com/NousResearch/hermes-agent",
-    "git@github.com:NousResearch/hermes-agent",
+    "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform.git",
+    "git@github.com:LingGenAI/LingGenAI-enterprise-agentplatform.git",
+    "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "git@github.com:LingGenAI/LingGenAI-enterprise-agentplatform",
 }
-OFFICIAL_REPO_URL = "https://github.com/NousResearch/hermes-agent.git"
+OFFICIAL_REPO_URL = "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform.git"
 SKIP_UPSTREAM_PROMPT_FILE = ".skip_upstream_prompt"
 
 

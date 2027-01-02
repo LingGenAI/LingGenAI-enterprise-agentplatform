@@ -2,9 +2,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ControlPlaneError,
+  adoptEnterpriseSession,
   clearControlPlaneSession,
   controlPlaneToken,
   controlPlaneUrl,
+  dashboardLocalLogin,
   fetchMyQuota,
   fetchMyUsage,
   isControlPlaneConfigured,
@@ -40,12 +42,42 @@ describe("control-plane client", () => {
     expect(isControlPlaneConfigured()).toBe(false);
   });
 
+  it("prefers the server-injected control-plane URL", () => {
+    window.__LINGGEN_CONTROL_PLANE_URL__ = "http://127.0.0.1:8000/";
+    expect(controlPlaneUrl()).toBe("http://127.0.0.1:8000");
+    delete window.__LINGGEN_CONTROL_PLANE_URL__;
+  });
+
   it("stores and clears the session token", () => {
     expect(controlPlaneToken()).toBe("");
     setControlPlaneSession("tok-1");
     expect(controlPlaneToken()).toBe("tok-1");
     clearControlPlaneSession();
     expect(controlPlaneToken()).toBe("");
+  });
+
+  it("keeps the enterprise session probe local when the dashboard answers 401", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(401, { error: "unauthenticated", login_url: "/login?next=%2F" }),
+      ),
+    );
+    await expect(adoptEnterpriseSession()).resolves.toBe(false);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("adopts the control-plane token from an eap-local dashboard session", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse(200, { provider: "eap-local", eap_control_plane_token: "cp-tok" }),
+      ),
+    );
+    await expect(adoptEnterpriseSession()).resolves.toBe(true);
+    expect(controlPlaneToken()).toBe("cp-tok");
   });
 
   it("posts credentials and returns the issued session", async () => {
@@ -60,6 +92,24 @@ describe("control-plane client", () => {
       org: "Acme",
       username: "alice",
       password: "s3cret",
+    });
+  });
+
+  it("uses the dashboard password bridge for the one-door login", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, { ok: true, eap_control_plane_token: "tok-1" }),
+    );
+    const session = await dashboardLocalLogin("Acme", "alice", "s3cret", fetchMock as never);
+    expect(session.eap_control_plane_token).toBe("tok-1");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/auth/password-login");
+    expect(init.credentials).toBe("include");
+    expect(JSON.parse(init.body as string)).toEqual({
+      provider: "eap-local",
+      org: "Acme",
+      username: "alice",
+      password: "s3cret",
+      next: "/",
     });
   });
 

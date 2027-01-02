@@ -27,7 +27,7 @@ def main() -> None:
         client,
         args.dir,
         tag=args.tag,
-        name=f"LingGenAI-enterprise-agent-platform {args.tag}",
+        name=f"LingGen Agent {args.tag}",
         notes=args.notes,
     )
     print(f"ok: gitee release {args.tag} uploaded {len(uploaded)} file(s): {', '.join(uploaded)}")

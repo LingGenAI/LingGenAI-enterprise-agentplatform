@@ -1,10 +1,13 @@
 product:
-  name: LingGenAI-enterprise-agent-platform
+  name: LingGen Agent
   upstream_name: Hermes Agent
   default_locale: zh-CN
 
 assets:
+  source_app_icon: branding/assets/source-app-icon.png
   source_logo: branding/assets/source-logo.png
+  source_symbol: branding/assets/source-symbol.png
+  svg_dir: branding/assets/svg
   generated_dir: branding/assets/generated
 
 branding:

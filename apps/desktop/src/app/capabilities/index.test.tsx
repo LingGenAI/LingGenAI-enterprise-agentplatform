@@ -207,12 +207,12 @@ describe('CapabilitiesView tabs', { timeout: 60_000 }, () => {
     }
   }
 
-  it('gives the redesign two destinations: Hermes Market opens Plugins · Skills', async () => {
+  it('gives the redesign two destinations: 市场 opens Plugins · Skills', async () => {
     expect(await tabsAt('/capabilities')).toEqual({
-      order: ['Plugins', 'Skills'],
+      order: ['Plugins', 'Skills', 'Experts'],
       selected: 'Plugins'
     })
-    expect(screen.getByRole('heading', { name: 'Hermes Market' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: '市场' })).toBeTruthy()
   })
 
   it('gives Apps · Messaging to Connections, in that order (HADESK-236)', async () => {
@@ -236,7 +236,7 @@ describe('CapabilitiesView tabs', { timeout: 60_000 }, () => {
 
   it('has no Tools tab in the redesign, and an old link to it lands on the first tab', async () => {
     expect(await tabsAt('/capabilities?tab=toolsets')).toEqual({
-      order: ['Plugins', 'Skills'],
+      order: ['Plugins', 'Skills', 'Experts'],
       selected: 'Plugins'
     })
   })
@@ -453,7 +453,7 @@ describe('CapabilitiesView tabs', { timeout: 60_000 }, () => {
     // Classic's row is plain buttons, named for a tour by tab id.
     const tabs = [...document.querySelectorAll<HTMLElement>('[data-tour^="tab-"]')]
 
-    expect(tabs.map(tab => tab.dataset.tour)).toEqual(['tab-plugins', 'tab-skills', 'tab-connectors', 'tab-toolsets'])
+    expect(tabs.map(tab => tab.dataset.tour)).toEqual(['tab-plugins', 'tab-skills', 'tab-experts', 'tab-connectors', 'tab-toolsets'])
     expect(tabs.filter(tab => tab.dataset.active === 'true').map(tab => tab.dataset.tour)).toEqual(['tab-plugins'])
   })
 })
@@ -688,18 +688,15 @@ describe('CapabilitiesView toolset management', { timeout: 60_000 }, () => {
         profile: 'inbox-bot'
       })
     )
-    expect(document.querySelector('iframe')).toBeNull()
+    expect(globalThis.document.querySelector('iframe')).toBeNull()
   })
 
-  it('fetches the public catalog once across remounts and keeps one search input', async () => {
+  it('keeps the bundled catalog across remounts and keeps one search input', async () => {
     queryClient.clear()
-
-    const fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => [{ name: 'example', source: 'official', identifier: 'official/example' }]
-    })
-
-    vi.stubGlobal('fetch', fetch)
+    queryClient.setQueryData(
+      ['public-catalog', 'skills'],
+      parseCatalog('skills', [{ name: 'example', source: 'official', identifier: 'official/example' }])
+    )
 
     const view = () =>
       render(
@@ -710,19 +707,13 @@ describe('CapabilitiesView toolset management', { timeout: 60_000 }, () => {
         </QueryClientProvider>
       )
 
-    try {
-      const first = view()
-      await screen.findByRole('button', { name: 'example' })
-      expect(fetch).toHaveBeenCalledTimes(1)
-      first.unmount()
-      view()
-      await screen.findByRole('button', { name: 'example' })
-      expect(fetch).toHaveBeenCalledTimes(1)
-      expect(screen.getAllByRole('textbox', { name: 'Search skills' })).toHaveLength(1)
-      expect(document.querySelector('iframe')).toBeNull()
-    } finally {
-      vi.unstubAllGlobals()
-    }
+    const first = view()
+    await screen.findByRole('button', { name: 'example' })
+    first.unmount()
+    view()
+    await screen.findByRole('button', { name: 'example' })
+    expect(screen.getAllByRole('textbox', { name: 'Search skills' })).toHaveLength(1)
+    expect(globalThis.document.querySelector('iframe')).toBeNull()
   })
 
   it('shows a vision explainer that deep-links to Settings → Models', async () => {
@@ -1184,9 +1175,9 @@ describe('CapabilitiesView plugins and tab counts', { timeout: 60_000 }, () => {
   })
 })
 
-// HADESK-336: Hermes Market keeps the tab row page-level (tabs + view toggle) and gives each tab
+// HADESK-336: 插件 keeps the tab row page-level (tabs + view toggle) and gives each tab
 // its own tools row directly below it.
-describe('Hermes Market two-row header (HADESK-336)', { timeout: 60_000 }, () => {
+describe('插件 two-row header (HADESK-336)', { timeout: 60_000 }, () => {
   const slot = (name: string) => document.querySelector<HTMLElement>(`[data-slot="${name}"]`)
 
   beforeEach(() => {
@@ -1237,7 +1228,7 @@ describe('Hermes Market two-row header (HADESK-336)', { timeout: 60_000 }, () =>
     const tabRow = slot('page-sticky-row')!
     const toolsRow = slot('page-sticky-row-secondary')!
 
-    expect(tabLabels(tabRow)).toEqual(['Plugins', 'Skills'])
+    expect(tabLabels(tabRow)).toEqual(['Plugins', 'Skills', 'Experts'])
     // The redesigned catalog has no list view: row 1 is tabs plus the tab's own actions.
     expect(within(tabRow).queryByRole('button', { name: 'List view' })).toBeNull()
     expect(within(tabRow).queryByRole('button', { name: 'Card view' })).toBeNull()
@@ -1331,7 +1322,7 @@ describe('Hermes Market two-row header (HADESK-336)', { timeout: 60_000 }, () =>
     expect(slot('page-sticky-bar')).toBe(tabRow.parentElement)
     expect(slot('page-sticky-row')).toBe(tabRow)
     expect(slot('page-sticky-row-secondary')).toBe(toolsRow)
-    expect(tabLabels(tabRow)).toEqual(['Plugins', 'Skills'])
+    expect(tabLabels(tabRow)).toEqual(['Plugins', 'Skills', 'Experts'])
     expect(within(tabRow).queryByRole('button', { name: 'List view' })).toBeNull()
     expect($catalogCardView.get()).toBe(true)
     // Skills swaps in its own tools: Search, Filters, Sort — and no Plugins-only actions.
@@ -1401,7 +1392,8 @@ describe('Hermes Market two-row header (HADESK-336)', { timeout: 60_000 }, () =>
     expect(within(toolsRow).getByRole('button', { name: /^Installed / })).toBeTruthy()
     expect(within(panel).getByText('Source')).toBeTruthy()
     expect(within(panel).getByText('Category')).toBeTruthy()
-    expect(within(panel).getByText('Tags')).toBeTruthy()
+    // The bundled Market lists a curated set, so the tag rail is gone for good.
+    expect(within(panel).queryByText('Tags')).toBeNull()
   })
 
   it('links to Agent settings from the page description, not from either row', async () => {

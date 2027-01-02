@@ -51,11 +51,11 @@ export default function ProgressScreen({ bootstrap }: ProgressProps) {
   }, [bootstrap.status])
 
   const isUpdate = mode === 'update'
-  const title = bootstrap.status === 'completed' ? 'Done' : isUpdate ? 'Updating LingGenAI-enterprise-agent-platform' : 'Setting up LingGenAI-enterprise-agent-platform'
+  const title = bootstrap.status === 'completed' ? 'Done' : isUpdate ? 'Updating LingGen Agent' : 'Setting up LingGen Agent'
 
   const description = isUpdate
-    ? 'LingGenAI-enterprise-agent-platform is updating to the latest version — this only takes a moment.'
-    : 'This is a one-time setup. The LingGenAI-enterprise-agent-platform installer is downloading dependencies and configuring your machine. Subsequent launches will skip this step.'
+    ? 'LingGen Agent is updating to the latest version — this only takes a moment.'
+    : 'This is a one-time setup. The LingGen Agent installer is downloading dependencies and configuring your machine. Subsequent launches will skip this step.'
 
   const pct = Math.round(progress.fraction * 100)
 

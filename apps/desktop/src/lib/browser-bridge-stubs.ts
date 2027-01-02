@@ -110,7 +110,7 @@ export const BROWSER_BRIDGE_STUBS = {
   },
   uninstall: {
     openAppsSettings: async () => undefined,
-    run: async () => ({ error: 'Run `hermes uninstall` on the server host', ok: false }),
+    run: async () => ({ error: 'Run `linggen uninstall` on the server host', ok: false }),
     summary: async () => ({
       agent_installed: true,
       // Package removal belongs to the server host, never this browser tab.
@@ -134,13 +134,13 @@ export const BROWSER_BRIDGE_STUBS = {
   },
   updates: {
     apply: async () => ({
-      command: 'hermes update',
+      command: 'linggen update',
       manual: true,
-      message: 'Run `hermes update` on the server host',
+      message: 'Run `linggen update` on the server host',
       ok: false
     }),
     check: async () => ({
-      message: 'Use `hermes update` on the server host',
+      message: 'Use `linggen update` on the server host',
       reason: 'browser-hosted',
       supported: false
     }),

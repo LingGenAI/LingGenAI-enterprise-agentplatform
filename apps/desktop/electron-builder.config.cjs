@@ -27,6 +27,7 @@ const {
   windowsExecutableName,
   channel,
   msixAppIdWithOrg,
+  hermesHomeDir,
   token
 } = require('./product-identity.cjs')
 
@@ -105,6 +106,10 @@ const autoUpdateFeed = sideloadAutoUpdateFeed({
   variant: process.env.HERMES_DESKTOP_VARIANT || ''
 })
 
+const githubReleasesPublish = channel
+  ? [{ provider: /** @type {const} */ ('github'), owner, repo, channel }]
+  : null
+
 /** @satisfies {Configuration} */
 module.exports = {
   electronVersion,
@@ -140,10 +145,14 @@ module.exports = {
       ],
   extraMetadata: {
     name: appNamePascal,
-    // Electron bootstrap reads package.productName before main.ts. Keep the
-    // shipped stable default, but isolate nonstable userData from first access.
-    // A stable-branded channel has no token and keeps stable's userData.
-    ...((channelRequest && token) || appNamePascal !== artifactNamePascal ? { productName: displayName } : {}),
+    // Electron bootstrap reads package.productName before main.ts. Upstream
+    // stable builds keep the historical "Hermes" productName; nonstable
+    // variants and the bundled enterprise product pin it to their own
+    // displayName so userData and the single-instance lock never collide
+    // with an installed Hermes Desktop.
+    ...(Boolean((channelRequest && token) || appNamePascal !== artifactNamePascal || hermesHomeDir)
+      ? { productName: displayName }
+      : {}),
     desktopName: appId
   },
   directories: {
@@ -201,13 +210,16 @@ module.exports = {
     // Electron 44 no longer supports macOS 11 or 12.
     minimumSystemVersion: '13.0',
     // The packaged client reads this generated app-update.yml by default.
+    // Without an R2 public base (local/fork builds), point electron-updater at
+    // this product's GitHub Releases so "check for updates" tracks LingGenAI's
+    // latest release rather than upstream Hermes.
     publish: channelRequest?.receiverCandidate
       ? [{ provider: 'generic', url: `${channelRequest.publicBase}/releases/darwin/stable/`, channel: 'stable' }]
       : channelRequest
       ? [{ provider: 'generic', url: `${channelRequest.publicBase}/releases/channel-builds/${channelRequest.buildId}/darwin/`, channel: 'latest' }]
       : publicUrl && channel && macFeed
       ? [{ provider: 'generic', url: `${publicUrl}/${macFeed.directory}/`, channel: macFeed.channel }]
-      : null,
+      : githubReleasesPublish,
     category: 'public.app-category.developer-tools',
     extendInfo: {
       CFBundleDisplayName: displayName,
@@ -253,7 +265,7 @@ module.exports = {
     // paste onto the stock removable-drive icon). It lives in packaging/ with
     // the background so the `files` whitelist keeps it out of the app bundle.
     icon: 'packaging/dmg-volume.icns',
-    title: 'LingGenAI-enterprise-agent-platform Installer',
+    title: 'LingGen Agent Installer',
     // A prebuilt .tiff on purpose, not a PNG plus a @2x sibling: dmg-builder's
     // PNG path runs `tiffutil -cathidpicheck`, which on macOS 26 rewrites both
     // frames to 72 dpi and silently drops the 2x representation. A .tiff is
@@ -343,8 +355,8 @@ module.exports = {
     category: 'Development',
     maintainer: 'LingGenAI <zhoujiarong@mss.chinamobile.com>',
     synopsis: light
-      ? 'Remote-only desktop client for LingGenAI-enterprise-agent-platform.'
-      : 'Native desktop shell for LingGenAI-enterprise-agent-platform.',
+      ? 'Remote-only desktop client for LingGen Agent.'
+      : 'Native desktop shell for LingGen Agent.',
     target: ['AppImage'],
     // The packaged AppImage updater reads the app-update.yml generated from this.
     // Cloudflare R2 rejects multipart Range requests with HTTP 400, which otherwise

@@ -1,21 +1,78 @@
-# LingGenAI 企业智能体平台 · Docker Compose 部署
+# LingGenAI 企业智能体平台 · 部署
 
-一条命令启动**控制面（FastAPI，8000 端口）**与**用户台（Hermes dashboard，9119 端口）**，
-共享 `eap-data` 卷（Hermes 用户状态 + 控制面 SQLite + 厂商公钥）。
+> **企业服务器/云端部署**：生产形态的 `LingGenAI-enterprise-server`（TLS 单入口、slim 镜像、备份与监控）见 **`deploy/server/`**，含独立 README。本目录是本机单管理员演示形态。
 
-## 快速开始
+## 组成与端口
+
+| 服务 | 默认端口 | 作用 |
+|---|---|---|
+| `control-plane` | 8000 | 控制面 FastAPI：租户、用户/RBAC、配额、设备、审批、审计、License |
+| `console` | 18080 | 管理台：Caddy 托管 `apps/console/dist`，并把 `/api/*` 反向代理到控制面 |
+| `web` | 9119 | 用户台（Hermes dashboard） |
+
+`control-plane` 与 `web` 共享 `eap-data` 卷（Hermes 用户状态 + 控制面 SQLite + 厂商公钥）。
+`console` 是独立的 React + Vite 应用（`apps/console`），构建产物 `dist/` 不入库，需先构建再挂载给 Caddy。
+
+## 快速开始（Docker Compose）
 
 ```bash
+# 1. 构建管理台静态资源（Node + pnpm）
+pnpm install --frozen-lockfile
+pnpm --dir apps/console run build        # 生成 apps/console/dist
+
+# 2. 启动控制面、管理台与用户台
 cd deploy
-cp .env.example .env        # 填入凭证加密密钥等
-# 将厂商公钥放到挂载卷：先启动一次创建卷后，或直接使用命名卷初始化（见下）
+cp .env.example .env                     # 填入凭证加密密钥等
 docker compose up -d --build
-docker compose ps           # control-plane 应为 healthy
+docker compose ps                        # control-plane 应为 healthy
 ```
 
+- 管理台：`http://127.0.0.1:18080/login`（`deploy/docker-compose.yml` 默认只绑定本机回环；
+  需对外提供时放在反向代理之后，或调整 `console.ports`）
 - 控制面健康检查：`curl http://127.0.0.1:8000/health`
-- 用户台/管理台：浏览器打开 `http://<主机>:9119`（Hermes dashboard 会给出带 token 的启动链接，
-  见服务日志）；管理台前端为 `apps/console`（独立 Vite 应用，`VITE_CONTROL_PLANE_URL` 指向控制面）。
+- 用户台：`http://<主机>:9119`（Hermes dashboard 会在日志中给出带 token 的启动链接）
+- 管理台默认同源调用 `/api/*`，由 `deploy/Caddyfile` 代理到 `control-plane:8000`；
+  若把前端单独托管到其他域名，可在构建时设置 `VITE_CONTROL_PLANE_URL` 指向控制面地址。
+- 启用用户台企业登录门（品牌化登录页 + 用量页，`web/src/components/EnterpriseGate.tsx`）：
+  构建镜像时传 `--build-arg VITE_CONTROL_PLANE_URL=<浏览器可达的控制面地址>`（如
+  `http://127.0.0.1:8000`），并在 `.env` 设置 `EAP_ALLOWED_ORIGINS=http://<用户台地址>`
+  放行跨源调用。不传该 build-arg 时用户台保持上游 dashboard 原生行为。
+
+## 本地运行（不使用 Docker）
+
+```bash
+export STATE="$HOME/.linggen-control"
+mkdir -p "$STATE" && chmod 700 "$STATE"
+
+# 终端 1：控制面（serve_local.py 会清掉宿主 HERMES_* 变量，并隔离 HOME/HERMES_HOME）
+HOME="$STATE" python3 -I -B deploy/serve_local.py "$STATE"
+
+# 终端 2：管理台 + /api 反向代理（Caddy 状态也写入隔离目录，不写入仓库）
+HOME="$STATE" CONSOLE_BIND=127.0.0.1 CONSOLE_PORT=18080 \
+  CONSOLE_ROOT="$PWD/apps/console/dist" \
+  CONTROL_UPSTREAM="unix//$STATE/api.sock" \
+  caddy run --config deploy/Caddyfile --adapter caddyfile
+```
+
+首次启动会在 `$STATE` 生成 `control_plane.db`、`pool.key` 和 `initial-admin.txt`（一次性管理员密码，
+权限 600）。登录完成后请妥善保管并限制该目录访问；本地管理台地址为 `http://127.0.0.1:18080/login`。
+管理台前端校验命令：`pnpm --dir apps/console run typecheck && pnpm --dir apps/console run test && pnpm --dir apps/console run build`。
+
+## 桌面端登录（企业控制面账号）
+
+LingGen Agent 桌面端参照 Nous Hermes 的登录方式：登录入口位于左下角侧栏底部的「登录」行（未登录时显示「登录」，登录后显示当前用户名），点击打开企业控制面登录弹窗，使用控制面中已创建的组织 / 用户名 / 密码（与管理台同一套账号）：
+
+- 默认控制面地址：`http://127.0.0.1:18080/api`（本地管理台 Caddy 的 `/api` 入口）；可在登录弹窗展开「控制面服务器」修改并记住。
+- 远程部署时也可以在启动桌面前设置环境变量 `LINGGEN_CONTROL_PLANE_URL`（例如 `https://eap.example.com/api`）。
+- 登录成功后会话保存在 `<HERMES_HOME>/enterprise-auth.json`（桌面包默认 `~/.linggen-agent/enterprise-auth.json`，权限 `0600`），由 Electron 主进程持有 token，渲染进程拿不到 token；默认会话 8 小时，临近过期自动调用 `/auth/refresh` 续期；退出登录后该行回到「登录」，会话过期时会重新打开登录弹窗。
+- 已登录时点击该行可查看企业账号信息并退出登录；「设置 → 关于 → 企业账号」同样提供账号信息、登录与退出入口。
+- 未登录时仍可进入本地工作区（与 Nous Hermes 的免费层/登录模式一致）；控制面不可用时登录弹窗显示错误并可重试。
+
+环境变量（桌面端）：
+
+| 变量 | 说明 |
+|---|---|
+| `LINGGEN_CONTROL_PLANE_URL` | 默认控制面 API 根地址（含 `/api` 前缀），未设置时为 `http://127.0.0.1:18080/api`；也可在登录页「控制面服务器」中修改 |
 
 ## 本机快速部署（复用已有镜像）
 
@@ -134,7 +191,20 @@ security:
 ```
 
 配额代理：`control_plane.quota_proxy.create_proxy_app` 提供独立 quota-proxy 应用，可按需在
-compose 中再加一个服务（`command` 指向该应用的 uvicorn 工厂）。
+compose 中再加一个服务（`command` 指向该应用的 uvicorn 工厂）。代理在转发到上游模型前校验会话与软件许可，
+许可 `expired` 时返回 403「许可不可用」。
+
+## 许可执行点
+
+- 控制面：`/auth/refresh` 与所有带会话 token 的业务 API 在许可 `expired` 时返回 403；`/health`、`/auth/*`（登录与身份）、
+  `/license/status`、`/license/summary`、`/license/activate` 保留，便于排障与续期。`/auth/me` 与 `/license/summary`
+  返回 `{phase, usable, valid_until, grace_until, seats, active_users, ...}`，前端不自行计算是否可用。
+- 桌面端：主进程把控制面返回的许可快照与会话 token 一起保存在 `HERMES_HOME/enterprise-auth.json`（0600），渲染进程只拿状态对象。
+  未登录、无法连接控制面、许可过期或未知时，对话工作区显示许可提示页（含登录 / 重试 / 打开设置），设置、关于与企业账号弹窗仍可打开。
+  这是体验层门禁，真正的安全边界在控制面与配额代理。
+- 网关：桌面启动时设置 `LINGGEN_ENTERPRISE_AUTH_FILE` 指向上述会话文件；`plugins/enterprise-approval` 在未显式配置
+  `enterprise.control_plane.token` 时按次读取该文件（token 轮换无需改配置），缓存许可已过期时直接拒绝（fail-closed）。
+- 本地 `deploy/serve_local.py` 若在状态目录发现 `vendor-public.pem` 会自动设置为 `EAP_LICENSE_PUBLIC_KEY_PATH`。
 
 ### 本机 Agent 登记（`hermes agents`，Track A A0）
 

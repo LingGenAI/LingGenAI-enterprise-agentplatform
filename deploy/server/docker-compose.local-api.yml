@@ -1,0 +1,30 @@
+# Optional override for a desktop client running on the SAME machine as this stack.
+#
+# The base compose file publishes only the console TLS edge, while the desktop
+# login dialog defaults to http://127.0.0.1:18080/api — and refuses the
+# self-signed Caddy local CA unless it has been trusted in the OS store. On a
+# single-machine demo that reads as "cannot connect to the control plane".
+#
+# This override adds a loopback-only plain-HTTP edge on 127.0.0.1:18080 that
+# reuses the same Caddyfile as the deployed console (Caddyfile.plain): it strips
+# the /api prefix and proxies to control-plane:8000, exactly like the TLS edge.
+# The login dialog's default URL therefore works out of the box.
+#
+# Usage (from deploy/server):
+#   docker compose -f docker-compose.yml -f docker-compose.local-api.yml up -d
+# Then sign in with control-plane address http://127.0.0.1:18080/api (the
+# default). Loopback-only: the API is not reachable from other machines.
+services:
+  local-api:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    environment:
+      CONSOLE_PORT: "8080"
+      CONTROL_UPSTREAM: control-plane:8000
+    volumes:
+      - ./Caddyfile.plain:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-18080}:8080"

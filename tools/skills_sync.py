@@ -72,6 +72,21 @@ def _manifest_file() -> Path:
 # essential skills. Mirrors hermes_cli.profiles.NO_BUNDLED_SKILLS_MARKER (no CLI import here).
 NO_BUNDLED_SKILLS_MARKER = ".no-bundled-skills"
 
+# LingGen: bundled skills this product trimmed from the default library (skills/ payload).
+# Upstream keeps a dropped built-in's copy and manifest entry on disk (it is the copy's only
+# provenance record), so an existing profile would keep the legacy library after a product trim.
+# sync_skills() retires a pristine copy (hash still == manifest origin); an edited copy stays.
+RETIRED_BUNDLED_SKILLS: frozenset[str] = frozenset({
+    "apple-notes", "apple-reminders", "architecture-diagram", "arxiv", "ascii-video",
+    "baoyu-infographic", "blocked-page-recovery", "claude-code", "claude-design",
+    "codebase-inspection", "codex", "computer-use", "dogfood", "findmy", "github",
+    "google-workspace", "hermes-agent", "himalaya", "humanizer", "imessage", "manim-video",
+    "maps", "obsidian", "p5js", "popular-web-designs", "product-price-monitor",
+    "requesting-code-review", "sdlc-review", "simplify-code", "songwriting-and-ai-music",
+    "spike", "systematic-debugging", "teams-meeting-pipeline", "test-driven-development",
+    "xurl", "youtube-content",
+})
+
 
 def _get_bundled_dir() -> Path:  # HERMES_BUNDLED_SKILLS env first, then repo-relative
     from hermes_cli._startup_fast import project_root_str
@@ -396,6 +411,49 @@ def _seed_category_descriptions(bundled_dir: Path, only_dirs: Optional[set[Path]
             logger.debug("Could not copy %s: %s", desc_md, e)
 
 
+def _retire_dropped_bundled_skills(st: "_SyncState") -> list[str]:
+    """Delete pristine copies of the bundled skills this product trimmed from ``skills/``.
+
+    A copy whose bytes still match the manifest origin was never edited — drop it and its
+    manifest entry so the lean library reaches upgraded profiles; an edited copy is kept.
+    """
+    retired: list[str] = []
+    candidates = sorted(RETIRED_BUNDLED_SKILLS & set(st.manifest))
+    if not candidates:
+        return retired
+    if st.active_index is None:  # by frontmatter name
+        st.active_index = {}
+        for md in _iter_active_skill_mds():
+            st.active_index.setdefault(read_skill_name(md, md.parent.name), []).append(md.parent)
+        st.hub_paths = _read_hub_install_paths()
+    for name in candidates:
+        origin_hash = st.manifest.get(name, "")
+        if not origin_hash:
+            continue
+        for dest in st.active_index.get(name, []):
+            if not dest.is_dir():
+                continue
+            try:
+                rel = _rel_skills_posix(dest)
+            except ValueError:
+                continue
+            if rel in st.hub_paths:  # the hub owns its install paths
+                continue
+            if not _matches_origin_hash(dest, origin_hash):
+                st.say(
+                    f"  ⚠ {name}: retired from the bundled library, but your modified copy at {rel} was kept")
+                continue
+            try:
+                _rmtree_writable(dest)
+            except OSError:
+                logger.warning("Could not retire dropped bundled skill %s", name, exc_info=True)
+                continue
+            st.manifest.pop(name, None)
+            retired.append(name)
+            st.say(f"  − {name} (retired from bundled library)")
+    return retired
+
+
 def sync_skills(quiet: bool = False) -> dict:
     """Sync bundled skills into ~/.hermes/skills/ using the manifest; returns the per-category
     result dict. Opted-out profiles seed ONLY ESSENTIAL_SKILLS (the system prompt always
@@ -406,7 +464,8 @@ def sync_skills(quiet: bool = False) -> dict:
     bundled_dir = _get_bundled_dir()
     if not bundled_dir.exists():
         return {"copied": [], "updated": [], "skipped": 0, "user_modified": [], "cleaned": [],
-                "suppressed": [], "total_bundled": 0, "optional_provenance_backfilled": []}
+                "suppressed": [], "relocated": [], "retired": [], "total_bundled": 0,
+                "optional_provenance_backfilled": []}
     _skills_dir().mkdir(parents=True, exist_ok=True)
     bundled_skills = _discover_bundled_skills(bundled_dir)
     if essential_only:
@@ -434,6 +493,9 @@ def sync_skills(quiet: bool = False) -> dict:
             _update_existing_skill(st, skill_name, skill_src, dest, bundled_hash)
         else:
             st.skipped += 1  # in manifest but not on disk — user deleted it
+    # Product trim: retire untouched copies of bundled skills this fork no longer ships (upstream
+    # leaves a dropped built-in on disk forever) before the upstream-removal cleanup below.
+    retired = [] if essential_only else _retire_dropped_bundled_skills(st)
     # Clean manifest entries for skills removed upstream once no copy is left. A dropped built-in still
     # on disk (active or archived) keeps its entry: it is the only provenance record, and without it the
     # copy reads as agent-authored ("Learned", editable) (#95415). Skipped when opted out: bundled_skills
@@ -453,7 +515,7 @@ def sync_skills(quiet: bool = False) -> dict:
     _write_manifest(st.manifest)
     return {
         "copied": st.copied, "updated": st.updated, "skipped": st.skipped, "user_modified": st.user_modified,
-        "cleaned": cleaned, "suppressed": st.suppressed, "relocated": st.relocated,
+        "cleaned": cleaned, "suppressed": st.suppressed, "relocated": st.relocated, "retired": retired,
         "total_bundled": len(bundled_skills),
         "optional_provenance_backfilled": _backfill_optional_provenance(quiet=quiet),
         "shadowed_by_external": st.shadowed_by_external,

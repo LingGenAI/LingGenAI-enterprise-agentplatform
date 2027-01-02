@@ -52,6 +52,7 @@ import type { ApprovalModeRequester } from '@/store/approval-mode'
 import { $backendTransitions, backendTransitionLabel, transitionProfileKey } from '@/store/backend-transition'
 import { $backendUpdateWait } from '@/store/backend-update-wait'
 import { $cloudOwnsUpdates } from '@/store/cloud-updates'
+import { $enterpriseAuth, enterpriseAuthBridge, openEnterpriseAuthDialog } from '@/store/enterprise-auth'
 import { shouldOfferLocalReveal } from '@/store/file-actions'
 import { $freeTierSignInOpen, $freeTierStatus, FREE_TIER_MODEL } from '@/store/free-tier'
 import { openFreeTierSignIn } from '@/store/free-tier-sign-in'
@@ -292,6 +293,10 @@ export function useStatusbarItems({
   // setup is running, so the chat the user is in has no second call to action,
   // and comes back when the setup ends.
   const freeTierSignInOpen = useStore($freeTierSignInOpen)
+  const enterpriseAuth = useStore($enterpriseAuth)
+  const enterpriseAuthAvailable = Boolean(enterpriseAuthBridge())
+  const enterpriseSignInChip =
+    enterpriseAuthAvailable && (enterpriseAuth.state === 'signed-out' || enterpriseAuth.state === 'unavailable')
   const trialModel = freeTierTrialModel(freeTier)
   const apiRequestScope = useStore($apiRequestScope)
   const updateStatus = useStore($updateStatus)
@@ -688,12 +693,25 @@ export function useStatusbarItems({
         ),
         // Shown while a guest identity exists (the trial, or apps without it): the
         // identity carrying the connectors, and the persistent way in to the sign-in.
-        hidden: !freeTierSignInOpen,
+        // In the enterprise desktop build this chip opens the control-plane login
+        // instead of Nous' free-tier sign-in.
+        hidden: enterpriseAuthAvailable ? !enterpriseSignInChip : !freeTierSignInOpen,
         icon: <Codicon name="account" size="0.75rem" />,
         id: 'free-tier',
-        label: freeTierCopy.providerName,
-        onSelect: () => openFreeTierSignIn(),
-        title: trialModel ? freeTierCopy.statusLabel(trialModel) : freeTierCopy.providerName,
+        label: enterpriseSignInChip ? freeTierCopy.signIn : freeTierCopy.providerName,
+        onSelect: () => {
+          if (enterpriseSignInChip) {
+            openEnterpriseAuthDialog()
+            return
+          }
+
+          openFreeTierSignIn()
+        },
+        title: enterpriseSignInChip
+          ? freeTierCopy.signIn
+          : trialModel
+            ? freeTierCopy.statusLabel(trialModel)
+            : freeTierCopy.providerName,
         toggleLabel: copy.toggleFreeTier,
         variant: 'action'
       },
@@ -746,6 +764,8 @@ export function useStatusbarItems({
       botsShowing,
       commandCenterOpen,
       copy,
+      enterpriseAuthAvailable,
+      enterpriseSignInChip,
       trialModel,
       freeTierSignInOpen,
       freeTierCopy,

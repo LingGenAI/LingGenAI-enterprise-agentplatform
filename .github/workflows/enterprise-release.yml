@@ -39,19 +39,25 @@ jobs:
           for TAG in "${{ inputs.tag }}" "$CLAIM"; do
             if git rev-parse "refs/tags/$TAG" >/dev/null 2>&1; then
               EXISTING="$(git rev-parse "refs/tags/$TAG^{commit}")"
-              if [ "$EXISTING" != "$HEAD_SHA" ]; then
-                # 已有 Release 的 tag 绝不可变：重指会让已发布附件与源码脱节。
-                if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-                  echo "::error::tag $TAG 已有 Release，不可重指；请改用新的版本号发布"
-                  exit 1
-                fi
-                # 仅未发布的开发 tag 允许重指到当前 HEAD。
-                echo "retargeting unpublished tag $TAG to $HEAD_SHA"
-                git push origin ":refs/tags/$TAG"
-                git tag -d "$TAG"
-                git tag -a "$TAG" -m "LingGenAI-enterprise-agent-platform $TAG"
-                git push origin "refs/tags/$TAG"
+              if [ "$EXISTING" = "$HEAD_SHA" ]; then
+                continue
               fi
+              # tag 已在当前 HEAD 历史中：补建未完成的发布（重跑同一 tag），tag 保持不变。
+              if git merge-base --is-ancestor "$EXISTING" "$HEAD_SHA"; then
+                echo "tag $TAG points into HEAD history ($EXISTING); keeping it for a re-run"
+                continue
+              fi
+              # 已有 Release 的 tag 绝不可变：重指会让已发布附件与源码脱节。
+              if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+                echo "::error::tag $TAG 已有 Release 且不在当前 HEAD 历史中，不可重指；请改用新的版本号发布"
+                exit 1
+              fi
+              # 仅未发布的开发 tag 允许重指到当前 HEAD。
+              echo "retargeting unpublished tag $TAG to $HEAD_SHA"
+              git push origin ":refs/tags/$TAG"
+              git tag -d "$TAG"
+              git tag -a "$TAG" -m "LingGenAI-enterprise-agent-platform $TAG"
+              git push origin "refs/tags/$TAG"
             else
               git tag -a "$TAG" -m "LingGenAI-enterprise-agent-platform $TAG"
               git push origin "refs/tags/$TAG"
@@ -65,8 +71,10 @@ jobs:
   desktop-macos:
     name: macOS DMG（arm64）
     needs: prepare
-    # macos-15 arm64 池持续容量不足（多次排队 3h 未分配）；macos-14 同为 arm64，独立容量池。
-    runs-on: macos-14
+    # macos-14 在本次 run 报 "configuration 'macos-14-arm64-us-default' is not supported"
+    # （该 runner configuration 对本仓库不可用）；改用 macos-15 的标准标签。
+    # 若仍不可用，macOS 包由本机 arm64 构建后 gh release upload 补齐（见 deploy/RELEASE.md）。
+    runs-on: macos-15
     steps:
       - uses: useblacksmith/checkout@25227e61ff9dafe400e22fa487b673eac4e4409a  # v1
         with:
@@ -86,7 +94,7 @@ jobs:
       - name: Collect macOS artifacts
         run: |
           mkdir -p "$RUNNER_TEMP/release"
-          find apps/desktop -maxdepth 3 \( -name '*.dmg' -o -name '*.zip' \) -exec cp {} "$RUNNER_TEMP/release/" \;
+          find apps/desktop -maxdepth 3 \( -name '*.dmg' -o -name '*.zip' -o -name '*.blockmap' \) -exec cp {} "$RUNNER_TEMP/release/" \;
           ls -la "$RUNNER_TEMP/release"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
         with:
@@ -160,16 +168,62 @@ jobs:
           path: dist
           pattern: release-*
           merge-multiple: true
+      - name: Generate macOS updater manifests
+        run: |
+          python3 - <<'PY'
+          import base64
+          import hashlib
+          import os
+          import re
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          root = Path("dist")
+          zips = sorted(root.glob("LingGen-Agent-*-mac-arm64.zip"))
+          dmgs = sorted(root.glob("LingGen-Agent-*-mac-arm64.dmg"))
+          if not zips and not dmgs:
+              print("No macOS assets; updater manifests are not needed.")
+              raise SystemExit(0)
+          if len(zips) != 1 or len(dmgs) != 1:
+              raise SystemExit(f"expected exactly one macOS zip and dmg; found {len(zips)} zip(s), {len(dmgs)} dmg(s)")
+
+          match = re.fullmatch(r"LingGen-Agent-(.+)-mac-arm64\.zip", zips[0].name)
+          if not match or dmgs[0].name != f"LingGen-Agent-{match.group(1)}-mac-arm64.dmg":
+              raise SystemExit("macOS DMG and ZIP release versions do not match")
+          version = match.group(1)
+          expected_tag = os.environ.get("HERMES_PAYLOAD_TAG", "")
+          if expected_tag.removeprefix("v") != version:
+              raise SystemExit(f"macOS asset version {version} does not match release tag {expected_tag}")
+
+          entries = []
+          for asset in (zips[0], dmgs[0]):
+              digest = base64.b64encode(hashlib.sha512(asset.read_bytes()).digest()).decode("ascii")
+              entries.append((asset.name, digest, asset.stat().st_size))
+          lines = [f"version: {version}", "files:"]
+          for name, digest, size in entries:
+              lines.extend([f"  - url: {name}", f"    sha512: {digest}", f"    size: {size}"])
+          released = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+          lines.append(f"releaseDate: '{released}'")
+          manifest = "\n".join(lines) + "\n"
+          for name in ("stable-mac.yml", "latest-mac.yml"):
+              (root / name).write_text(manifest, encoding="utf-8")
+              print(f"wrote {root / name}")
+          PY
       - name: Generate SHA256SUMS
         run: |
           cd dist
           ls -la
           sha256sum ./* > SHA256SUMS
           cat SHA256SUMS
-      - name: Create the GitHub Release with all attachments
+      - name: Create the GitHub Release (or upload to it when it already exists)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # 同一 tag 重跑（补建 macOS 附件）时 Release 已存在：改为上传附件，不再创建。
+          if gh release view "${{ inputs.tag }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "${{ inputs.tag }}" dist/* --repo "${{ github.repository }}" --clobber
+            exit 0
+          fi
           gh release create "${{ inputs.tag }}" dist/* \
             --repo "${{ github.repository }}" \
             --title "LingGenAI-enterprise-agent-platform ${{ inputs.tag }}" \

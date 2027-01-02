@@ -22,6 +22,17 @@ describe("console api client", () => {
     expect(getToken()).toBe("");
   });
 
+  it("defaults to the same-origin /api proxy without a stored URL", () => {
+    localStorage.removeItem("eap-control-plane-url");
+    expect(baseUrl()).toBe("/api");
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("storage blocked");
+      },
+    });
+    expect(baseUrl()).toBe("/api");
+  });
+
   it("sends bearer auth and JSON bodies", async () => {
     setToken("tok");
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));

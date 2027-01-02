@@ -8,7 +8,12 @@ from pathlib import Path
 import pytest
 
 from control_plane import Database
-from control_plane.profiles import HermesProfileAdapter, ProfileLifecycle
+from control_plane.profiles import (
+    HermesProfileAdapter,
+    ProfileLifecycle,
+    RegistryProfileAdapter,
+    default_profile_adapter,
+)
 from control_plane.rbac import create_organization, create_team, create_user
 from hermes_cli.profiles import profiles_to_serve
 
@@ -161,3 +166,54 @@ def test_freeze_revokes_only_target_sessions_and_resume_restores_routes(
         ).fetchone() == ("removed", None)
         with pytest.raises(ValueError, match="cannot be resumed"):
             lifecycle.resume_user(conn, alice)
+
+
+def test_registry_adapter_keeps_user_management_working_without_hermes_runtime(
+    database: Database,
+) -> None:
+    """Slim-server contract: no Hermes runtime on disk, registry still works."""
+
+    lifecycle = ProfileLifecycle(RegistryProfileAdapter())
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme")
+        alice = lifecycle.provision_user(conn, org_id, "alice")
+        assert conn.execute(
+            "SELECT profile_id FROM users WHERE id = ?", (alice,)
+        ).fetchone()[0] == alice
+        conn.execute(
+            """
+            INSERT INTO sessions (id, user_id, token_hash, expires_at, idp)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            ("session-a1", alice, "hash-a1", "2099-01-01T00:00:00Z", "local"),
+        )
+
+        lifecycle.freeze_user(conn, alice)
+
+        # The lock is the SQL: sessions revoked, user disabled — no filesystem.
+        assert conn.execute(
+            "SELECT status FROM users WHERE id = ?", (alice,)
+        ).fetchone()[0] == "disabled"
+        assert conn.execute(
+            "SELECT COUNT(*) FROM sessions WHERE user_id = ?", (alice,)
+        ).fetchone()[0] == 0
+
+        lifecycle.resume_user(conn, alice)
+
+        assert conn.execute(
+            "SELECT status FROM users WHERE id = ?", (alice,)
+        ).fetchone()[0] == "active"
+
+
+def test_default_adapter_follows_hermes_availability(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import control_plane.profiles as profiles_module
+
+    assert isinstance(default_profile_adapter(), HermesProfileAdapter)
+
+    monkeypatch.setattr(profiles_module, "_HERMES_PROFILE_API", None)
+    assert isinstance(default_profile_adapter(), RegistryProfileAdapter)
+
+    monkeypatch.setattr(profiles_module, "_HERMES_PROFILE_API", object())
+    assert isinstance(default_profile_adapter(), HermesProfileAdapter)

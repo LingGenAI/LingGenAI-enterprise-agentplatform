@@ -460,11 +460,22 @@ def parse_provides_locales(raw: Any, key: str = "") -> tuple[list[str], dict[str
 _VERSION_COMPARATOR_RE = re.compile(r"^\s*(>=|<=|==|!=|>|<)\s*(.+?)\s*$")
 
 
+# LingGen product releases use 0.x desktop versions while still bundling the upstream
+# Hermes runtime (baseline v1.0.2). Plugin manifests gate on the upstream
+# `requires_hermes` floors (>=0.22 / >=0.23), so product-only 0.x numbers must
+# not make every catalog plugin look incompatible.
+_LINGGEN_UPSTREAM_HERMES_VERSION = "1.0.2"
+
+
 def running_hermes_version() -> str:
     """Base release version of the Hermes code that is running."""
     from hermes_cli.version_info import get_version_info
 
-    return get_version_info().base_version
+    version = get_version_info().base_version
+    parsed = _version_tuple(version)
+    if parsed is not None and parsed < (0, 22, 0):
+        return _LINGGEN_UPSTREAM_HERMES_VERSION
+    return version
 
 
 _VERSION_SEGMENT_RE = re.compile(r"^\d+")

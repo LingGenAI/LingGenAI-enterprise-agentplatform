@@ -13,7 +13,7 @@ export default function CredentialsPage() {
   const [credentials, setCredentials] = useState<CredentialItem[]>([]);
   const [form, setForm] = useState({ provider: "openai", label: "", secret: "" });
   const [notice, setNotice] = useState("");
-  const { error, run } = useAuthError();
+  const { error, run, loading } = useAuthError();
 
   const reload = useCallback(
     () => run(async () => setCredentials((await listCredentials()).credentials)),
@@ -29,7 +29,7 @@ export default function CredentialsPage() {
       <ErrorNote message={error} />
       {notice && <p className="muted">{notice}</p>}
       <div className="card">
-        <h2>新增 Provider 凭证（密文存储，仅显示末 4 位）</h2>
+        <h2>添加服务凭证</h2>
         <form
           className="form-row"
           onSubmit={(event) => {
@@ -68,7 +68,7 @@ export default function CredentialsPage() {
         </form>
       </div>
 
-      <DataTable headers={["标签", "Provider", "密钥尾号", "状态", "调用次数（对账）", "最近使用", "操作"]}>
+      <DataTable loading={loading} empty={error ? "数据加载失败，请重试" : undefined} headers={["标签", "Provider", "密钥尾号", "状态", "调用次数（对账）", "最近使用", "操作"]}>
         {credentials.map((credential) => (
           <tr key={credential.id}>
             <td>{credential.label}</td>

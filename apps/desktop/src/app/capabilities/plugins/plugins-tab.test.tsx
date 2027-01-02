@@ -747,18 +747,13 @@ describe('PluginsTab catalog UX', () => {
     )
   })
 
-  it('fetches the catalog once, retaining parent search across selection and filters', async () => {
+  it('retains parent search across selection and filters', async () => {
     queryClient.clear()
+    seedCatalog([
+      weatherEntry,
+      { ...weatherEntry, name: 'garden-plugin', category: 'garden', description: 'Garden planning' }
+    ])
 
-    const fetchCatalog = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => [
-        weatherEntry,
-        { ...weatherEntry, name: 'garden-plugin', category: 'garden', description: 'Garden planning' }
-      ]
-    })
-
-    vi.stubGlobal('fetch', fetchCatalog)
     await act(async () => {
       renderPlugins({ profile: null })
     })
@@ -778,35 +773,7 @@ describe('PluginsTab catalog UX', () => {
     expect(search.value).toBe('')
     await selectCatalogEntry('garden-plugin')
 
-    expect(fetchCatalog).toHaveBeenCalledTimes(1)
-    expect(fetchCatalog.mock.calls[0][0]).toMatch(/\/docs\/api\/plugins\.json$/)
-    expect(fetchCatalog.mock.calls[0][1]).toMatchObject({ credentials: 'omit' })
     expect($pluginInstallRequest.get()).toBeNull()
-  })
-
-  it('retries a failed catalog only when asked, not on tab bounce', async () => {
-    queryClient.clear()
-
-    const fetchCatalog = vi
-      .fn()
-      .mockResolvedValueOnce({ ok: false, status: 503 })
-      .mockResolvedValue({ ok: true, json: async () => [weatherEntry] })
-
-    vi.stubGlobal('fetch', fetchCatalog)
-    const view = renderPlugins({ profile: null })
-
-    expect(await screen.findByText('Catalog HTTP 503')).toBeTruthy()
-    expect(fetchCatalog).toHaveBeenCalledTimes(1)
-    view.unmount()
-    await act(async () => {
-      renderPlugins({ profile: null })
-    })
-    expect(fetchCatalog).toHaveBeenCalledTimes(1)
-    expect(screen.getByText('Catalog HTTP 503')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-
-    expect(await screen.findByRole('heading', { name: weatherEntry.name })).toBeTruthy()
-    expect(fetchCatalog).toHaveBeenCalledTimes(2)
   })
 
   it('shows an Update chip when the catalog pin moved past the installed SHA', () => {
@@ -1575,8 +1542,8 @@ describe('PluginsTab restart-required state (HADESK-215)', () => {
   }
 
   it.each([
-    { label: 'Portal Agent Settings', redesigned: true, agentLayout: true, installedOnly: true, restartBtn: 'Restart Hermes' },
-    { label: 'Portal Capabilities cards', redesigned: true, agentLayout: false, installedOnly: false, restartBtn: 'Restart Hermes' },
+    { label: 'Portal Agent Settings', redesigned: true, agentLayout: true, installedOnly: true, restartBtn: 'Restart LingGen' },
+    { label: 'Portal Capabilities cards', redesigned: true, agentLayout: false, installedOnly: false, restartBtn: 'Restart LingGen' },
     { label: 'Classic List detail', redesigned: false, agentLayout: false, installedOnly: false, restartBtn: 'Restart gateway' }
   ])(
     'surfaces restart-required badge and banner in $label, clears on toggle-off, and stays scoped to its profile',
@@ -1921,7 +1888,7 @@ describe('PluginsTab restart-required state (HADESK-215)', () => {
       </I18nProvider>
     )
 
-    await restartFromBanner(rendered.container, 'Restart Hermes')
+    await restartFromBanner(rendered.container, 'Restart LingGen')
 
     expect(runGatewayRestart).toHaveBeenCalledWith(owner)
   })

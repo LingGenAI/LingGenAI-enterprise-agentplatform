@@ -457,7 +457,7 @@ describe('AboutSettings', (): void => {
       expect(within(details).queryByText(en.updates.versionDetailsBackend)).toBeNull()
     })
 
-    it('names this computer’s LingGenAI-enterprise-agent-platform when it runs a different build from the app', (): void => {
+    it('names this computer’s LingGen Agent when it runs a different build from the app', (): void => {
       $desktopVersion.set({ ...$desktopVersion.get()!, appVersion: '0.22.0', backendVersion: '0.25.0' })
       render(<AboutSettings />)
 

@@ -6,6 +6,7 @@ import { LingGenBrand } from "@/components/LingGenBrand";
 import {
   isControlPlaneConfigured,
   localLogin,
+  dashboardLocalLogin,
   oidcLoginUrl,
   setControlPlaneSession,
 } from "@/lib/control-plane";
@@ -26,8 +27,13 @@ export default function EnterpriseLoginPage() {
       setBusy(true);
       setError("");
       try {
-        const session = await localLogin(org.trim(), username.trim(), password);
-        setControlPlaneSession(session.token);
+        if (window.__HERMES_AUTH_REQUIRED__) {
+          const session = await dashboardLocalLogin(org.trim(), username.trim(), password);
+          setControlPlaneSession(session.eap_control_plane_token);
+        } else {
+          const session = await localLogin(org.trim(), username.trim(), password);
+          setControlPlaneSession(session.token);
+        }
         void navigate("/usage", { replace: true });
       } catch (exc) {
         setError(exc instanceof Error ? exc.message : T.loadFailed);

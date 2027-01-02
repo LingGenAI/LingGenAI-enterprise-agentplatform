@@ -33,6 +33,7 @@ import { prefetchCatalogWhenIdle } from './catalog/catalog-data'
 import { CatalogSkeleton } from './catalog/catalog-skeleton'
 import { ConnectorsTab } from './connectors/connectors-tab'
 import { type ConnectionsCopy, useConnectionsCopy } from './connectors/redesign/connections-copy'
+import { ExpertsTab } from './experts/experts-tab'
 import { useCapabilitiesPageCopy } from './page-copy'
 import { PluginsTab } from './plugins/plugins-tab'
 import {
@@ -52,12 +53,12 @@ import { CapabilitySearch } from './ui/capability-search'
 
 // Skills Hub browsing lives inside the Skills tab. Legacy `?tab=hub` links resolve to
 // 'skills' through the tab aliases below, while a bare page opens on Plugins.
-const CAPABILITY_MODES = ['plugins', 'skills', 'connectors', 'toolsets'] as const
+const CAPABILITY_MODES = ['plugins', 'skills', 'experts', 'connectors', 'toolsets'] as const
 
 // The redesign splits today's Capabilities page in two: Connections owns apps and messaging,
 // Capabilities owns plugins and skills. Both keep classic's tab ids, so old deep links resolve.
 const CONNECTIONS_MODES = ['connectors', 'messaging'] as const
-const CAPABILITIES_MODES = ['plugins', 'skills'] as const
+const CAPABILITIES_MODES = ['plugins', 'skills', 'experts'] as const
 /** Old Hub links named the Skills tab; a bare `?tab=` value is not in `values`, so map it here. */
 const CAPABILITY_TAB_ALIASES = { hub: 'skills' } as const
 
@@ -104,7 +105,7 @@ export function CapabilitiesView({
   surface: requestedSurface,
   ...props
 }: CapabilitiesViewProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const redesign = usePortalShell()
   const presentation = capabilitiesPresentation(redesign, embedded, Boolean(fixedProfile), installedPluginsOnly)
   const agentControls = !useStore($capabilitiesManagedPerAgent) || Boolean(fixedProfile)
@@ -259,6 +260,7 @@ export function CapabilitiesView({
         skills={skills ?? []}
       />
     ),
+    experts: () => <ExpertsTab key={`experts-${scope.key}`} onQueryChange={setQuery} query={query} />,
     toolsets: () =>
       presentation.agentLayout ? (
         <AgentToolsets
@@ -619,11 +621,11 @@ function capabilitiesShellMeta({
   }
 
   return {
-    // Hermes Market's category page draws the HADESK-387 breadcrumb/H1 itself, like Connections'
+    // Market's category page draws the HADESK-387 breadcrumb/H1 itself, like Connections'
     // category page; the shell hides its header and tabs while it is open.
     hideHeader: catalogDrilldown,
     pageDescription: presentation.pageTitle && !catalogDrilldown ? description : undefined,
-    pageTitle: presentation.pageTitle && !catalogDrilldown ? 'Hermes Market' : undefined,
+    pageTitle: presentation.pageTitle && !catalogDrilldown ? '市场' : undefined,
     tabs
   }
 }
@@ -655,7 +657,7 @@ function capabilitiesHeaderActions(
 
   // `secondary: null` still mounts the tools row: the catalog portals its toolbar into it even when
   // the page itself has no action left to place there.
-  if (mode === 'plugins' || mode === 'skills') {
+  if (mode === 'plugins' || mode === 'skills' || mode === 'experts') {
     return { header: scopeEl, secondary: null }
   }
 
@@ -712,6 +714,7 @@ function capabilityTabs(
   const tabs: Record<CapabilityMode, Omit<PageShellTab, 'id'>> = {
     skills: { label: t.skills.tabSkills, meta: skills?.length ?? null },
     plugins: { label: t.skills.tabPlugins },
+    experts: { label: t.skills.tabExperts },
     connectors: { label: connectorsLabel ?? t.connectorsPage.title },
     messaging: { label: t.sidebar.nav.messaging },
     toolsets: { label: t.skills.tabToolsets, meta: toolsets ? visibleToolsetCount(toolsets) : null }

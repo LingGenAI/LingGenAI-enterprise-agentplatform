@@ -1,0 +1,186 @@
+[
+  {
+    "name": "graphiti",
+    "description": "长期记忆 Graphiti：基于自托管 Graphiti 知识图谱的长期记忆与实体关系召回。",
+    "overview": "通过 Graphiti MCP 服务在每轮对话前召回相关事实，在会话结束时写入长期记忆，并提供 graphiti_search / graphiti_remember 工具。",
+    "category": "memory",
+    "categoryLabel": "长期记忆",
+    "tier": "community",
+    "maintainer": "christancho",
+    "version": "0.1.2",
+    "requiresHermes": ">=0.23.4",
+    "platforms": [
+      "linux",
+      "macos"
+    ],
+    "tags": [
+      "graphiti",
+      "长期记忆",
+      "long-term memory",
+      "memory",
+      "knowledge graph",
+      "memory provider"
+    ],
+    "sha": "3ea1fe7704c19e0465e5c91c1500b01d72f64d1e",
+    "repo": "https://github.com/christancho/hermes-graphiti-memory",
+    "docsUrl": "https://github.com/christancho/hermes-graphiti-memory",
+    "capabilities": {
+      "requiresEnv": []
+    },
+    "featured": 2
+  },
+  {
+    "name": "workbuddy-docx",
+    "description": "文档撰写与整理：邮件、周报、会议纪要与图文笔记（对标 WorkBuddy 内置插件 workbuddy-docx）。",
+    "overview": "自带文档撰写技能与写作规范：邮件、周报、会议纪要、图文知识卡，含示例与占位符约定。",
+    "category": "tools",
+    "categoryLabel": "文档写作",
+    "tier": "community",
+    "maintainer": "LingGenAI",
+    "version": "1.0.0",
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "tags": [
+      "workbuddy",
+      "文档",
+      "docx",
+      "邮件",
+      "周报",
+      "会议纪要"
+    ],
+    "repo": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "subdir": "market/plugins/workbuddy-docx",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "capabilities": {
+      "requiresEnv": []
+    },
+    "featured": 1,
+    "sha": "47810dca831c0e159bad1d650f4fa80be12b6bd5"
+  },
+  {
+    "name": "workbuddy-sheetagent",
+    "description": "表格建模与数据分析：转化漏斗、项目管理表、盈亏平衡表（对标 WorkBuddy 内置插件 workbuddy-sheetagent）。",
+    "overview": "自带表格建模技能：统一口径、公式优先的 XLSX 分区模板，含异常输入提示与假设标注规范。",
+    "category": "tools",
+    "categoryLabel": "表格数据",
+    "tier": "community",
+    "maintainer": "LingGenAI",
+    "version": "1.0.0",
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "tags": [
+      "workbuddy",
+      "表格",
+      "xlsx",
+      "excel",
+      "数据分析",
+      "漏斗"
+    ],
+    "repo": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "subdir": "market/plugins/workbuddy-sheetagent",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "capabilities": {
+      "requiresEnv": []
+    },
+    "featured": 2,
+    "sha": "47810dca831c0e159bad1d650f4fa80be12b6bd5"
+  },
+  {
+    "name": "workbuddy-pptx",
+    "description": "演示文稿设计与制作：年度总结、趋势分析、品牌分析、方案汇报（对标 WorkBuddy 内置插件 workbuddy-pptx）。",
+    "overview": "自带演示文稿技能：单页单结论、统一视觉规范、常用版式与交付前自检清单。",
+    "category": "tools",
+    "categoryLabel": "演示文稿",
+    "tier": "community",
+    "maintainer": "LingGenAI",
+    "version": "1.0.0",
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "tags": [
+      "workbuddy",
+      "ppt",
+      "pptx",
+      "幻灯片",
+      "演示",
+      "汇报"
+    ],
+    "repo": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "subdir": "market/plugins/workbuddy-pptx",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "capabilities": {
+      "requiresEnv": []
+    },
+    "featured": 3,
+    "sha": "47810dca831c0e159bad1d650f4fa80be12b6bd5"
+  },
+  {
+    "name": "workbuddy-deep-research",
+    "description": "调研与研判：应用场景、公司分析、行业判断、同维度对比（对标 WorkBuddy 内置插件 deep-research）。",
+    "overview": "自带深度研究技能：结论先行、来源与日期标注、事实与假设分离、观察信号收尾。",
+    "category": "tools",
+    "categoryLabel": "研究分析",
+    "tier": "community",
+    "maintainer": "LingGenAI",
+    "version": "1.0.0",
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "tags": [
+      "workbuddy",
+      "深度研究",
+      "调研",
+      "竞品",
+      "行业分析",
+      "对比"
+    ],
+    "repo": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "subdir": "market/plugins/workbuddy-deep-research",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "capabilities": {
+      "requiresEnv": []
+    },
+    "featured": 4,
+    "sha": "47810dca831c0e159bad1d650f4fa80be12b6bd5"
+  },
+  {
+    "name": "workbuddy-summarize",
+    "description": "内容摘要：长文本、文档与网页的要点提炼与关键词提取（对标 WorkBuddy 生态 Summarize 能力的补位插件）。",
+    "overview": "自带摘要技能：一句话结论 + 3–5 条要点 + 关键词，支持自定义长度与分段摘要。",
+    "category": "tools",
+    "categoryLabel": "内容摘要",
+    "tier": "community",
+    "maintainer": "LingGenAI",
+    "version": "1.0.0",
+    "platforms": [
+      "linux",
+      "macos",
+      "windows"
+    ],
+    "tags": [
+      "workbuddy",
+      "摘要",
+      "summarize",
+      "要点",
+      "长文本"
+    ],
+    "repo": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "subdir": "market/plugins/workbuddy-summarize",
+    "docsUrl": "https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform",
+    "capabilities": {
+      "requiresEnv": []
+    },
+    "featured": 5,
+    "sha": "47810dca831c0e159bad1d650f4fa80be12b6bd5"
+  }
+]

@@ -161,3 +161,61 @@ def test_login_and_console_provisioning_enforce_license(tmp_path: Path, vendor_k
         status = client.get("/license/status", headers={"Authorization": f"Bearer {token}"})
         assert status.status_code == 200
         assert status.json()["phase"] == "active"
+
+
+def test_auth_me_exposes_license_and_expired_blocks_existing_sessions(tmp_path: Path) -> None:
+    config = ControlPlaneConfig(database_path=tmp_path / "cp.db")
+    database = Database(config.database_path)
+    database.initialize()
+    with database.connect() as conn, conn:
+        org = create_organization(conn, "Acme")
+        admin = create_user(conn, org, "admin", password_hash=hash_password("admin123"))
+        assign_role(conn, admin, "builtin:platform_admin")
+
+    with TestClient(create_app(config)) as client:
+        login = client.post(
+            "/auth/local/login",
+            json={"org": "Acme", "username": "admin", "password": "admin123"},
+        )
+        token = login.json()["token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        me = client.get("/auth/me", headers=headers)
+        assert me.status_code == 200
+        license_state = me.json()["license"]
+        assert license_state["phase"] == "trial"
+        assert license_state["usable"] is True
+        assert license_state["valid_until"] == license_state["grace_until"]
+        assert "password" not in license_state
+
+        summary = client.get("/license/summary", headers=headers)
+        assert summary.status_code == 200
+        assert summary.json()["phase"] == "trial"
+
+        # Move the install date past the 30-day trial without touching the session.
+        expired_install = (date.today() - timedelta(days=60)).isoformat()
+        with database.connect() as conn, conn:
+            conn.execute(
+                "UPDATE app_state SET value = ? WHERE key = 'installed_at'",
+                (expired_install,),
+            )
+
+        # Identity still explains why: expired license is visible, not a 401 lockout.
+        me = client.get("/auth/me", headers=headers)
+        assert me.status_code == 200
+        assert me.json()["license"]["phase"] == "expired"
+        assert me.json()["license"]["usable"] is False
+
+        # Refresh and business APIs are refused for the still-authenticated session.
+        refused_refresh = client.post("/auth/refresh", headers=headers)
+        assert refused_refresh.status_code == 403
+        assert "许可不可用" in refused_refresh.json()["detail"]
+        refused_api = client.get("/quota/me", headers=headers)
+        assert refused_api.status_code == 403
+        assert "许可不可用" in refused_api.json()["detail"]
+
+        # Platform admins can still read the license to renew it.
+        status = client.get("/license/status", headers=headers)
+        assert status.status_code == 200
+        assert status.json()["phase"] == "expired"
+        assert client.get("/health").status_code == 200

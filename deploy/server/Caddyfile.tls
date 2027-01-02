@@ -1,0 +1,50 @@
+# LingGenAI enterprise server — TLS edge (default).
+#
+# Single public port pair (80 for ACME/redirect, 443 for everything else).
+# Set SITE_ADDRESS to the real hostname so Caddy obtains a valid certificate;
+# the default localhost gets a self-signed internal certificate. Cross-site
+# browser requests are refused (Sec-Fetch-Site), /api/* is the only non-static
+# surface, and the SPA falls back to index.html for client-side routing.
+{
+	admin off
+	persist_config off
+}
+
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		-Server
+	}
+
+	@foreign header Sec-Fetch-Site cross-site
+	handle @foreign {
+		respond 403
+	}
+
+	handle_path /api/* {
+		reverse_proxy {$CONTROL_UPSTREAM:control-plane:8000}
+	}
+
+	# Hashed build assets are content-addressed: cache forever, and 404 when
+	# absent instead of falling back to index.html (a stale cached HTML must
+	# fail visibly, not boot a module that no longer exists).
+	handle /assets/* {
+		root * {$CONSOLE_ROOT:/srv}
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# index.html always revalidates so a new release's asset hashes take
+	# effect on the very next load.
+	handle {
+		root * {$CONSOLE_ROOT:/srv}
+		try_files {path} /index.html
+		header Cache-Control "no-cache"
+		file_server
+	}
+}

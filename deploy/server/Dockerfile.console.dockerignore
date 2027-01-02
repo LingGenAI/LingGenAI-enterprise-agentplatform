@@ -1,0 +1,4 @@
+*
+!apps/console/dist
+!apps/console/dist/**
+!deploy/server/Caddyfile.tls

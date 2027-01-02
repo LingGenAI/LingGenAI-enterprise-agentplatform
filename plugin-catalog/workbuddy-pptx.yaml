@@ -1,0 +1,17 @@
+name: workbuddy-pptx
+repo: https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform
+sha: 47810dca831c0e159bad1d650f4fa80be12b6bd5
+subdir: market/plugins/workbuddy-pptx
+description: "演示文稿设计与制作：年度总结、趋势分析、品牌分析、方案汇报（对标 WorkBuddy 内置插件 workbuddy-pptx）。"
+maintainer: LingGenAI
+tier: community
+category: tools
+readme: false
+docs_url: https://github.com/LingGenAI/LingGenAI-enterprise-agentplatform
+version: "1.0.0"
+platforms: [linux, macos, windows]
+capabilities:
+  provides_tools: []
+  provides_hooks: []
+  provides_middleware: []
+  requires_env: []

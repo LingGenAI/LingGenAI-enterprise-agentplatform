@@ -554,7 +554,7 @@ test('bundled payload uses storePython + ticketEnv and keeps backend env parity'
   expect(inv.env.HERMES_HOME).toBe(path.join(tmpDir, 'hermes-home'))
   expect(inv.env.HERMES_RUNTIME_DIR).toBe(payload.toolsDir)
   expect(inv.env.PYTHONPATH).toBe(payloadPythonPath(payload))
-  expect(inv.env.PYTHONPYCACHEPREFIX).toBe(path.posix.join(userHome, '.cache', 'hermes-pycache'))
+  expect(inv.env.PYTHONPYCACHEPREFIX).toBe(path.posix.join(userHome, '.cache', 'linggen-agent-pycache'))
   expect(inv.env.GATEWAY_ON_ALL_ADAPTERS_DOWN).toBe('stay_alive')
   expect(inv.env.PATH).toContain('/custom/bin')
   expect(inv.env.HERMES_DESKTOP_DEV_SERVER).toBeUndefined()

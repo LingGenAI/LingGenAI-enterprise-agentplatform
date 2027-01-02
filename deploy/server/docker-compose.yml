@@ -1,0 +1,80 @@
+name: linggen-enterprise-server
+
+# V1 private single-node deployment: TLS edge + console SPA + control plane.
+# Only 80/443 are published; the control plane stays on the internal network.
+# Copy .env.example to .env and set EAP_CREDENTIAL_ENCRYPTION_KEY before starting.
+
+services:
+  control-plane:
+    build:
+      context: ../..
+      dockerfile: deploy/server/Dockerfile.control-plane
+    image: linggen/enterprise-control-plane:0.21.0
+    restart: unless-stopped
+    environment:
+      EAP_DATABASE_PATH: /var/lib/linggen/control_plane.db
+      EAP_HOST: 0.0.0.0
+      EAP_PORT: 8000
+      EAP_LOCAL_LOGIN_ENABLED: ${EAP_LOCAL_LOGIN_ENABLED:-true}
+      EAP_SESSION_TTL_SECONDS: ${EAP_SESSION_TTL_SECONDS:-28800}
+      EAP_TRIAL_REGISTRATION_ENABLED: ${EAP_TRIAL_REGISTRATION_ENABLED:-true}
+      EAP_TRIAL_DAYS: ${EAP_TRIAL_DAYS:-14}
+      EAP_TRIAL_SWEEP_INTERVAL_SECONDS: ${EAP_TRIAL_SWEEP_INTERVAL_SECONDS:-3600}
+      EAP_LOGIN_LOCKOUT_THRESHOLD: ${EAP_LOGIN_LOCKOUT_THRESHOLD:-5}
+      EAP_LOGIN_LOCKOUT_WINDOW_SECONDS: ${EAP_LOGIN_LOCKOUT_WINDOW_SECONDS:-900}
+      EAP_PASSWORD_MIN_LENGTH: ${EAP_PASSWORD_MIN_LENGTH:-12}
+      EAP_ALLOWED_ORIGINS: ${EAP_ALLOWED_ORIGINS:-}
+      EAP_METRICS_ENABLED: ${EAP_METRICS_ENABLED:-true}
+      EAP_CREDENTIAL_ENCRYPTION_KEY: ${EAP_CREDENTIAL_ENCRYPTION_KEY:?set it in .env (python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())")}
+      EAP_LICENSE_PUBLIC_KEY_PATH: ${EAP_LICENSE_PUBLIC_KEY_PATH:-}
+      EAP_BOOTSTRAP_ORG: ${EAP_BOOTSTRAP_ORG:-默认组织}
+      EAP_BOOTSTRAP_ADMIN_USERNAME: ${EAP_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      EAP_BOOTSTRAP_ADMIN_PASSWORD: ${EAP_BOOTSTRAP_ADMIN_PASSWORD:-}
+      EAP_OIDC_ISSUER: ${EAP_OIDC_ISSUER:-}
+      EAP_OIDC_CLIENT_ID: ${EAP_OIDC_CLIENT_ID:-}
+      EAP_OIDC_CLIENT_SECRET: ${EAP_OIDC_CLIENT_SECRET:-}
+      EAP_OIDC_REDIRECT_URI: ${EAP_OIDC_REDIRECT_URI:-}
+      EAP_OIDC_AUTHORIZATION_ENDPOINT: ${EAP_OIDC_AUTHORIZATION_ENDPOINT:-}
+      EAP_OIDC_TOKEN_ENDPOINT: ${EAP_OIDC_TOKEN_ENDPOINT:-}
+      EAP_OIDC_JWKS_URI: ${EAP_OIDC_JWKS_URI:-}
+      EAP_LDAP_URL: ${EAP_LDAP_URL:-}
+      EAP_LDAP_BASE_DN: ${EAP_LDAP_BASE_DN:-}
+      EAP_LDAP_BIND_DN: ${EAP_LDAP_BIND_DN:-}
+      EAP_LDAP_BIND_PASSWORD: ${EAP_LDAP_BIND_PASSWORD:-}
+      EAP_LDAP_USER_DN_TEMPLATE: ${EAP_LDAP_USER_DN_TEMPLATE:-}
+      EAP_LDAP_USER_ATTRIBUTE: ${EAP_LDAP_USER_ATTRIBUTE:-uid}
+      EAP_LDAP_GROUP_ATTRIBUTE: ${EAP_LDAP_GROUP_ATTRIBUTE:-memberOf}
+      EAP_LDAP_ROLE_MAP: ${EAP_LDAP_ROLE_MAP:-}
+      EAP_LDAP_DEFAULT_ROLE: ${EAP_LDAP_DEFAULT_ROLE:-user}
+      EAP_LDAP_DEFAULT_ORG: ${EAP_LDAP_DEFAULT_ORG:-}
+      EAP_LDAP_CA_CERT_PATH: ${EAP_LDAP_CA_CERT_PATH:-}
+      EAP_LDAP_TIMEOUT_SECONDS: ${EAP_LDAP_TIMEOUT_SECONDS:-5}
+    volumes:
+      - eap-data:/var/lib/linggen
+    expose:
+      - "8000"
+
+  console:
+    build:
+      context: ../..
+      dockerfile: deploy/server/Dockerfile.console
+    image: linggen/enterprise-server:0.21.0
+    restart: unless-stopped
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      CONTROL_UPSTREAM: control-plane:8000
+      CONSOLE_ROOT: /srv
+    volumes:
+      # Keeps Caddy's local CA root stable across container recreation, so a
+      # once-trusted self-signed deployment stays trusted after upgrades.
+      - caddy-data:/data
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+
+volumes:
+  eap-data:
+  caddy-data:

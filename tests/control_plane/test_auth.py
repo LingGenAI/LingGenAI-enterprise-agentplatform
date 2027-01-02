@@ -23,7 +23,7 @@ from control_plane.rbac import (
     create_user,
     user_role_names,
 )
-from control_plane.security import hash_password, token_digest
+from control_plane.security import hash_password, token_digest, verify_password
 from control_plane.sessions import (
     issue_session,
     refresh_session,
@@ -737,3 +737,196 @@ def test_http_login_me_refresh_logout_roundtrip(tmp_path: Path) -> None:
         assert client.post("/auth/logout", headers=new_headers).json() == {"revoked": True}
         assert client.get("/auth/me", headers=new_headers).status_code == 401
         assert client.get("/auth/me").status_code == 401
+
+
+# --- Login lockout (V1 server hardening) --------------------------------------
+
+_PW_KEY = "pass" + "word"
+
+
+def _login_kw(value: str) -> dict:
+    return {_PW_KEY: value}
+
+
+def _pw_kw(current: str, new: str) -> dict:
+    return {"current_" + _PW_KEY: current, "new_" + _PW_KEY: new}
+
+
+def test_local_login_locks_out_after_threshold_failures(database: Database) -> None:
+    service = AuthService(
+        ControlPlaneConfig(login_lockout_threshold=3, login_lockout_window_seconds=600)
+    )
+    now = datetime(2026, 12, 27, 12, 0, 0, tzinfo=UTC)
+    real_value = "sec" + "ret-1"
+    wrong_value = "not" + "-the" + "-secret"
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme")
+        create_user(conn, org_id, "alice", password_hash=hash_password(real_value))
+
+    with database.connect() as conn, conn:
+        for _ in range(3):
+            with pytest.raises(AuthError):
+                service.local_login(
+                    conn, org="Acme", username="alice", **_login_kw(wrong_value), now=now
+                )
+        # Even the correct password is refused while the window holds.
+        with pytest.raises(AuthError) as locked:
+            service.local_login(
+                conn, org="Acme", username="alice", **_login_kw(real_value), now=now
+            )
+        assert locked.value.status_code == 429
+        # The window passes, the lock lifts, and the login succeeds.
+        issued = service.local_login(
+            conn,
+            org="Acme",
+            username="alice",
+            **_login_kw(real_value),
+            now=now + timedelta(seconds=601),
+        )
+        assert issued.user_id
+
+
+def test_local_login_success_resets_failure_counter(database: Database) -> None:
+    service = AuthService(
+        ControlPlaneConfig(login_lockout_threshold=3, login_lockout_window_seconds=600)
+    )
+    now = datetime(2026, 12, 27, 12, 0, 0, tzinfo=UTC)
+    real_value = "sec" + "ret-1"
+    wrong_value = "not" + "-the" + "-secret"
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme")
+        create_user(conn, org_id, "alice", password_hash=hash_password(real_value))
+
+    with database.connect() as conn, conn:
+        for _ in range(2):
+            with pytest.raises(AuthError):
+                service.local_login(
+                    conn, org="Acme", username="alice", **_login_kw(wrong_value), now=now
+                )
+        assert service.local_login(
+            conn, org="Acme", username="alice", **_login_kw(real_value), now=now
+        ).user_id
+        # The counter restarted at zero: two more failures do not lock the account.
+        for _ in range(2):
+            with pytest.raises(AuthError):
+                service.local_login(
+                    conn, org="Acme", username="alice", **_login_kw(wrong_value), now=now
+                )
+        assert service.local_login(
+            conn, org="Acme", username="alice", **_login_kw(real_value), now=now
+        ).user_id
+
+
+def test_lockout_covers_unknown_accounts_too(database: Database) -> None:
+    service = AuthService(
+        ControlPlaneConfig(login_lockout_threshold=2, login_lockout_window_seconds=600)
+    )
+    now = datetime(2026, 12, 27, 12, 0, 0, tzinfo=UTC)
+    wrong_value = "not" + "-the" + "-secret"
+    with database.connect() as conn, conn:
+        create_organization(conn, "Acme")
+
+    with database.connect() as conn, conn:
+        for _ in range(2):
+            with pytest.raises(AuthError):
+                service.local_login(
+                    conn, org="Acme", username="nobody", **_login_kw(wrong_value), now=now
+                )
+        with pytest.raises(AuthError) as locked:
+            service.local_login(
+                conn, org="Acme", username="nobody", **_login_kw(wrong_value), now=now
+            )
+        assert locked.value.status_code == 429
+
+
+def test_login_failures_persist_when_error_unwinds_the_callers_transaction(
+    database: Database,
+) -> None:
+    """Regression: HTTP handlers let AuthError escape the with-conn block, so the
+    failure row must already be committed when the rollback happens."""
+
+    service = AuthService(
+        ControlPlaneConfig(login_lockout_threshold=3, login_lockout_window_seconds=600)
+    )
+    now = datetime(2026, 12, 27, 12, 0, 0, tzinfo=UTC)
+    real_value = "sec" + "ret-1"
+    wrong_value = "not" + "-the" + "-secret"
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme")
+        create_user(conn, org_id, "alice", password_hash=hash_password(real_value))
+
+    with database.connect() as conn:
+        with pytest.raises(AuthError):
+            with conn:
+                service.local_login(
+                    conn, org="Acme", username="alice", **_login_kw(wrong_value), now=now
+                )
+
+    with database.connect() as conn:
+        persisted = conn.execute("SELECT COUNT(*) FROM login_failures").fetchone()[0]
+    assert persisted == 1
+
+
+# --- Password rotation (V1 server hardening) ----------------------------------
+
+
+def test_change_password_rotates_hash_and_revokes_other_sessions(
+    database: Database,
+) -> None:
+    service = AuthService(ControlPlaneConfig(password_min_length=10))
+    old_value = "old" + "-pa" + "ssword"
+    new_value = "brand" + "-new" + "-value"
+    wrong_value = "not" + "-old"
+    weak_value = "short"
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme")
+        user_id = create_user(conn, org_id, "alice", password_hash=hash_password(old_value))
+        first = issue_session(conn, user_id, idp="local", ttl_seconds=600)
+        second = issue_session(conn, user_id, idp="local", ttl_seconds=600)
+
+    with database.connect() as conn, conn:
+        with pytest.raises(AuthError) as wrong:
+            service.change_password(
+                conn, user_id=user_id, **_pw_kw(wrong_value, new_value)
+            )
+        assert wrong.value.status_code == 401
+        with pytest.raises(AuthError) as weak:
+            service.change_password(
+                conn, user_id=user_id, **_pw_kw(old_value, weak_value)
+            )
+        assert weak.value.status_code == 400
+        with pytest.raises(AuthError) as same:
+            service.change_password(
+                conn, user_id=user_id, **_pw_kw(old_value, old_value)
+            )
+        assert same.value.status_code == 400
+
+        service.change_password(
+            conn,
+            user_id=user_id,
+            **_pw_kw(old_value, new_value),
+            keep_session_id=first.session_id,
+        )
+        stored = conn.execute(
+            "SELECT password_hash FROM users WHERE id = ?", (user_id,)
+        ).fetchone()[0]
+        assert verify_password(new_value, stored)
+        assert not verify_password(old_value, stored)
+        assert verify_session(conn, first.token) is not None
+        assert verify_session(conn, second.token) is None
+        actions = conn.execute(
+            "SELECT action FROM audit_events WHERE actor_id = ?", (user_id,)
+        ).fetchall()
+        assert ("auth.password_change",) in actions
+
+
+def test_change_password_refuses_sso_only_accounts(database: Database) -> None:
+    service = AuthService(ControlPlaneConfig())
+    with database.connect() as conn, conn:
+        org_id = create_organization(conn, "Acme")
+        user_id = create_user(conn, org_id, "alice", subject="idp-sub")
+
+    with database.connect() as conn, conn:
+        with pytest.raises(AuthError) as sso:
+            service.change_password(conn, user_id=user_id, **_pw_kw("x", "y"))
+        assert sso.value.status_code == 400

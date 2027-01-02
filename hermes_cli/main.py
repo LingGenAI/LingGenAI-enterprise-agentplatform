@@ -277,6 +277,7 @@ from hermes_cli.subcommands.webhook import build_webhook_parser
 from hermes_cli.subcommands.hooks import build_hooks_parser
 from hermes_cli.subcommands.doctor import build_doctor_parser
 from hermes_cli.subcommands.verify import build_verify_parser
+from hermes_cli.subcommands.enterprise import build_enterprise_parser
 from hermes_cli.subcommands.security import build_security_parser
 from hermes_cli.subcommands.approvals import build_approvals_parser
 from hermes_cli.subcommands.agents import build_agents_parser
@@ -1920,6 +1921,13 @@ def cmd_verify(args):
     sys.exit(run_verify_command(args))
 
 
+def cmd_enterprise(args):
+    """Sync the enterprise control plane's model gateway into this install."""
+    from hermes_cli.enterprise_cmd import run_enterprise_command
+
+    sys.exit(run_enterprise_command(args))
+
+
 def cmd_security(args):
     """Dispatch `hermes security <subcmd>`."""
     sub = getattr(args, "security_command", None)
@@ -2473,6 +2481,7 @@ _BUILTIN_SUBCOMMANDS = frozenset(
         "webhook", "whatsapp", "whatsapp-cloud", "worktree", "chat", "secrets", "security",
         "browser",
         "verify",
+        "enterprise",
         # Plugin commands missing from top-level --help is an accepted trade-off.
         "help",
     }
@@ -3052,6 +3061,7 @@ def _build_cli_parser():
     build_hooks_parser(subparsers, cmd_hooks=cmd_hooks)
     build_doctor_parser(subparsers, cmd_doctor=cmd_doctor)
     build_verify_parser(subparsers, cmd_verify=cmd_verify)
+    build_enterprise_parser(subparsers, cmd_enterprise=cmd_enterprise)
     build_security_parser(subparsers, cmd_security=cmd_security)
     build_approvals_parser(subparsers, cmd_approvals=cmd_approvals)
     build_agents_parser(subparsers)

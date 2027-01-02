@@ -1,6 +1,7 @@
 import { useStore } from '@nanostores/react'
 import { type ReactElement, useEffect, useState } from 'react'
 
+import { EnterpriseAccountSection } from '@/components/enterprise-auth/enterprise-account-section'
 import { Button } from '@/components/ui/button'
 import {
   UpdateStatusCard,
@@ -132,6 +133,7 @@ function AppUpdatesSettings({ includeUninstall }: AppUpdatesSettingsProps): Reac
           </>
         )}
         {version && <VersionDetails target={detailsTarget} version={version} />}
+        <EnterpriseAccountSection />
         {includeUninstall && <UninstallSection />}
       </div>
     </SettingsContent>
@@ -188,6 +190,7 @@ function RedesignAbout({ clientOwned, includeUninstall, remote, showBackend, ver
             <VersionDetails showVersions={false} target={detailsTarget} version={version} />
           </SettingsDisclosure>
         )}
+        <EnterpriseAccountSection />
         {includeUninstall && <UninstallSection />}
       </SettingsOverview>
     </SettingsContent>
@@ -280,7 +283,7 @@ function AppVersionRow({ clientOwned, separateGateway, version }: AppVersionRowP
   )
 }
 
-/** This computer's LingGenAI-enterprise-agent-platform, when it is a different build from the desktop app.
+/** This computer's LingGen Agent, when it is a different build from the desktop app.
  *  Its update is the desktop app's update on a local connection, so this row is version-only. */
 function LocalAgentVersionRow({ version }: { version: DesktopVersionInfo | null }): ReactElement | null {
   const { t } = useI18n()

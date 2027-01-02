@@ -49,7 +49,7 @@
  *   - electronPlatformName: 'win32' | 'darwin' | 'linux'
  *   - arch:                 Arch enum (0=ia32, 1=x64, 2=armv7l, 3=arm64, 4=universal)
  */
-import { existsSync, rmSync, renameSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, renameSync } from 'node:fs'
 import path from 'node:path'
 import { Arch } from 'electron-builder'
 import { copyNativeInputs } from './prepared-native-deps.mjs'
@@ -112,8 +112,31 @@ export function preserveRollbackBackup(appOutDir, productExeName = 'Hermes.exe')
   }
 }
 
+/** Fail before touching the previous output: packaging cannot change the identity baked at compile time.
+ * @param {string} app @param {string} version @param {string | undefined} home
+ */
+export function verifyLingGenBuild(app, version, home) {
+  const stamp = JSON.parse(readFileSync(path.join(app, 'build/install-stamp.json'), 'utf8'))
+  const receipt = JSON.parse(readFileSync(path.join(app, 'dist/hermes-build.json'), 'utf8'))
+  if (home !== '.linggen-agent' || stamp.payload !== 'bundled' || stamp.runtime?.commands?.hermes !== 'bin/linggen') {
+    throw new Error('LingGen isolation check failed: compile and package with HERMES_DESKTOP_VARIANT=bundled')
+  }
+  if (!stamp.builtAt || receipt.stampClock !== stamp.builtAt || receipt.product !== 'desktop') {
+    throw new Error('Stale desktop build: compile again with this install stamp')
+  }
+  if (!version || version === '0.0.0' || version !== stamp.displayVersion) {
+    throw new Error('LingGen version mismatch: set the payload version and extraMetadata.version together')
+  }
+}
+
 /** @param {import("app-builder-lib").BeforePackContext} context @returns {Promise<void>} */
 export default async function beforePack(context) {
+  if (context?.electronPlatformName === 'darwin' && process.env.HERMES_DESKTOP_VARIANT === 'bundled' &&
+      context.packager?.appInfo?.id === 'com.linggenai.agent') {
+    const { default: identity } = await import('../product-identity.cjs')
+    verifyLingGenBuild(context.packager.projectDir, context.packager.appInfo.version, identity.hermesHomeDir)
+    console.log('[before-pack] LingGen isolated home and version verified')
+  }
   const appOutDir = context && context.appOutDir
   const platformName = context && context.electronPlatformName
   try {

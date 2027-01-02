@@ -1,4 +1,5 @@
 name: wecom
+title: 企业微信
 repo: https://github.com/NousResearch/hermes-labs-plugins
 sha: 49f0c0fa124107ab6e672dfe187ddd669f648bd6
 subdir: wecom
@@ -12,7 +13,7 @@ description: 'WeCom (Enterprise WeChat) gateway platforms: the wecom AI Bot send
   its local port only when its corp credentials are configured. Credentials come from Hermes for the active profile
   (its scoped secrets); the plugin opens no credential file itself.'
 maintainer: NousResearch
-tier: community
+tier: official
 category: platform
 requires_hermes: ">=0.23.2"
 version: "2.0.1"
