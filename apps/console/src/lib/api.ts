@@ -16,10 +16,13 @@ export function baseUrl(): string {
   const injected = (import.meta.env?.VITE_CONTROL_PLANE_URL ?? "") as string;
   if (injected) return injected.replace(/\/$/, "");
   try {
-    return (localStorage.getItem(URL_KEY) ?? "").replace(/\/$/, "");
+    const stored = localStorage.getItem(URL_KEY);
+    if (stored) return stored.replace(/\/$/, "");
   } catch {
-    return "";
+    /* localStorage 不可用时回落到同源 /api */
   }
+  // 管理台由 Caddy 同源托管并把 /api/* 反向代理到控制面。
+  return "/api";
 }
 
 export function getToken(): string {
@@ -79,18 +82,169 @@ export async function api<T>(
   return (await response.json()) as T;
 }
 
+/** 上传原始字节体（技能包 ZIP），返回 JSON 响应。 */
+export async function apiUpload<T>(path: string, body: Blob, contentType: string): Promise<T> {
+  const token = getToken();
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl()}${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": contentType,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body,
+    });
+  } catch {
+    throw new ApiError(0, "控制面服务不可达，请检查网络或联系管理员");
+  }
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      (typeof detail?.detail === "string" && detail.detail) || `请求失败（${response.status}）`,
+    );
+  }
+  return (await response.json()) as T;
+}
+
+/** 下载二进制响应（技能包 ZIP）。 */
+export async function apiDownload(path: string): Promise<Blob> {
+  const token = getToken();
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl()}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    throw new ApiError(0, "控制面服务不可达，请检查网络或联系管理员");
+  }
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      (typeof detail?.detail === "string" && detail.detail) || `请求失败（${response.status}）`,
+    );
+  }
+  return await response.blob();
+}
+
 export interface SessionInfo {
   user_id: string;
   username: string;
   org_id: string;
   idp: string;
   roles: string[];
+  must_change_password: boolean;
 }
 
-export const loginLocal = (org: string, username: string, password: string) =>
-  api<{ token: string }>("POST", "/auth/local/login", { org, username, password });
+export interface AuthMethods {
+  local_login_enabled: boolean;
+  ldap: boolean;
+  oidc: boolean;
+  ldap_default_org: string;
+}
+
+export const fetchAuthMethods = () => api<AuthMethods>("GET", "/auth/methods");
+export const loginLocal = (org: string, username: string, password: string, otp = "") =>
+  api<{ token: string }>("POST", "/auth/local/login", { org, username, password, otp });
+export const loginLdap = (org: string, username: string, password: string, otp = "") =>
+  api<{ token: string }>("POST", "/auth/ldap/login", { org, username, password, otp });
+
+export interface TotpStatus {
+  enabled: boolean;
+  pending: boolean;
+}
+
+export interface TotpEnrollment {
+  secret: string;
+  otpauth_uri: string;
+  issuer: string;
+  account: string;
+}
+
+export const getTotpStatus = () => api<TotpStatus>("GET", "/me/totp");
+export const enrollTotp = () => api<TotpEnrollment>("POST", "/me/totp/enroll");
+export const verifyTotp = (code: string) =>
+  api<{ enabled: boolean }>("POST", "/me/totp/verify", { code });
+export const disableTotp = (code: string) =>
+  api<{ enabled: boolean }>("POST", "/me/totp/disable", { code });
+
+export interface ClientRelease {
+  id: string;
+  version: string;
+  status: string;
+  canary_percent: number;
+  notes: string;
+  download_url: string;
+  sha256: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ClientVersionPoint {
+  version: string;
+  count: number;
+  below_min: boolean;
+}
+
+export interface ClientVersionSummary {
+  devices_total: number;
+  devices_below_min: number;
+  by_version: ClientVersionPoint[];
+  unknown_version?: number;
+}
+
+export interface ClientVersionGovernance {
+  releases: ClientRelease[];
+  policy: { min_supported_version: string };
+  summary: ClientVersionSummary;
+}
+
+export const getClientVersions = () =>
+  api<ClientVersionGovernance>("GET", "/client-releases");
+export const createClientRelease = (input: {
+  version: string;
+  notes?: string;
+  download_url?: string;
+  sha256?: string;
+}) => api<{ release: ClientRelease }>("POST", "/client-releases", input);
+export const updateClientRelease = (
+  id: string,
+  input: { notes?: string; download_url?: string; sha256?: string },
+) => api<{ release: ClientRelease }>("POST", `/client-releases/${id}`, input);
+export const setClientReleaseStatus = (
+  id: string,
+  input: { status: string; canary_percent?: number },
+) =>
+  api<{ release: ClientRelease; demoted: string[] }>(
+    "POST",
+    `/client-releases/${id}/status`,
+    input,
+  );
+export const setClientVersionPolicy = (minSupportedVersion: string) =>
+  api<{ min_supported_version: string }>("POST", "/client-version-policy", {
+    min_supported_version: minSupportedVersion,
+  });
 export const fetchMe = () => api<SessionInfo>("GET", "/auth/me");
 export const logout = () => api<{ revoked: boolean }>("POST", "/auth/logout", {});
+export const changePassword = (current: string, next: string) =>
+  api<{ changed: boolean }>("POST", "/auth/password", {
+    current_password: current,
+    new_password: next,
+  });
+
+export interface Device {
+  id: string;
+  name: string;
+  platform: string;
+  status: string;
+  paired_at: string;
+  last_seen_at: string | null;
+}
+
+export const listDevices = () => api<{ devices: Device[] }>("GET", "/devices");
+export const revokeDevice = (id: string) => api("POST", `/devices/${encodeURIComponent(id)}/revoke`, {});
 
 export const listOrgs = () => api<{ organizations: Org[] }>("GET", "/orgs");
 export const createOrg = (name: string) => api("POST", "/orgs", { name });
@@ -124,6 +278,36 @@ export const searchAudit = (params: Record<string, string>) =>
   );
 export const auditIntegrity = () =>
   api<{ ok: boolean; checked: number; broken_event_id: string | null }>("GET", "/audit/integrity");
+
+/** 导出审计 NDJSON（V1.2 C5）：按哈希链顺序逐行下载，含 prev_hash / hash。 */
+export async function exportAuditEvents(params: Record<string, string>): Promise<number> {
+  const query = new URLSearchParams(params).toString();
+  const token = getToken();
+  const headers: Record<string, string> = token
+    ? { Authorization: `Bearer ${token}` }
+    : {};
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl()}/audit/export${query ? `?${query}` : ""}`, { headers });
+  } catch {
+    throw new ApiError(0, "控制面服务不可达，请检查网络或联系管理员");
+  }
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    throw new ApiError(
+      response.status,
+      (typeof detail?.detail === "string" && detail.detail) || `请求失败（${response.status}）`,
+    );
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "audit-events.ndjson";
+  anchor.click();
+  URL.revokeObjectURL(url);
+  return Number(response.headers.get("X-Audit-Export-Count") ?? "0");
+}
 
 export const listApprovals = (box: "mine" | "inbox") =>
   api<{ requests: ApprovalItem[] }>("GET", `/approvals?box=${box}`);
@@ -398,6 +582,318 @@ export const revokeDelegation = (delegationId: string) =>
     {},
   );
 
+export const listModels = () => api<{ models: ModelItem[] }>("GET", "/models");
+export const createModel = (input: {
+  name: string;
+  display_name?: string;
+  provider: string;
+  upstream_url: string;
+  upstream_model?: string;
+  visible_roles?: string[];
+  input_price_per_1k?: number | null;
+  output_price_per_1k?: number | null;
+  kind?: string;
+}) => api<{ model_id: string; status: string }>("POST", "/models", input);
+export const updateModel = (
+  id: string,
+  input: {
+    display_name?: string;
+    provider?: string;
+    upstream_url?: string;
+    upstream_model?: string;
+    kind?: string;
+    visible_roles?: string[] | null;
+    input_price_per_1k?: number | null;
+    output_price_per_1k?: number | null;
+  },
+) => api<{ model_id: string; updated: boolean }>("POST", `/models/${id}`, input);
+export const setModelStatus = (id: string, status: string) =>
+  api<{ model_id: string; status: string }>("POST", `/models/${id}/status`, { status });
+
+export const listContextSources = () =>
+  api<{ sources: ContextSourceItem[] }>("GET", "/context-sources");
+export const createContextSource = (input: {
+  name: string;
+  kind: string;
+  endpoint_url?: string;
+  secret?: string | null;
+  options?: Record<string, unknown> | null;
+  visible_roles?: string[];
+}) => api<{ source_id: string; status: string }>("POST", "/context-sources", input);
+export const updateContextSource = (
+  id: string,
+  input: {
+    name?: string;
+    kind?: string;
+    endpoint_url?: string;
+    secret?: string | null;
+    options?: Record<string, unknown> | null;
+    visible_roles?: string[] | null;
+  },
+) => api<{ source_id: string; updated: boolean }>("POST", `/context-sources/${encodeURIComponent(id)}`, input);
+export const setContextSourceStatus = (id: string, status: string) =>
+  api<{ source_id: string; status: string }>(
+    "POST",
+    `/context-sources/${encodeURIComponent(id)}/status`,
+    { status },
+  );
+
+/** 内置知识库文档（V1.1 B9：builtin 知识源的文档入库与删除）。 */
+export interface KbDocumentItem {
+  id: string;
+  source_id: string;
+  title: string;
+  char_count: number;
+  chunk_count: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  semantic_chunks: number;
+}
+export const listKbDocuments = (sourceId: string) =>
+  api<{ source_id: string; source_name: string; documents: KbDocumentItem[] }>(
+    "GET",
+    `/context-sources/${encodeURIComponent(sourceId)}/documents`,
+  );
+export const addKbDocument = (sourceId: string, input: { title: string; text: string }) =>
+  api<{
+    document_id: string;
+    title: string;
+    chunk_count: number;
+    replaced: boolean;
+    semantic_chunks: number;
+    semantic_dim: number;
+    semantic_model: string | null;
+    semantic_error: string | null;
+  }>("POST", `/context-sources/${encodeURIComponent(sourceId)}/documents`, input);
+export const reindexContextSource = (sourceId: string) =>
+  api<{
+    source_id: string;
+    chunks: number;
+    semantic_chunks: number;
+    semantic_dim: number;
+    semantic_model: string;
+  }>("POST", `/context-sources/${encodeURIComponent(sourceId)}/reindex`);
+export const importKbDocument = (
+  sourceId: string,
+  input: { filename: string; content_base64: string; title?: string },
+) =>
+  api<{
+    document_id: string;
+    title: string;
+    filename: string;
+    format: string;
+    char_count: number;
+    chunk_count: number;
+    replaced: boolean;
+    semantic_chunks: number;
+    semantic_dim: number;
+    semantic_model: string | null;
+    semantic_error: string | null;
+  }>("POST", `/context-sources/${encodeURIComponent(sourceId)}/documents/import`, input);
+export const deleteKbDocument = (sourceId: string, documentId: string) =>
+  api<{ source_id: string; document_id: string; deleted: boolean }>(
+    "POST",
+    `/context-sources/${encodeURIComponent(sourceId)}/documents/${encodeURIComponent(documentId)}/delete`,
+  );
+
+/** 文档预览（V1.2 C6）：按 offset/limit 分页返回正文窗口。 */
+export interface KbDocumentPreview extends KbDocumentItem {
+  offset: number;
+  limit: number;
+  total_chars: number;
+  text: string;
+  has_more: boolean;
+  next_offset: number | null;
+}
+export const previewKbDocument = (sourceId: string, documentId: string, offset = 0, limit = 2000) =>
+  api<KbDocumentPreview>(
+    "GET",
+    `/context-sources/${encodeURIComponent(sourceId)}/documents/${encodeURIComponent(documentId)}/preview?${new URLSearchParams({ offset: String(offset), limit: String(limit) })}`,
+  );
+export const reindexKbDocument = (sourceId: string, documentId: string) =>
+  api<{
+    source_id: string;
+    document_id: string;
+    chunks: number;
+    semantic_chunks: number;
+    semantic_dim: number;
+    semantic_model: string;
+  }>(
+    "POST",
+    `/context-sources/${encodeURIComponent(sourceId)}/documents/${encodeURIComponent(documentId)}/reindex`,
+  );
+export interface KbBatchImportItem {
+  ok: boolean;
+  filename: string;
+  document_id?: string;
+  title?: string;
+  format?: string;
+  char_count?: number;
+  chunk_count?: number;
+  replaced?: boolean;
+  semantic_chunks?: number;
+  semantic_dim?: number;
+  semantic_model?: string | null;
+  semantic_error?: string | null;
+  error?: string;
+}
+export const importKbDocumentBatch = (
+  sourceId: string,
+  files: { filename: string; content_base64: string; title?: string }[],
+) =>
+  api<{
+    source_id: string;
+    total: number;
+    succeeded: number;
+    failed: number;
+    results: KbBatchImportItem[];
+  }>("POST", `/context-sources/${encodeURIComponent(sourceId)}/documents/import-batch`, { files });
+
+export const listMcpServers = () => api<{ servers: McpServerItem[] }>("GET", "/mcp-servers");
+export const createMcpServer = (input: {
+  name: string;
+  transport: string;
+  endpoint: string;
+  description?: string;
+  visible_roles?: string[];
+  secret?: string;
+  proxy_mode?: string;
+  read_only_tools?: string[];
+}) => api<{ server_id: string; status: string }>("POST", "/mcp-servers", input);
+export const updateMcpServer = (
+  id: string,
+  input: {
+    name?: string;
+    transport?: string;
+    endpoint?: string;
+    description?: string;
+    visible_roles?: string[] | null;
+    secret?: string | null;
+    proxy_mode?: string;
+    read_only_tools?: string[] | null;
+  },
+) => api<{ server_id: string; updated: boolean }>("POST", `/mcp-servers/${encodeURIComponent(id)}`, input);
+export const setMcpServerStatus = (id: string, status: string) =>
+  api<{ server_id: string; status: string }>("POST", `/mcp-servers/${encodeURIComponent(id)}/status`, {
+    status,
+  });
+
+export const listPresets = () => api<{ presets: AgentPresetItem[] }>("GET", "/presets");
+export const createPreset = (input: {
+  name: string;
+  description?: string;
+  system_prompt?: string;
+  model?: string;
+  skills?: string[];
+  tools?: string[];
+  context_sources?: string[];
+  mcp_servers?: string[];
+  quota_policy_id?: string;
+}) => api<{ preset_id: string; status: string }>("POST", "/presets", input);
+export const updatePreset = (
+  id: string,
+  input: {
+    name?: string;
+    description?: string;
+    system_prompt?: string;
+    model?: string;
+    skills?: string[];
+    tools?: string[];
+    context_sources?: string[];
+    mcp_servers?: string[];
+    quota_policy_id?: string;
+  },
+) => api<{ preset_id: string; updated: boolean }>("POST", `/presets/${encodeURIComponent(id)}`, input);
+export const setPresetStatus = (id: string, status: string) =>
+  api<{ preset_id: string; status: string }>("POST", `/presets/${encodeURIComponent(id)}/status`, {
+    status,
+  });
+export const assignPreset = (id: string, input: { target_type: string; target_id: string }) =>
+  api<{ preset_id: string; target_type: string; target_id: string; assigned: boolean }>(
+    "POST",
+    `/presets/${encodeURIComponent(id)}/assignments`,
+    input,
+  );
+export const unassignPreset = (id: string, input: { target_type: string; target_id: string }) =>
+  api<{ preset_id: string; target_type: string; target_id: string; removed: boolean }>(
+    "POST",
+    `/presets/${encodeURIComponent(id)}/assignments/remove`,
+    input,
+  );
+export const getMyPreset = () =>
+  api<{
+    preset: PresetContent | null;
+    resolved_context_sources?: ResolvedContextSource[];
+    resolved_mcp_servers?: ResolvedMcpServer[];
+    resolved_from: PresetSource | null;
+  }>("GET", "/me/preset");
+
+export const listSkills = () =>
+  api<{ skills: SkillPackageItem[]; pending: string[] }>("GET", "/skills");
+export const uploadSkill = (file: File) =>
+  apiUpload<{
+    skill_id: string;
+    name: string;
+    version: string;
+    version_id: string;
+    sha256: string;
+    size_bytes: number;
+    file_count: number;
+    created: boolean;
+  }>("/skills", file, "application/zip");
+export const setSkillVersion = (id: string, versionId: string) =>
+  api<{ skill_id: string; version_id: string; switched: boolean }>(
+    "POST",
+    `/skills/${encodeURIComponent(id)}/version`,
+    { version_id: versionId },
+  );
+export const setSkillStatus = (id: string, status: string) =>
+  api<{ skill_id: string; status: string }>("POST", `/skills/${encodeURIComponent(id)}/status`, {
+    status,
+  });
+export const bindSkill = (id: string, input: { target_type: string; target_id: string }) =>
+  api<{ skill_id: string; name: string; target_type: string; target_id: string; bound: boolean }>(
+    "POST",
+    `/skills/${encodeURIComponent(id)}/bindings`,
+    input,
+  );
+export const unbindSkill = (id: string, input: { target_type: string; target_id: string }) =>
+  api<{
+    skill_id: string;
+    name: string;
+    target_type: string;
+    target_id: string;
+    removed: boolean;
+  }>("POST", `/skills/${encodeURIComponent(id)}/bindings/remove`, input);
+export const getMySkills = () => api<{ skills: MySkill[] }>("GET", "/me/skills");
+export const downloadMySkill = (name: string) =>
+  apiDownload(`/me/skills/${encodeURIComponent(name)}/download`);
+
+export const listVisibleContextSources = () =>
+  api<{ sources: VisibleContextSource[] }>("GET", "/context/sources");
+export const listContextTools = () => api<{ tools: ContextTool[] }>("GET", "/context/tools");
+
+export const listPats = () => api<{ tokens: PersonalToken[] }>("GET", "/pats");
+export const createPat = (input: { name: string; expires_in_days: number }) =>
+  api<{ id: string; token: string; name: string; scopes: string[]; expires_at: string }>(
+    "POST",
+    "/pats",
+    input,
+  );
+export const revokePat = (id: string) =>
+  api<{ token_id: string; status: string }>("POST", `/pats/${encodeURIComponent(id)}/revoke`, {});
+
+export const listMyCredentials = () =>
+  api<{ credentials: CredentialItem[] }>("GET", "/me/credentials");
+export const createMyCredential = (input: { provider: string; label: string; secret: string }) =>
+  api<{ credential_id: string; status: string }>("POST", "/me/credentials", input);
+export const setMyCredentialStatus = (id: string, status: string) =>
+  api<{ credential_id: string; status: string }>(
+    "POST",
+    `/me/credentials/${encodeURIComponent(id)}/status`,
+    { status },  );
+
 export const licenseStatus = () => api<LicenseState>("GET", "/license/status");
 export const activateLicense = (document: Record<string, unknown>) =>
   api<{ serial_no: string; seats: number }>("POST", "/license/activate", document);
@@ -408,8 +904,11 @@ export interface LicenseState {
   active_users: number;
   serial_no: string | null;
   customer: string | null;
+  edition: string | null;
   expires_at: string | null;
   grace_until: string | null;
+  valid_until: string | null;
+  usable: boolean;
   detail: string;
 }
 
@@ -498,3 +997,311 @@ export interface CredentialItem {
   use_count: number;
   last_used_at: string | null;
 }
+
+export interface PersonalToken {
+  id: string;
+  name: string;
+  scopes: string[];
+  expires_at: string;
+  last_used_at: string | null;
+  created_at: string;
+  status: string;
+}
+
+export interface ModelItem {
+  id: string;
+  name: string;
+  display_name: string;
+  provider: string;
+  upstream_url: string;
+  upstream_model: string;
+  status: string;
+  kind: string;
+  visible_roles: string[];
+  input_price_per_1k: number | null;
+  output_price_per_1k: number | null;
+}
+
+export interface ContextSourceItem {
+  id: string;
+  name: string;
+  kind: string;
+  endpoint_url: string;
+  document_count: number;
+  has_secret: boolean;
+  key_hint: string;
+  options: Record<string, unknown>;
+  visible_roles: string[];
+  status: string;
+  use_count: number;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface McpServerItem {
+  id: string;
+  name: string;
+  transport: string;
+  endpoint: string;
+  description: string;
+  visible_roles: string[];
+  status: string;
+  proxy_mode: string;
+  has_secret: boolean;
+  key_hint: string;
+  read_only_tools: string[];
+  use_count: number;
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface VisibleContextSource {
+  id: string;
+  name: string;
+  kind: string;
+}
+
+export interface ContextTool {
+  id: string;
+  name: string;
+  transport: string;
+  endpoint: string;
+  description: string;
+}
+
+export interface PresetAssignment {
+  target_type: string;
+  target_id: string;
+  target_label: string;
+  assigned_at: string;
+}
+
+export interface AgentPresetItem {
+  id: string;
+  name: string;
+  description: string;
+  system_prompt: string;
+  model: string;
+  skills: string[];
+  tools: string[];
+  context_sources: string[];
+  mcp_servers: string[];
+  quota_policy_id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  assignments: PresetAssignment[];
+}
+
+export interface ResolvedContextSource {
+  id: string;
+  name: string;
+  kind: string;
+}
+
+export interface PresetContent {
+  id: string;
+  name: string;
+  description: string;
+  system_prompt: string;
+  model: string;
+  skills: string[];
+  tools: string[];
+  context_sources: string[];
+  mcp_servers: string[];
+  quota_policy_id: string;
+}
+
+export interface ResolvedMcpServer {
+  id: string;
+  name: string;
+  transport: string;
+  endpoint: string;
+  proxy_mode: string;
+}
+
+export interface PresetSource {
+  target_type: string;
+  target_id: string;
+  target_label: string;
+}
+
+export interface SkillVersionInfo {
+  id: string;
+  version: string;
+  sha256: string;
+  size_bytes: number;
+  file_count: number;
+  created_at: string;
+  is_current: boolean;
+}
+
+export interface SkillBindings {
+  presets: { id: string; name: string }[];
+  users: { id: string; username: string }[];
+}
+
+export interface SkillPackageItem {
+  id: string;
+  name: string;
+  description: string;
+  status: string;
+  current_version: SkillVersionInfo | null;
+  versions: SkillVersionInfo[];
+  bindings: SkillBindings;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MySkill {
+  name: string;
+  description: string;
+  version: string;
+  sha256: string;
+  size_bytes: number;
+  source: string;
+}
+
+
+/** ---- 服务账号与服务令牌（V1.1 B7） ---- */
+
+export interface ServiceAccountRole {
+  id: string;
+  name: string;
+}
+
+export interface ServiceTokenItem {
+  id: string;
+  name: string;
+  scopes: string[];
+  expires_at: string;
+  last_used_at: string | null;
+  created_at: string;
+  status: string;
+}
+
+export interface ServiceAccountItem {
+  id: string;
+  name: string;
+  description: string;
+  status: string;
+  roles: ServiceAccountRole[];
+  tokens: ServiceTokenItem[];
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface IssuedServiceToken {
+  token_id: string;
+  token: string;
+  name: string;
+  scopes: string[];
+  expires_at: string;
+}
+
+export const getServiceAccounts = () =>
+  api<{ accounts: ServiceAccountItem[] }>("GET", "/service-accounts");
+
+export const createServiceAccount = (input: {
+  name: string;
+  description?: string;
+  roles?: string[];
+}) => api<{ service_account_id: string; status: string }>("POST", "/service-accounts", input);
+
+export const updateServiceAccount = (
+  id: string,
+  input: { name?: string; description?: string; roles?: string[] | null },
+) =>
+  api<{ service_account_id: string; updated: boolean }>(
+    "POST",
+    `/service-accounts/${encodeURIComponent(id)}`,
+    input,
+  );
+
+export const setServiceAccountStatus = (id: string, status: string) =>
+  api<{ service_account_id: string; status: string }>(
+    "POST",
+    `/service-accounts/${encodeURIComponent(id)}/status`,
+    { status },
+  );
+
+export const createServiceToken = (
+  id: string,
+  input: { name: string; expires_in_days?: number; scopes?: string[] },
+) =>
+  api<IssuedServiceToken>(
+    "POST",
+    `/service-accounts/${encodeURIComponent(id)}/tokens`,
+    input,
+  );
+
+export const revokeServiceToken = (id: string, tokenId: string) =>
+  api<{ token_id: string; status: string }>(
+    "POST",
+    `/service-accounts/${encodeURIComponent(id)}/tokens/${encodeURIComponent(tokenId)}/revoke`,
+  );
+
+/** ---- 对外 OpenAPI 文档（V1.1 B7） ---- */
+
+export interface OpenApiOperation {
+  summary?: string;
+  description?: string;
+  tags?: string[];
+  security?: Record<string, unknown>[];
+}
+
+export interface OpenApiDocument {
+  openapi: string;
+  info: { title: string; version: string; description?: string };
+  servers?: { url: string; description?: string }[];
+  security?: Record<string, unknown>[];
+  paths: Record<string, Record<string, OpenApiOperation>>;
+}
+
+export const getPublicOpenApi = () =>
+  api<OpenApiDocument>("GET", "/public-api/openapi.json");
+
+
+/** ---- 资源级授权（V1.1 B8） ---- */
+
+export interface ResourceGrantItem {
+  id: string;
+  principal_type: string;
+  principal_id: string;
+  principal_label: string;
+  level: string;
+  granted_by: string | null;
+  created_at: string;
+  expires_at: string | null;
+  expired: boolean;
+}
+
+export interface ResourceGrantList {
+  resource_type: string;
+  resource_id: string;
+  grants: ResourceGrantItem[];
+}
+
+export interface ResourceGrantInput {
+  resource_type: string;
+  resource_id: string;
+  principal_type: string;
+  principal_id: string;
+}
+
+export const listResourceGrants = (resourceType: string, resourceId: string) =>
+  api<ResourceGrantList>(
+    "GET",
+    `/resource-grants?resource_type=${encodeURIComponent(resourceType)}&resource_id=${encodeURIComponent(resourceId)}`,
+  );
+
+export const createResourceGrant = (
+  input: ResourceGrantInput & { level: string; expires_at?: string | null },
+) => api<{ grant_id: string; grant: ResourceGrantItem | null }>("POST", "/resource-grants", input);
+
+export const revokeResourceGrant = (input: ResourceGrantInput) =>
+  api<{ resource_type: string; resource_id: string; revoked: boolean }>(
+    "POST",
+    "/resource-grants/revoke",
+    input,
+  );

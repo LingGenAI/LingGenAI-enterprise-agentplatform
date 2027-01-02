@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { auditIntegrity, baseUrl, getToken, searchAudit, type AuditEvent } from "@/lib/api";
+import { auditIntegrity, baseUrl, exportAuditEvents, getToken, searchAudit, type AuditEvent } from "@/lib/api";
 import { DataTable, ErrorNote, Field, PageHeader } from "@/components/common";
 import { useAuthError } from "./use-auth-error";
 
-/** 审计日志：检索（含发起方）、哈希链完整性校验、导出 CSV。 */
-export default function AuditPage() {
+/** 审计日志：检索（含发起方）、哈希链完整性校验、CSV 与 NDJSON 导出。 */export default function AuditPage() {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [action, setAction] = useState("");
   const [initiatorType, setInitiatorType] = useState("");
   const [agentId, setAgentId] = useState("");
   const [integrity, setIntegrity] = useState<string>("");
-  const { error, run } = useAuthError();
+  const { error, run, loading } = useAuthError();
 
   const filterParams = useCallback((): Record<string, string> => {
     const params: Record<string, string> = {};
@@ -46,7 +45,13 @@ export default function AuditPage() {
       })
       .catch(() => undefined);
   };
-
+  const exportNdjson = () =>
+    run(async () => {
+      const params: Record<string, string> = {};
+      if (action.trim()) params.action = action.trim();
+      const count = await exportAuditEvents(params);
+      setIntegrity(`已导出 ${count} 条审计事件（audit-events.ndjson，含哈希链字段）`);
+    });
   return (
     <div>
       <PageHeader
@@ -102,14 +107,17 @@ export default function AuditPage() {
           >
             校验哈希链
           </button>
+          <button className="btn secondary" style={{ alignSelf: "end" }} onClick={() => void exportNdjson()}>
+            导出 NDJSON
+          </button>
         </div>
         {integrity && <p className="muted">{integrity}</p>}
       </div>
 
-      <DataTable headers={["时间", "操作人", "事件", "目标", "详情"]}>
+      <DataTable loading={loading} empty={error ? "数据加载失败，请重试" : undefined} headers={["时间", "操作人", "事件", "目标", "详情"]}>
         {events.map((event) => (
           <tr key={event.id}>
-            <td className="muted">{event.ts}</td>
+            <td><time dateTime={event.ts}>{new Date(event.ts).toLocaleString("zh-CN", { hour12: false })}</time></td>
             <td>
               {event.actor_id ?? "—"}
               {typeof event.detail.initiator_type === "string" &&
@@ -118,10 +126,9 @@ export default function AuditPage() {
                     智能体
                   </span>
                 )}
-            </td>
-            <td>{event.action}</td>
+            </td>            <td>{event.action}</td>
             <td className="muted">{event.target ?? "—"}</td>
-            <td className="muted">{JSON.stringify(event.detail)}</td>
+            <td><details><summary>查看详情</summary><pre>{JSON.stringify(event.detail, null, 2)}</pre></details></td>
           </tr>
         ))}
       </DataTable>

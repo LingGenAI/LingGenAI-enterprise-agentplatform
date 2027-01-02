@@ -1,8 +1,19 @@
 import { useEffect, useState } from "react";
-import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router";
-import { fetchMe, fetchNotifications, getToken, listApprovals, logout, type SessionInfo } from "@/lib/api";
-import { canVisit, visibleNav, NAV_ENTRIES } from "@/lib/permissions";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import {
+  clearToken,
+  fetchMe,
+  fetchNotifications,
+  getToken,
+  listApprovals,
+  logout,
+  type SessionInfo,
+} from "@/lib/api";
+import { canVisit, NAV_ENTRIES } from "@/lib/permissions";
+import { ConsoleShell, canViewHome, landing } from "@/components/ConsoleShell";
+import OverviewPage from "@/pages/OverviewPage";
 import LoginPage from "@/pages/LoginPage";
+import PasswordChangePage from "@/pages/PasswordChangePage";
 import OrgsPage from "@/pages/OrgsPage";
 import UsersPage from "@/pages/UsersPage";
 import RolesPage from "@/pages/RolesPage";
@@ -16,6 +27,16 @@ import NotificationsPage from "@/pages/NotificationsPage";
 import UserKeysPage from "@/pages/UserKeysPage";
 import PolicyPage from "@/pages/PolicyPage";
 import CredentialsPage from "@/pages/CredentialsPage";
+import ModelsPage from "@/pages/ModelsPage";
+import ContextPage from "@/pages/ContextPage";
+import PresetsPage from "@/pages/PresetsPage";
+import SkillsPage from "@/pages/SkillsPage";
+import ClientVersionsPage from "@/pages/ClientVersionsPage";
+import ServiceAccountsPage from "@/pages/ServiceAccountsPage";
+import ResourceGrantsPage from "@/pages/ResourceGrantsPage";
+import DeveloperPage from "@/pages/DeveloperPage";
+import DevicesPage from "@/pages/DevicesPage";
+import AccessPage from "@/pages/AccessPage";
 import LicensePage from "@/pages/LicensePage";
 
 function Forbidden() {
@@ -75,7 +96,12 @@ export default function App() {
     };
   }, [session]);
 
-  if (!ready) return null;
+  if (!ready)
+    return (
+      <div className="boot" role="status">
+        正在验证登录状态…
+      </div>
+    );
 
   const onLogin = location.pathname === "/login";
   if (!session) {
@@ -83,86 +109,80 @@ export default function App() {
       <LoginPage
         onSuccess={(info) => {
           setSession(info);
-          void navigate("/orgs", { replace: true });
+          void navigate(landing(info.roles), { replace: true });
         }}
       />
     ) : (
       <Navigate to="/login" replace />
     );
   }
-  if (onLogin) return <Navigate to="/orgs" replace />;
+  if (onLogin) return <Navigate to={landing(session.roles)} replace />;
 
   const signOut = () => {
     logout()
       .catch(() => undefined)
       .finally(() => {
+        clearToken();
         setSession(null);
         void navigate("/login", { replace: true });
       });
   };
 
-  return (
-    <div className="console-layout">
-      <aside className="console-sidebar">
-        <div className="brand">
-          LingGenAI 管理台
-          <small>enterprise-agent-platform</small>
-        </div>
-        <nav aria-label="管理导航">
-          {visibleNav(session.roles).map((entry) => (
-            <NavLink key={entry.path} to={entry.path}>
-              {entry.label}
-              {entry.path === "/approvals" && todo.approvals > 0 && (
-                <span className="badge" data-testid="nav-approvals-badge">
-                  {todo.approvals}
-                </span>
-              )}
-              {entry.path === "/notifications" && todo.notifications > 0 && (
-                <span className="badge" data-testid="nav-notifications-badge">
-                  {todo.notifications}
-                </span>
-              )}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="sidebar-foot">
-          <div className="who">
-            {session.username} · {session.roles.join(", ") || "无角色"}
-          </div>
-          <button className="btn secondary small" onClick={signOut}>
-            退出登录
-          </button>
-        </div>
-      </aside>
+  // 初始密码强制轮换：未完成前整个管理台不可用。
+  if (session.must_change_password) {
+    return (
+      <PasswordChangePage
+        username={session.username}
+        onSuccess={(info) => setSession(info)}
+        signOut={signOut}
+      />
+    );
+  }
 
-      <main className="console-main">
-        <Routes>
-          {/* 全量注册路由：无权限直达显示 403 页，而非重定向循环；导航仍按权限隐藏。 */}
-          {NAV_ENTRIES.map((entry) => (
-            <Route
-              key={entry.path}
-              path={entry.path}
-              element={
-                canVisit(session.roles, entry.path) ? (
-                <PageFor path={entry.path} session={session} />
+  return (
+    <ConsoleShell
+      session={session}
+      signOut={signOut}
+      badges={{ "/approvals": todo.approvals, "/notifications": todo.notifications }}
+    >
+      <Routes>
+        <Route
+          path="/home"
+          element={canViewHome(session.roles) ? <OverviewPage session={session} /> : <Forbidden />}
+        />
+        {/* 全量注册路由：无权限直达显示 403 页，而非重定向循环；导航仍按权限隐藏。 */}
+        {NAV_ENTRIES.map((entry) => (
+          <Route
+            key={entry.path}
+            path={entry.path}
+            element={
+              canVisit(session.roles, entry.path) ? (
+                <PageFor path={entry.path} roles={session.roles} session={session} />
               ) : (
                 <Forbidden />
               )
-              }
-            />
-          ))}
-          <Route path="/" element={<Navigate to="/orgs" replace />} />
-          <Route path="*" element={<Navigate to="/orgs" replace />} />
-        </Routes>
-      </main>
-    </div>
+            }
+          />
+        ))}
+        <Route path="/" element={<Navigate to={landing(session.roles)} replace />} />
+        <Route path="*" element={<Navigate to={landing(session.roles)} replace />} />
+      </Routes>
+    </ConsoleShell>
   );
 }
 
-function PageFor({ path, session }: { path: string; session: SessionInfo }) {
+function PageFor({
+  path,
+  roles,
+  session,
+}: {
+  path: string;
+  roles: string[];
+  session: SessionInfo;
+}) {
   switch (path) {
     case "/orgs":
-      return <OrgsPage />;
+      return <OrgsPage writable={roles.includes("platform_admin")} />;
     case "/users":
       return <UsersPage />;
     case "/roles":
@@ -187,6 +207,26 @@ function PageFor({ path, session }: { path: string; session: SessionInfo }) {
       return <UserKeysPage />;
     case "/credentials":
       return <CredentialsPage />;
+    case "/models":
+      return <ModelsPage />;
+    case "/context":
+      return <ContextPage />;
+    case "/presets":
+      return <PresetsPage />;
+    case "/skills":
+      return <SkillsPage />;
+    case "/client-versions":
+      return <ClientVersionsPage />;
+    case "/service-accounts":
+      return <ServiceAccountsPage />;
+    case "/resource-grants":
+      return <ResourceGrantsPage />;
+    case "/developer":
+      return <DeveloperPage />;
+    case "/devices":
+      return <DevicesPage />;
+    case "/access":
+      return <AccessPage />;
     case "/license":
       return <LicensePage />;
     default:

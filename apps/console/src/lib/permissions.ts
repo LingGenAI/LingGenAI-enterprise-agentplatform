@@ -5,6 +5,12 @@ export type Permission =
   | "roles.manage"
   | "quota.manage"
   | "credentials.manage"
+  | "models.manage"
+  | "context.manage"
+  | "presets.manage"
+  | "skills.manage"
+  | "clients.manage"
+  | "service_accounts.manage"
   | "audit.view"
   | "approvals.handle"
   | "license.manage"
@@ -19,6 +25,12 @@ const ADMIN_BASE: readonly Permission[] = [
   "roles.manage",
   "quota.manage",
   "credentials.manage",
+  "models.manage",
+  "context.manage",
+  "presets.manage",
+  "skills.manage",
+  "clients.manage",
+  "service_accounts.manage",
   "audit.view",
   "approvals.handle",
   "agent.use",
@@ -31,8 +43,7 @@ const ADMIN_BASE: readonly Permission[] = [
 /** 与后端 BUILTIN_ROLES 保持一致的角色→权限映射。 */
 export const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
   platform_admin: [...ADMIN_BASE, "license.manage"],
-  org_admin: ADMIN_BASE,
-  auditor: ["audit.view"],
+  org_admin: ADMIN_BASE,  auditor: ["audit.view"],
   user: ["agent.use"],
 };
 
@@ -43,6 +54,14 @@ export function hasPermission(roles: readonly string[], permission: Permission):
 
 export function isPlatformAdmin(roles: readonly string[]): boolean {
   return roles.includes("platform_admin");
+}
+
+const roleNames: Record<string, string> = {
+  platform_admin: "平台管理员", org_admin: "组织管理员", auditor: "审计员", user: "普通用户",
+};
+
+export function roleName(name: string) {
+  return Object.hasOwn(roleNames, name) ? roleNames[name] : name;
 }
 
 export interface NavEntry {
@@ -56,10 +75,11 @@ export interface NavEntry {
 
 /** 管理台导航：每项声明所需权限，无权限即不显示（后端仍独立强制校验）。 */
 export const NAV_ENTRIES: readonly NavEntry[] = [
+  { path: "/access", label: "个人接入", permission: "agent.use" },
+  { path: "/developer", label: "对外 API", permission: "agent.use" },
   { path: "/orgs", label: "组织管理", permission: "users.manage" },
   { path: "/users", label: "用户与团队", permission: "users.manage" },
-  { path: "/user-keys", label: "用户密钥", permission: "users.manage" },
-  { path: "/roles", label: "角色权限", permission: "roles.manage" },
+  { path: "/user-keys", label: "用户密钥", permission: "users.manage" },  { path: "/devices", label: "设备管理", permission: "users.manage" },  { path: "/roles", label: "角色权限", permission: "roles.manage" },
   { path: "/quota", label: "配额策略", permission: "quota.manage" },
   { path: "/reports", label: "用量与账单", permission: "quota.manage" },
   { path: "/audit", label: "审计日志", permission: "audit.view" },
@@ -74,7 +94,14 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { path: "/candidates", label: "上下文候选", permission: "context.review" },
   { path: "/notifications", label: "治理通知", permission: "agent.use" },
   { path: "/credentials", label: "凭证池", permission: "credentials.manage" },
-  { path: "/license", label: "License", permission: "license.manage", platformOnly: true },
+  { path: "/models", label: "模型目录", permission: "models.manage" },
+  { path: "/context", label: "上下文服务", permission: "context.manage" },
+  { path: "/presets", label: "预设模板", permission: "presets.manage" },
+  { path: "/skills", label: "技能包", permission: "skills.manage" },
+  { path: "/client-versions", label: "客户端版本", permission: "clients.manage" },
+  { path: "/service-accounts", label: "服务账号", permission: "service_accounts.manage" },
+  { path: "/resource-grants", label: "资源授权", permission: "users.manage" },
+  { path: "/license", label: "软件许可", permission: "license.manage", platformOnly: true },
 ];
 
 function entryAllowed(roles: readonly string[], entry: NavEntry): boolean {

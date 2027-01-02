@@ -26,6 +26,7 @@ const ADMIN_SESSION = {
   username: "admin",
   org_id: "org-acme",
   idp: "local",
+  must_change_password: false,
   roles: ["platform_admin"],
 } satisfies SessionInfo;
 

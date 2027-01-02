@@ -10,14 +10,18 @@ const sections: { group: string; icon: Glyph; items: Glyph[] }[] = [
   {
     group: "组织与访问",
     icon: "orgs",
-    items: ["orgs", "users", "roles", "service-accounts", "resource-grants", "devices"],
+    items: ["orgs", "users", "roles", "user-keys", "service-accounts", "resource-grants", "devices"],
   },
   {
     group: "资源管理",
     icon: "models",
     items: ["quota", "reports", "credentials", "models", "context", "presets", "skills", "client-versions"],
   },
-  { group: "安全与治理", icon: "audit", items: ["approvals", "audit", "license"] },
+  {
+    group: "安全与治理",
+    icon: "audit",
+    items: ["agents", "policy", "candidates", "approvals", "notifications", "audit", "license"],
+  },
 ];
 
 export const canViewHome = (roles: string[]) => hasPermission(roles, "users.manage");
@@ -27,6 +31,8 @@ export const landing = (roles: string[]) =>
 interface ShellProps {
   session: SessionInfo;
   signOut: () => void;
+  /** path -> pending count; a missing or zero count renders no badge. */
+  badges?: Record<string, number>;
   children: ReactNode;
 }
 
@@ -37,7 +43,7 @@ interface CommandItem {
   icon: Glyph;
 }
 
-export function ConsoleShell({ session, signOut, children }: ShellProps) {
+export function ConsoleShell({ session, signOut, badges, children }: ShellProps) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const drawer = useRef<HTMLDialogElement>(null);
@@ -176,6 +182,11 @@ export function ConsoleShell({ session, signOut, children }: ShellProps) {
               <NavLink key={link.id} to={link.path} onClick={close}>
                 <Icon name={link.id} />
                 {link.label}
+                {(badges?.[link.path] ?? 0) > 0 && (
+                  <span className="badge" data-testid={`nav-${link.id}-badge`}>
+                    {badges?.[link.path]}
+                  </span>
+                )}
               </NavLink>
             ))}
           </section>
@@ -252,6 +263,11 @@ export function ConsoleShell({ session, signOut, children }: ShellProps) {
                       >
                         <Icon name={link.id} />
                         {link.label}
+                        {(badges?.[link.path] ?? 0) > 0 && (
+                          <span className="badge" data-testid={`nav-${link.id}-badge`}>
+                            {badges?.[link.path]}
+                          </span>
+                        )}
                       </NavLink>
                     ))}
                   </div>

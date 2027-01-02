@@ -34,6 +34,11 @@ const paths = {
   "resource-grants": "M12 3l8 4v6c0 4-3.5 6.5-8 8-4.5-1.5-8-4-8-8V7zM9 12l2 2 4-4",
   upload: "M12 16V3M6 9l6-6 6 6M4 15v6h16v-6",
   search: "M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15M21 21l-4.8-4.8",
+  agents: "M12 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7M5 20v-1a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5v1",
+  policy: "M6 3h9l5 5v13H6zM15 3v5h5M9 13h6M9 17h6",
+  candidates: "M4 6h9M4 12h9M4 18h9M17 5l2 2 3-3M17 12l2 2 3-3M17 19l2 2 3-3",
+  notifications: "M6 17v-6a6 6 0 1 1 12 0v6l2 2H4zM10 21h4",
+  "user-keys": "M15 7a4 4 0 1 1-3.5 6L4 20.5H2v-2.5l6.5-6.5A4 4 0 0 1 15 7M16 8h.1",
 };
 
 export type Glyph = keyof typeof paths;

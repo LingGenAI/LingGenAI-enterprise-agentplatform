@@ -44,6 +44,7 @@ const ADMIN: SessionInfo = {
   username: "admin",
   org_id: "org-acme",
   idp: "local",
+  must_change_password: false,
   roles: ["org_admin"],
 };
 

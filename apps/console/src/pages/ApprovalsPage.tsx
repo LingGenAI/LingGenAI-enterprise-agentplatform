@@ -15,7 +15,7 @@ export default function ApprovalsPage() {
   const [box, setBox] = useState<"inbox" | "mine">("inbox");
   const [requests, setRequests] = useState<ApprovalItem[]>([]);
   const [flow, setFlow] = useState({ name: "", trigger: "", approver_role: "org_admin" });
-  const { error, run } = useAuthError();
+  const { error, run, loading } = useAuthError();
 
   const reload = useCallback(
     () => run(async () => setRequests((await listApprovals(box)).requests)),
@@ -45,7 +45,7 @@ export default function ApprovalsPage() {
         </div>
       </div>
 
-      <DataTable headers={["申请单", "申请人", "参数（原始，不可替换）", "状态", "截止", "操作"]}>
+      <DataTable loading={loading} empty={error ? "数据加载失败，请重试" : undefined} headers={["申请单", "申请人", "参数（原始，不可替换）", "状态", "截止", "操作"]}>
         {requests.map((request) => {
           const overdue =
             request.status === "pending" &&

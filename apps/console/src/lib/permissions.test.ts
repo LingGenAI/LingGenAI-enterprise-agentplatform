@@ -12,14 +12,30 @@ describe("console permission model", () => {
   it("filters navigation by role and platform-only entries", () => {
     // user holds agent.use, so the notifications inbox is its one entry.
     const userNav = visibleNav(["user"]);
-    expect(userNav.map((entry) => entry.path)).toEqual(["/notifications"]);
-
+    expect(userNav.map((entry) => entry.path)).toEqual(["/access", "/developer", "/notifications"]);
     const auditorNav = visibleNav(["auditor"]);
     expect(auditorNav.map((entry) => entry.path)).toEqual(["/audit"]);
 
     const orgAdminNav = visibleNav(["org_admin"]);
     expect(orgAdminNav.map((entry) => entry.path)).not.toContain("/license");
     expect(orgAdminNav.map((entry) => entry.path)).toContain("/users");
+    expect(canVisit(["org_admin"], "/devices")).toBe(true);
+    expect(canVisit(["auditor"], "/devices")).toBe(false);
+    expect(hasPermission(["org_admin"], "context.manage")).toBe(true);
+    expect(hasPermission(["user"], "context.manage")).toBe(false);
+    expect(canVisit(["org_admin"], "/context")).toBe(true);
+    expect(hasPermission(["org_admin"], "presets.manage")).toBe(true);
+    expect(hasPermission(["user"], "presets.manage")).toBe(false);
+    expect(canVisit(["org_admin"], "/presets")).toBe(true);
+    expect(hasPermission(["org_admin"], "skills.manage")).toBe(true);
+    expect(hasPermission(["user"], "skills.manage")).toBe(false);
+    expect(canVisit(["org_admin"], "/skills")).toBe(true);
+    expect(hasPermission(["org_admin"], "service_accounts.manage")).toBe(true);
+    expect(hasPermission(["user"], "service_accounts.manage")).toBe(false);
+    expect(canVisit(["org_admin"], "/service-accounts")).toBe(true);
+    expect(canVisit(["user"], "/service-accounts")).toBe(false);
+    expect(canVisit(["org_admin"], "/resource-grants")).toBe(true);
+    expect(canVisit(["user"], "/resource-grants")).toBe(false);
 
     const platformNav = visibleNav(["platform_admin"]);
     expect(platformNav.map((entry) => entry.path)).toContain("/license");
